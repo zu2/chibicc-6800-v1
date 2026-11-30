@@ -278,9 +278,6 @@ DEC32_%M_3:
 	jne %1
 
 #
-# logcal op.
-#
-#
 # special pattern
 #
 	pshb
