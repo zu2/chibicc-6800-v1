@@ -1334,6 +1334,25 @@ void op16_x(int off, char *opb, char *opa)
   println("\t%s %d,x",opa,off);
 }
 
+void incdec16_x(int off, int val)
+{
+  assert(abs(val)<=1);
+  if (val==1) {
+    char *label = new_jump_label();
+    println("\tinc %d,x",off+1);
+    println("\tbne %s",label);
+    println("\tinc %d,x",off);
+    println("%s:",label);
+  } else if (val==-1) {
+    char *label = new_jump_label();
+    println("\ttst %d,x",off+1);
+    println("\tbne %s",label);
+    println("\tdec %d,x",off);
+    println("%s:",label);
+    println("\tdec %d,x",off+1);
+  }
+}
+
 static bool gen_expr_x_sub(Node *node,bool test)
 {
   Node *lhs = node->lhs;
@@ -1432,83 +1451,28 @@ static bool gen_expr_x_sub(Node *node,bool test)
     return false;
   } // ND_DEREF
   case ND_POST_INCDEC:
-    if (is_int16_or_ptr(node->ty)
-    &&  lhs->kind==ND_VAR) {
-      if (is_global_var(lhs)) {
-        int64_t val;
-        if (is_integer_constant(rhs,&val)) {
-          switch(val) {
-          case 1:
-          case 2:
-          case -1:
-          case -2:
-            if (test) return true;
-            ldx_EXT(lhs);
-            inx_dex(val);
-            stx_EXT(lhs);
-            inx_dex(-val);
-            return false;
-          }
-        }
-      }
-      if (is_local_var(lhs)) {
-        if (test_addr_x_off(lhs)){
-          int64_t val;
-          if (is_integer_constant(rhs,&val)) {
-            int off;
-            char *label;
-            switch(val) {
-            case 1:
-              if (test) return true;
-              off = gen_addr_x_off(lhs);
-              label = new_jump_label();
-              println("\tinc %d+1,x",off);
-              println("\tbne %s",label);
-              println("\tinc %d,x",off);
-              println("%s:",label);
-              println("\tldx %d,x",off);
-              println("\tdex");
-              IX_invalidate();
-              return false;
-            case -1:
-              if (test) return true;
-              off = gen_addr_x_off(lhs);
-              label = new_jump_label();
-              println("\ttst %d+1,x",off);
-              println("\tbne %s",label);
-              println("\tdec %d,x",off);
-              println("%s:",label);
-              println("\tdec %d+1,x",off);
-              println("\tldx %d,x",off);
-              println("\tinx");
-              IX_invalidate();
-              return false;
-            }
-          }
-        }
-      }
-    }
-    return false;
-  // (ND_PRE_INCDEC (ND_VAR TY_PTR(10) _L_44 global) 2)
   case ND_PRE_INCDEC:
-    if (is_int16_or_ptr(node->ty)
-    &&  lhs->kind==ND_VAR) {
-      if (is_global_var(lhs)) {
-        int64_t val;
-        if (is_integer_constant(rhs,&val)) {
-          switch(val) {
-          case 1:
-          case 2:
-          case -1:
-          case -2:
-            if (test) return true;
-            ldx_EXT(lhs);
-            inx_dex(val);
-            stx_EXT(lhs);
-            return false;
-          }
-        }
-      }
+    if (!is_int16_or_ptr(node->ty)
+    ||  !is_integer_constant(rhs,&val)) {
+      return false;
+    }
+    if (is_global_var(lhs)
+    &&  abs(val)<=2) {
+      if (test) return true;
+      ldx_EXT(lhs);
+      inx_dex(val);
+      stx_EXT(lhs);
+    } else if (abs(val)==1
+    &&  test_addr_x_off(lhs)) {
+      if (test) return true;
+      off = gen_addr_x_off(lhs);
+      incdec16_x(off,val);
+      ldx_nX(off);
+    } else {
+      return false;
+    }
+    if (node->kind == ND_POST_INCDEC) {
+      inx_dex(-val);
     }
     return false;
   // (ND_ADDR (ND_VAR TY_FLOAT(6) f +0 ))
@@ -1755,37 +1719,10 @@ bool test_expr_x(Node *node)
 static int gen_addr_x_off_sub(Node *node,bool test)
 {
 //Node *rhs = node->rhs;
-  int64_t val;
 
   if (node->kind == ND_MEMBER
   &&  node->member->is_bitfield) {
     return -1;
-  }
-  // (ND_DEREF ty_uchar (ND_POST_INCDEC (ND_VAR TY_PTR(10) src +8 ) 1))
-  if (node->kind == ND_DEREF
-  &&  node->lhs->kind == ND_POST_INCDEC
-  &&  (is_int8(node->ty) || is_int16_or_ptr(node->ty))
-  &&  test_addr_x_off(node->lhs->lhs)
-  &&  node->lhs->lhs->ty->kind == TY_PTR
-  &&  is_integer_constant(node->lhs->rhs,&val)
-  &&  val==1 ){
-    if (test) return 0;
-    if (is_global_var(node->lhs->lhs)) {
-      ldx_EXT(node->lhs->lhs);
-      println("\tinx");
-      stx_EXT(node->lhs->lhs);
-    }else{
-      int off = gen_addr_x_off(node->lhs->lhs);
-      char *label = new_jump_label();
-      println("\tinc %d,x",off+1);
-      println("\tbne %s",label);
-      println("\tinc %d,x",off);
-      println("%s:",label);
-      println("\tldx %d,x",off);
-    }
-    println("\tdex");
-    IX_invalidate();
-    return 0;
   }
   switch (node->kind) {
   case ND_VAR:
@@ -4478,11 +4415,7 @@ void gen_expr(Node *node)
     case TY_ENUM:
     case TY_PTR:
       if (node->retval_unused && val==1) {
-        char *label = new_jump_label();
-        println("\tinc %d,x",off+1);
-        println("\tbne %s",label);
-        println("\tinc %d,x",off);
-        println("%s:",label);
+        incdec16_x(off,val);
       }else if (val>0) {
         op16_x(off,"ldab","ldaa");
         println("\taddb #<%d",val);
@@ -4493,12 +4426,7 @@ void gen_expr(Node *node)
           println("\tsbca #>%d",val);
         }
       }else if (node->retval_unused && val==-1) {
-        char *label = new_jump_label();
-        println("\ttst %d,x",off+1);  // 7 2
-        println("\tbne %s",label);    // 4 2
-        println("\tdec %d,x",off);    // 7 2
-        println("%s:",label);
-        println("\tdec %d,x",off+1);  // 7 2    // total: 25 8
+        incdec16_x(off,val);
       } else { // val<0
         val = abs(val);
         op16_x(off,"ldab","ldaa");
@@ -4667,23 +4595,14 @@ void gen_expr(Node *node)
     case TY_ENUM:
     case TY_PTR:
       if (node->retval_unused && val==1) {
-        char *label = new_jump_label();
-        println("\tinc %d,x",off+1);
-        println("\tbne %s",label);
-        println("\tinc %d,x",off);
-        println("%s:",label);
+        incdec16_x(off,val);
       }else if (val>0) {
         op16_x(off,"ldab","ldaa");
         println("\taddb #<%d",val);
         println("\tadca #>%d",val);
         op16_x(off,"stab","staa");
       }else if (node->retval_unused && val==-1) {
-        char *label = new_jump_label();
-        println("\ttst %d,x",off+1);
-        println("\tbne %s",label);
-        println("\tdec %d,x",off);
-        println("%s:",label);
-        println("\tdec %d,x",off+1);
+        incdec16_x(off,val);
       }else{ // val<0
         val = abs(val);
         op16_x(off,"ldab","ldaa");
@@ -4787,55 +4706,55 @@ void gen_expr(Node *node)
         }
         stx_EXT(node->lhs->lhs);
         return;
-      }else if (val==1){
-        int off = gen_addr_x_off(node->lhs->lhs);
-        char *label = new_jump_label();
-        println("\tinc %d,x",off+1);
-        println("\tbne %s",label);
-        println("\tinc %d,x",off);
-        println("%s:",label);
-        println("\tldx %d,x",off);
-        println("\tdex");
-        if (is_int8(node->ty)) {
-          println("\tldab 0,x");
-        }else if (is_int16_or_ptr(node->ty)) {
-          println("\tldab 1,x");
-          println("\tldaa 0,x");
-        }else{
-          assert(0);  // what?
-        }
-        IX_invalidate();
-        return;
       }
     }
-    // (ND_DEREF ty_uchar (ND_PRE_INCDEC (ND_VAR TY_PTR(10) src +8 ) 1)))
-    if (node->lhs->kind == ND_PRE_INCDEC
+    // (ND_DEREF ty_int (ND_POST_INCDEC TY_PTR(10):u (ND_VAR TY_PTR(10):u p +0 ) -2))
+    if ((lhs->kind == ND_POST_INCDEC || lhs->kind == ND_PRE_INCDEC)
     &&  (is_int8(node->ty) || is_int16_or_ptr(node->ty))
-    &&  test_addr_x_off(node->lhs->lhs)
-    &&  node->lhs->lhs->ty->kind == TY_PTR
-    &&  is_integer_constant(node->lhs->rhs,&val)) {
-      if (is_global_var(node->lhs->lhs) && abs(val)<=2) {
-        ldx_EXT(node->lhs->lhs);
-        switch(val){
-        case -2: println("\tdex");
-        case -1: println("\tdex");
-                 break;
-        case  2: println("\tinx");
-        case  1: println("\tinx");
-                 break;
-        default: assert(0);
-        }
-        stx_EXT(node->lhs->lhs);
-        if (is_int8(node->ty)) {
-          println("\tldab 0,x");
-        }else if (is_int16_or_ptr(node->ty)) {
-          println("\tldab 1,x");
-          println("\tldaa 0,x");
-        }else{
-          assert(0);  // what?
-        }
-        return;
+    &&  lhs->lhs->ty->kind == TY_PTR
+    && !is_global_var(lhs->lhs)
+    &&  test_addr_x_off(lhs->lhs)
+    &&  is_integer_constant(lhs->rhs,&val)
+    &&  abs(val)<=2) {
+      int off = gen_addr_x_off(lhs->lhs);
+      if (abs(val)==1) {
+        incdec16_x(off,val);
+      } else if (val>0) {
+        op16_x(off,"ldab","ldaa");
+        println("\taddb #<%ld",val);
+        println("\tadca #>%ld",val);
+        op16_x(off,"stab","staa");
+      } else {
+        op16_x(off,"ldab","ldaa");
+        println("\tsubb #<%ld",-val);
+        println("\tsbca #>%ld",-val);
+        op16_x(off,"stab","staa");
       }
+      ldx_nX(off);
+      if (lhs->kind == ND_PRE_INCDEC) {         // *++p, *--p
+        load_x(node->ty,0);
+      } else if (val<0) {                       // *p--
+        load_x(node->ty,-val);
+      } else {                                  // *p++
+        inx_dex(-val);
+        load_x(node->ty,0);
+      }
+      return;
+    }
+    // (ND_DEREF ty_char (= TY_PTR(10):u (ND_VAR TY_PTR(10):u p +0 ) (ND_CAST TY_PTR(10):u (ND_VAR TY_PTR(10):u q +6 ))))
+    if (lhs->kind == ND_ASSIGN
+    &&  (is_int8(node->ty) || is_int16_or_ptr(node->ty))
+    &&  test_expr_x(lhs->lhs)) {
+      if (is_global_var(lhs->lhs)
+      &&  test_expr_x(lhs->rhs)) {
+        gen_expr_x(lhs->rhs);
+        stx_EXT(lhs->lhs);
+      } else {
+        gen_expr(lhs);
+        gen_expr_x(lhs->lhs);
+      }
+      load_x(node->ty,0);
+      return;
     }
     load_var(node);
     return;
