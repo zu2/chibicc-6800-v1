@@ -206,13 +206,6 @@
 	stab %2,x
 	staa %3,x
 
-	ldab #<%1
-	ldaa #>%1
-	jsr __load16
-=
-	ldab %1+1
-	ldaa %1
-
 
 	ldab #<%1
 	ldaa #>%1
@@ -240,35 +233,6 @@
 
 
 
-	ldab @bp+1
-	ldaa @bp
-	pshb
-	psha
-	ldab %4,x
-	ldaa %3,x
-	aslb
-	rola
-	tsx
-	addb 1,x
-	adca 0,x
-	ins
-	ins
-=
-	ldab %4,x
-	ldaa %3,x
-	aslb
-	rola
-	addb @bp+1
-	adca @bp
-
-
-	stab %2,x
-	staa %1,x
-	ldab %2,x
-	ldaa %1,x
-=
-	stab %2,x
-	staa %1,x
 
 
 	ldab %2,x
@@ -348,16 +312,6 @@
 	stx %1
 
 	ldx #%1
-	jsr __store32x
-	ldx %1+2
-	stx @long+2
-	ldx %1
-	stx @long
-=
-	ldx #%1
-	jsr __store32x
-
-	ldx #%1
 	jsr __%2_store32x
 	ldx %1+2
 	stx @long+2
@@ -376,24 +330,6 @@
 	pshb
 	pshb
 
-
-	jsr __push32
-	tsx
-	ldx 4,x
-	jsr __load32x
-	jsr __%1tos
-=
-	tsx
-	ldx 0,x
-	jsr __%1x
-
-	jsr __push32
-	ldx %1
-	jsr __load32x
-	jsr __%2tos
-=
-	ldx %1
-	jsr __%2x
 
 	jsr __%1_store32x
 	jsr __load32x
@@ -712,37 +648,10 @@
 	clra
 
 
-# Omit sign extension for the AND operation.
-
-%check 0 <= %1 <= 127
-	clra
-	asrb
-	rolb
-	sbca #0
-	andb #<%1
-	anda #>%1
-=
-	clra
-	andb #<%1
-
 #
 #
 #
 #
-
-	ldab #<%1
-	ldaa #>%1
-	jsr __load8
-	jne %2
-=
-	ldab %1
-	jne %2
-
-	ldab #<%1
-	ldaa #>%1
-	jsr __load8
-=
-	ldab %1
 
 	ldab %2
 	ldaa %1
@@ -866,19 +775,6 @@
 =
 	ldx %1,x
 	ldab %3,x
-
-%check 0 <= %3 <= 255
-	ldab %2,x
-	ldaa %1,x
-	addb #<%3
-	adca #>%3
-	jsr __tfr_dx
-	pulb
-	stab 0,x
-=
-	ldx %1,x
-	pulb
-	stab %3,x
 
 # delete garbarge
 
