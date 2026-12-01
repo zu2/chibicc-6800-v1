@@ -748,12 +748,12 @@
 	rolb
 	sbca #0
 	addb #<%1
-	adca #>%2
+	adca #>%1
 =
 	clra
 	eorb #$80
 	addb #<%1+$ff80
-	adca #>%2+$ff80
+	adca #>%1+$ff80
 
 # sign extend by excess 127
 
