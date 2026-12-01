@@ -9,8 +9,6 @@
 	.export __store32x
 	.export __store32bx
 	.export __store32dx
-	.export __load32x_push
-        .export __load32bx_push
 	.export __push32
 	.export __push32x
 	.export __push32bx
@@ -62,15 +60,6 @@ __store32x:
 	ldab @long+0
 	stab 0,x
 	rts
-;
-;	__load32x & __push32
-;
-__load32x_push:
-	jsr __load32x
-        bra __push32
-__load32bx_push:
-        jsr __load32bx
-;       bra __push32
 ;
 ;	__push32	push @long
 ;
