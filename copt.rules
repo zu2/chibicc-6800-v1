@@ -453,13 +453,6 @@
 	ldab 1,x
 	ldaa 0,x
 
-	clra
-	ldab %1,x
-	clra
-=
-	ldab %1,x
-	clra
-
 # shift op
 
 	ldab %1,x
@@ -778,14 +771,6 @@
 
 # delete garbarge
 
-	pshb
-	ldx @bp
-	ldx %1,x
-	pulb
-=
-	ldx @bp
-	ldx %1,x
-
 	ldx @bp
 	txs
 	jmp L_return_%1
@@ -828,16 +813,6 @@
 =
 	ldab %1
 	j%2 L%3
-
-	ldab %2
-	ldaa %1
-	j%3 L%4
-	ldab %2
-	ldaa %1
-=
-	ldab %2
-	ldaa %1
-	j%3 L%4
 
 	ldab %1
 	cmpb #%2
