@@ -4879,6 +4879,27 @@ void gen_expr(Node *node)
         return;
       }
     }
+    if (lhs->kind == ND_DEREF
+    &&  lhs->lhs->kind == ND_POST_INCDEC
+    &&  (is_int8(lhs->ty) || is_int16_or_ptr(lhs->ty))
+    &&  lhs->lhs->lhs->ty->kind == TY_PTR
+    &&  is_global_var(lhs->lhs->lhs)
+    &&  abs(lhs->lhs->rhs->val)<=2) {
+      Node *ptr = lhs->lhs->lhs;
+      if (node->retval_unused
+      &&  is_integer_constant(rhs,&val)
+      &&  val==0) {
+        ldx_EXT(ptr);
+        clr_x(node->ty,0);
+      } else {
+        gen_expr(rhs);
+        ldx_EXT(ptr);
+        store_x(node->ty,0);
+      }
+      inx_dex(lhs->lhs->rhs->val);
+      stx_EXT(ptr);
+      return;
+    }
     if (is_int8(lhs->ty)) {
       if ((ty = is_integer_constant(node->rhs,&val))
       &&  (is_int8(ty) || is_int16_or_ptr(ty))) {
