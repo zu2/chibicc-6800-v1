@@ -2405,6 +2405,11 @@ static void push_args2(Node *args,Type *param_ty,bool is_variadic)
       union { float f32; uint32_t u32; } u = { args->fval };
       println("; push float %e, 0x%08x",u.f32,u.u32);
       gen_direct_pushl(u.u32);
+    }else if (args->pass_by_stack
+          &&  args->ty->kind == TY_FLOAT
+          &&  test_addr_x_off(args)){
+      int off = gen_addr_x_off(args);
+      pushlx(off);
     }else{
       gen_expr(args);
       if (args->pass_by_stack){
@@ -2420,8 +2425,8 @@ static void push_args2(Node *args,Type *param_ty,bool is_variadic)
     int64_t val;
     if (is_long_constant(args,&val)) {
       gen_direct_pushl(val);
-    }else if (test_addr_x_off(args)){
-      int off = gen_addr_x_off(args);
+    }else if (test_addr_x_off(skip_empty_cast(args))){
+      int off = gen_addr_x_off(skip_empty_cast(args));
       pushlx(off);
     }else{
       gen_expr(args);
@@ -4823,11 +4828,11 @@ void gen_expr(Node *node)
           return;
         }
         if (node->retval_unused
-        &&  is_var_addr_constant(node->rhs)
-        && !same_addr_var(node->lhs, node->rhs)) {
-          println("\tldx %s+2",is_var_addr_constant(node->rhs));
+        &&  is_var_addr_constant(skip_empty_cast(node->rhs))
+        && !same_addr_var(node->lhs, skip_empty_cast(node->rhs))) {
+          println("\tldx %s+2",is_var_addr_constant(skip_empty_cast(node->rhs)));
           println("\tstx %s+2",addr);
-          println("\tldx %s",is_var_addr_constant(node->rhs));
+          println("\tldx %s",is_var_addr_constant(skip_empty_cast(node->rhs)));
           println("\tstx %s",addr);
           IX_invalidate();
           return;
