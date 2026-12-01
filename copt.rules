@@ -348,35 +348,10 @@
 	ldx %1
 	jsr __%2x
 
-	jsr __and32x
-	jsr __store32x
-=
-	jsr __and32x_store32x
-
-	jsr __and32x_store32x
+	jsr __%1_store32x
 	jsr __load32x
 =
-	jsr __and32x_store32x
-
-	jsr __or32x
-	jsr __store32x
-=
-	jsr __or32x_store32x
-
-	jsr __or32x_store32x
-	jsr __load32x
-=
-	jsr __or32x_store32x
-
-	jsr __xor32x
-	jsr __store32x
-=
-	jsr __xor32x_store32x
-
-	jsr __xor32x_store32x
-	jsr __load32x
-=
-	jsr __xor32x_store32x
+	jsr __%1_store32x
 
 #
 #	branch condition

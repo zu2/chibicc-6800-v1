@@ -2663,8 +2663,18 @@ static void gen_opeq32(Node *node)
 
   if (test_addr_x_off(node->lhs)) {
     gen_expr(node->rhs);
-    op32x(op, gen_addr_x_off(node->lhs));
-    store32x(0);
+    int off = gen_addr_x_off(node->lhs);
+    if (off == 0) {
+      println("\tjsr __%s32x_store32x", op);
+    } else if (off <= 255) {
+      ldab_i(off);
+      println("\tjsr __%s32bx_store32x", op);
+      IX_invalidate();
+    } else {
+      ldd_i(off);
+      println("\tjsr __%s32dx_store32x", op);
+      IX_invalidate();
+    }
     return;
   }
 
@@ -2672,8 +2682,7 @@ static void gen_opeq32(Node *node)
   push();
   gen_expr(node->rhs);
   popx();
-  op32x(op, 0);
-  store32x(0);
+  println("\tjsr __%s32x_store32x", op);
 }
 
 
