@@ -270,31 +270,6 @@
 	pshb
 	pshb
 
-	ldab %4,x
-	stab @long+3
-	ldab %3,x
-	stab @long+2
-	ldab %2,x
-	stab @long+1
-	ldab %1,x
-	stab @long
-	ldab @long+3
-	pshb
-	ldab @long+2
-	pshb
-	ldab @long+1
-	pshb
-	ldab @long
-	pshb
-=
-	ldab %4,x
-	pshb
-	ldab %3,x
-	pshb
-	ldab %2,x
-	pshb
-	ldab %1,x
-	pshb
 
 
 	ldab @bp+1
@@ -385,12 +360,6 @@
 	clrb
 	pshb
 	pshb
-
-	XXX
-	jsr __load32x
-	jsr __push32
-=
-	jsr __load32x_push
 
 
 	jsr __push32
@@ -1004,14 +973,6 @@
 %1:
 =
 %1:
-
-	rts
-	clrb
-	clra
-%1:
-=
-%1:
-	rts
 
 	oraa #0
 =
