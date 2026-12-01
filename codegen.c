@@ -218,16 +218,24 @@ void ldab_i(int n)
   }
 }
 
+void ldaa_i(int n)
+{
+  if ((n & 0x00ff)==0) {
+    println("\tclra");
+  } else {
+    println("\tldaa #<%d",n);
+  }
+}
+
 void ldd_i(int n)
 {
   ldab_i(n);
 
-  if ((n & 0x0ff00)==0) {
-    println("\tclra");
-  } else if ((n & 0x00ff) == ((n & 0x0ff00)>>8)) {
+  if ((n & 0x0ff00)!=0
+  &&  (n & 0x00ff) == ((n & 0x0ff00)>>8)) {
     println("\ttba");
   } else {
-    println("\tldaa #>%d",n);
+    ldaa_i(n>>8);
   }
 }
 
@@ -2266,22 +2274,12 @@ gen_direct_pushl_sub(int val)
     println("\tpsha");
   }else if (b==val){
     println("\tpshb");
-  }else if (val==0){
-    if (b==-1 || a!=-1){
-      println("\tclrb");
-      println("\tpshb");
-      b = 0;
-    }else{
-      println("\tclra");
-      println("\tpsha");
-      a = 0;
-    }
   }else if (b==-1 || a!=-1){
     ldab_i(val);
     println("\tpshb");
     b = val;
   }else{
-    println("\tldaa #%d",val);
+    ldaa_i(val);
     println("\tpsha");
     a = val;
   }

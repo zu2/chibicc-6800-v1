@@ -176,10 +176,7 @@ bool builtin_strcpy(Node *node)
             println("\tclr %u,x",i+off);
             break;
           }
-          if (isprint(c) && c != '\\')
-            println("\tldaa #$%02x   ; '%c'", c, c);
-          else
-            println("\tldaa #$%02x", c);
+          ldaa_i(c);
           for (int j = i; j < len; j++) {
             if ((unsigned char)var->init_data[j] == c)
               println("\tstaa %u,x", j + off);

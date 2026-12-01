@@ -17,11 +17,7 @@ bool builtin_signbit(Node *node)
     }
     if (is_flonum_constant(node->args, &fval)) {
       println("\tclra");
-      if (signbit(fval)) {
-        println("\tldab #1");
-      }else{
-        println("\tclrb");
-      }
+      ldab_i(signbit(fval) != 0);
       return true;
     }
     Node   *base;
@@ -69,11 +65,7 @@ bool builtin_isnan(Node *node)
     }
     if (is_flonum_constant(node->args, &fval)) {
       println("\tclra");
-      if (isnan(fval)) {
-        println("\tldab #1");
-      }else{
-        println("\tclrb");
-      }
+      ldab_i(isnan(fval) != 0);
       return true;
     }
     Node   *base;
@@ -154,11 +146,7 @@ bool builtin_isinf(Node *node)
     }
     if (is_flonum_constant(node->args, &fval)) {
       println("\tclra");
-      if (isinf(fval)) {
-        println("\tldab #1");
-      }else{
-        println("\tclrb");
-      }
+      ldab_i(isinf(fval) != 0);
       return true;
     }
     Node   *base;
@@ -239,11 +227,7 @@ bool builtin_isfinite(Node *node)
     }
     if (is_flonum_constant(node->args, &fval)) {
       println("\tclra");
-      if (isfinite(fval)) {
-        println("\tldab #1");
-      }else{
-        println("\tclrb");
-      }
+      ldab_i(isfinite(fval) != 0);
       return true;
     }
     Node   *base;

@@ -514,6 +514,7 @@ void ins(int n);
 void sign_extend(void);
 void remove_args(int n);
 void ldab_i(int n);
+void ldaa_i(int n);
 void ldd_i(int n);
 void andb_i(int n);
 void and_i(int n);
