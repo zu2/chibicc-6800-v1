@@ -320,6 +320,53 @@
 =
 	jsr __store32x
 
+	ldx @long+2
+	stx %1+2
+	ldx @long
+	stx %1
+	ldx #%1
+	jsr __load32x
+=
+	ldx @long+2
+	stx %1+2
+	ldx @long
+	stx %1
+	ldx #%1
+
+	ldx @long+2
+	stx %1+2
+	ldx @long
+	stx %1
+	ldx %1+2
+	stx @long+2
+	ldx %1
+	stx @long
+=
+	ldx @long+2
+	stx %1+2
+	ldx @long
+	stx %1
+
+	ldx #%1
+	jsr __store32x
+	ldx %1+2
+	stx @long+2
+	ldx %1
+	stx @long
+=
+	ldx #%1
+	jsr __store32x
+
+	ldx #%1
+	jsr __%2_store32x
+	ldx %1+2
+	stx @long+2
+	ldx %1
+	stx @long
+=
+	ldx #%1
+	jsr __%2_store32x
+
 	jsr __u16to32
 	jsr __push32
 =
