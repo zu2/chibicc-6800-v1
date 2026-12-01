@@ -1,23 +1,12 @@
 ;
 ;	long basic library or32
 ;
-	.export __or32i
 	.export __or32bx
 	.export __or32dx
 	.export __or32x
 	.export __or32x_store32x
 
 	.code
-;
-;	__or32i         @long |= #imm
-;
-__or32i:		; or 32bit immediate
-	tsx
-	ldx 0,x
-	ins
-	ins
-        bsr __or32x
-	jmp  4,x
 ;
 __or32bx:               ; or 32bit from b,x
         clra

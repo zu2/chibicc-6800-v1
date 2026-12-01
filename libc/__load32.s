@@ -2,7 +2,6 @@
 ;	long basic library
 ;
 	.export __load32
-	.export __load32i
 	.export __load32x
 	.export __load32bx
 	.export __load32dx
@@ -18,14 +17,6 @@
 __load32:		; load 32bit from (AccAB)
         jsr __tfr_dx
         bra __load32x
-;
-__load32i:		; load 32bit immediate
-	tsx
-	ldx 0,x
-	ins
-	ins
-        bsr __load32x
-	jmp  4,x
 ;
 __load32bx:             ; load 32bit from b,x
         clra

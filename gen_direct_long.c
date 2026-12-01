@@ -143,6 +143,8 @@ void gen_direct_long_addsub_imm(Node *node, int64_t val)
 
   if (val==1 || val==-1) {
     switch (node->kind) {
+    case ND_POST_INCDEC:
+    case ND_PRE_INCDEC:
     case ND_ADD: println(val==1 ? "\tjsr __inc32" : "\tjsr __dec32"); break;
     case ND_SUB: println(val==1 ? "\tjsr __dec32" : "\tjsr __inc32"); break;
     default: assert(0);
@@ -151,17 +153,21 @@ void gen_direct_long_addsub_imm(Node *node, int64_t val)
   }
 
   if (!opt('O','2')) {
+    ldx_IMM_STR(long_literal_label(val));
     switch (node->kind) {
-    case ND_ADD: println("\tjsr __add32i"); break;
-    case ND_SUB: println("\tjsr __sub32i"); break;
+    case ND_POST_INCDEC:
+    case ND_PRE_INCDEC:
+    case ND_ADD: println("\tjsr __add32x"); break;
+    case ND_SUB: println("\tjsr __sub32x"); break;
     default: assert(0);
     }
-    word32i(val);
     IX_invalidate();
     return;
   }
 
   switch (node->kind) {
+  case ND_POST_INCDEC:
+  case ND_PRE_INCDEC:
   case ND_ADD: opb="addb"; opa="adca"; break;
   case ND_SUB: opb="subb"; opa="sbca"; break;
   default: assert(0);
@@ -194,13 +200,13 @@ void gen_direct_long_bitop_imm(Node *node, int64_t val)
   uint8_t whole;
 
   if (!opt('O','2')) {
+    ldx_IMM_STR(long_literal_label(val));
     switch (node->kind) {
-    case ND_BITAND: println("\tjsr __and32i"); break;
-    case ND_BITOR:  println("\tjsr __or32i");  break;
-    case ND_BITXOR: println("\tjsr __xor32i"); break;
+    case ND_BITAND: println("\tjsr __and32x"); break;
+    case ND_BITOR:  println("\tjsr __or32x");  break;
+    case ND_BITXOR: println("\tjsr __xor32x"); break;
     default: assert(0);
     }
-    word32i(val);
     IX_invalidate();
     return;
   }

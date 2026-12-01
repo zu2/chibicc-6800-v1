@@ -179,40 +179,6 @@ DEC32_%M_2:
 DEC32_%M_3:
 	dec long+3
 
-	jsr __add32i
-	.word %1
-	.word %2
-=
-	ldab @long+3
-	addb #%eval(%2 256 %%)
-	stab @long+3
-	ldab @long+2
-	adcb #%eval(%2 256 /)
-	stab @long+2
-	ldab @long+1
-	adcb #%eval(%1 256 %%)
-	stab @long+1
-	ldab @long
-	adcb #%eval(%1 256 /)
-	stab @long
-
-	jsr __and32i
-	.word %1
-	.word %2
-=
-	ldab @long+3
-	andb #%eval(%2 256 %%)
-	stab @long+3
-	ldab @long+2
-	andb #%eval(%2 256 /)
-	stab @long+2
-	ldab @long+1
-	andb #%eval(%1 256 %%)
-	stab @long+1
-	ldab @long
-	andb #%eval(%1 256 /)
-	stab @long
-
 	jsr __xor32x
 =
 	ldab @long+3

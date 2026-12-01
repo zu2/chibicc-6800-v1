@@ -1,22 +1,11 @@
 ;
 ;	long basic library sub32
 ;
-        .export __rsub32i
 	.export __rsub32bx
 	.export __rsub32dx
 	.export __rsub32x
 
 	.code
-;
-;	__rsub32i	@long = #imm - @long
-;
-__rsub32i:		; sub 32bit immediate
-	tsx
-	ldx 0,x
-	ins
-	ins
-        bsr __rsub32x
-        jmp 4,x
 ;
 ;
 ;	__rsub32x	@long = (0-3,x) - @long

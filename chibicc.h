@@ -562,7 +562,6 @@ bool test_expr_x_off(Node *node);
 bool test_expr_x(Node *node);
 int gen_addr_x_off(Node *node);
 bool test_addr_x_off(Node *node);
-void word32i(uint32_t val);
 void load(Type *ty);
 bool can_load_x(Type *ty);
 void load_x(Type *ty,int off);

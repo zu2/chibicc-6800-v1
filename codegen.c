@@ -1783,26 +1783,11 @@ int gen_addr_array(Node *node)
   return off;
 }
 
-void word32i(uint32_t val)
-{
-  uint16_t hi = (uint16_t)((val>>16)&0x0ffff);
-  uint16_t lo = (uint16_t)(val&0x0ffff);
-
-  println("\t.word %u",hi);
-  println("\t.word %u",lo);
-}
-
 static void load32i(uint32_t val)
 {
   uint16_t hi = (uint16_t)((val>>16)&0x0ffff);
   uint16_t lo = (uint16_t)(val&0x0ffff);
 
-  if (opt('O','s') && hi!=lo) {
-    println("\tjsr __load32i");
-    word32i(val);
-    IX_invalidate();
-    return;
-  }
   println("\tldx #%u",lo);
   println("\tstx @long+2");
   if (lo+1 == hi){
@@ -4354,16 +4339,13 @@ void gen_expr(Node *node)
           return;
         }
         load32x(0);
-        println("\tjsr __add32i");
-        word32i(val);
+        gen_direct_long_addsub_imm(node, val);
         IX_invalidate();
         ldx_IMM_VAR(var);
         store32x(0);
         invalidate_EXT(node->lhs);
         if (!node->retval_unused) {
-          println("\tjsr __sub32i");
-          word32i(val);
-          IX_invalidate();
+          gen_direct_long_addsub_imm(node, -val);
         }
         break;
       default:
@@ -4372,17 +4354,16 @@ void gen_expr(Node *node)
       return;
     } // ND_POST_INCDEC → is_global_var
     if (node->lhs->ty->kind == TY_LONG) {
+      assert(val==1 || val==-1);
       gen_addr(node->lhs);
-      push();
       tfr_dx();
-      load32x(0);
-      println("\tjsr __add32i");
-      word32i(val);
-      popx();
-      store32x(0);
       if (!node->retval_unused) {
-        println("\tjsr __sub32i");
-        word32i(val);
+        load32x(0);
+      }
+      if (val==1) {
+        println("\tjsr __inc32x");
+      } else {
+        println("\tjsr __dec32x");
       }
       return;
     }
@@ -4546,8 +4527,7 @@ void gen_expr(Node *node)
            return;
          }
          load32x(0);
-         println("\tjsr __add32i");
-         word32i(val);
+         gen_direct_long_addsub_imm(node, val);
          IX_invalidate();
          ldx_IMM_VAR(var);
          store32x(0);
@@ -4559,14 +4539,17 @@ void gen_expr(Node *node)
       return;
     }
     if (node->lhs->ty->kind == TY_LONG) {
+      assert(val==1 || val==-1);
       gen_addr(node->lhs);
-      push();
       tfr_dx();
-      load32x(0);
-      println("\tjsr __add32i");
-      word32i(val);
-      popx();
-      store32x(0);
+      if (val==1) {
+        println("\tjsr __inc32x");
+      } else {
+        println("\tjsr __dec32x");
+      }
+      if (!node->retval_unused) {
+        load32x(0);
+      }
       return;
     }
     if (test_addr_x_off(node->lhs)){
@@ -5297,8 +5280,8 @@ void gen_expr(Node *node)
         if (!opt('O','s') && can_direct_long_rsub(node)) {
           gen_direct_long_rsub(node);
         }else{
-          println("\tjsr __rsub32i");
-          word32i(val);
+          ldx_IMM_STR(long_literal_label(val));
+          println("\tjsr __rsub32x");
           IX_invalidate();
         }
         return;

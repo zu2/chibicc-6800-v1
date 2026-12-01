@@ -1,23 +1,12 @@
 ;
 ;	long basic library and32
 ;
-	.export __and32i
         .export __and32bx
         .export __and32dx
 	.export __and32x
 	.export __and32x_store32x
 
 	.code
-;
-;	__and32i	@long &= #imm
-;
-__and32i:		; and 32bit immediate
-	tsx
-	ldx 0,x
-	ins
-	ins
-        bsr __and32x
-	jmp  4,x
 ;
 ;
 ;
