@@ -4334,29 +4334,18 @@ void gen_expr(Node *node)
         }
         break;
       case TY_LONG:
+        assert(val==1 || val==-1);
         ldx_IMM_VAR(var);
-        if (val==1 || val==-1) {
-          invalidate_EXT(node->lhs);
-          if (!node->retval_unused) {
-            load32x(0);
-          }
-          if (val==1) {
-            println("\tjsr __inc32x");
-          }else{
-            println("\tjsr __dec32x");
-          }
-          return;
-        }
-        load32x(0);
-        gen_direct_long_addsub_imm(node, val);
-        IX_invalidate();
-        ldx_IMM_VAR(var);
-        store32x(0);
         invalidate_EXT(node->lhs);
         if (!node->retval_unused) {
-          gen_direct_long_addsub_imm(node, -val);
+          load32x(0);
         }
-        break;
+        if (val==1) {
+          println("\tjsr __inc32x");
+        }else{
+          println("\tjsr __dec32x");
+        }
+        return;
       default:
         assert(0);
       }
@@ -4522,26 +4511,18 @@ void gen_expr(Node *node)
         }
         break;
        case TY_LONG:
+         assert(val==1 || val==-1);
          ldx_IMM_VAR(var);
-         if (val==1 || val==-1) {
-           invalidate_EXT(node->lhs);
-           if (val==1) {
-             println("\tjsr __inc32x");
-           }else{
-             println("\tjsr __dec32x");
-           }
-           if (!node->retval_unused) {
-             load32x(0);
-           }
-           return;
-         }
-         load32x(0);
-         gen_direct_long_addsub_imm(node, val);
-         IX_invalidate();
-         ldx_IMM_VAR(var);
-         store32x(0);
          invalidate_EXT(node->lhs);
-         break;
+         if (val==1) {
+           println("\tjsr __inc32x");
+         }else{
+           println("\tjsr __dec32x");
+         }
+         if (!node->retval_unused) {
+           load32x(0);
+         }
+         return;
       default:
         assert(0);
       }
