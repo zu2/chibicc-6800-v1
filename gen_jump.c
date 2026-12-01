@@ -874,6 +874,32 @@ bool gen_jump_if_false(Node *node, char *if_false)
   if (node->kind == ND_NOT) {
     return gen_jump_if_true(lhs, if_false);
   }
+  if (node->kind == ND_PRE_INCDEC
+  &&  lhs->ty->kind == TY_CHAR
+  &&  is_global_var(lhs)) {
+    assert(rhs->val == 1 || rhs->val == -1);
+    if (rhs->val == 1) {
+      println("\tinc _%s", lhs->var->name);
+    } else {
+      println("\tdec _%s", lhs->var->name);
+    }
+    invalidate_EXT(lhs);
+    println("\tjeq %s", if_false);
+    return true;
+  }
+  if (node->kind == ND_PRE_INCDEC
+  &&  lhs->ty->kind == TY_CHAR
+  &&  test_addr_x_off(lhs)) {
+    assert(rhs->val == 1 || rhs->val == -1);
+    int off = gen_addr_x_off(lhs);
+    if (rhs->val == 1) {
+      println("\tinc %d,x", off);
+    } else {
+      println("\tdec %d,x", off);
+    }
+    println("\tjeq %s", if_false);
+    return true;
+  }
   if (gen_jump_if_false_float(node, if_false)) {
     return true;
   }
@@ -1781,6 +1807,32 @@ bool gen_jump_if_true(Node *node, char *if_true)
   }
   if (node->kind == ND_NOT) {
     return (gen_jump_if_false(lhs, if_true));
+  }
+  if (node->kind == ND_PRE_INCDEC
+  &&  lhs->ty->kind == TY_CHAR
+  &&  is_global_var(lhs)) {
+    assert(rhs->val == 1 || rhs->val == -1);
+    if (rhs->val == 1) {
+      println("\tinc _%s", lhs->var->name);
+    } else {
+      println("\tdec _%s", lhs->var->name);
+    }
+    invalidate_EXT(lhs);
+    println("\tjne %s", if_true);
+    return true;
+  }
+  if (node->kind == ND_PRE_INCDEC
+  &&  lhs->ty->kind == TY_CHAR
+  &&  test_addr_x_off(lhs)) {
+    assert(rhs->val == 1 || rhs->val == -1);
+    int off = gen_addr_x_off(lhs);
+    if (rhs->val == 1) {
+      println("\tinc %d,x", off);
+    } else {
+      println("\tdec %d,x", off);
+    }
+    println("\tjne %s", if_true);
+    return true;
   }
   if (gen_jump_if_true_float(node, if_true)) {
     return true;
