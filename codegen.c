@@ -4789,17 +4789,47 @@ void gen_expr(Node *node)
     ||  node->ty->kind == TY_FLOAT
     ||  node->ty->kind == TY_DOUBLE
     ||  node->ty->kind == TY_LDOUBLE) {
-      if ((addr = is_var_addr_constant(node->lhs))) {
-        if (node->retval_unused
-        &&  node->ty->kind == TY_LONG
-        &&  is_long_constant(node->rhs,&val)) {
-          println("\tldx #%u",(uint16_t)val);
+      if (node->retval_unused
+      &&  node->ty->kind == TY_LONG
+      &&  is_long_constant(node->rhs,&val)) {
+        if ((addr = is_var_addr_constant(node->lhs))) {
+          uint16_t hi = (uint16_t)(val>>16);
+          uint16_t lo = (uint16_t)val;
+          println("\tldx #%u",lo);
           println("\tstx %s+2",addr);
-          println("\tldx #%u",(uint16_t)(val>>16));
+          if (lo+1 == hi) {
+            println("\tinx");
+          } else if (lo-1 == hi) {
+            println("\tdex");
+          } else if (hi != lo) {
+            println("\tldx #%u",hi);
+          }
           println("\tstx %s",addr);
           IX_invalidate();
           return;
         }
+        if (test_addr_x_off(node->lhs)) {
+          int b_imm_val = -1;
+          off = gen_addr_x_off(node->lhs);
+          for (int nth = 3; nth >= 0; nth--) {
+            uint8_t imm = (val >> ((3-nth)*8)) & 0xFF;
+            if (imm == 0) {
+              println("\tclr %d,x", off+nth);
+              continue;
+            }
+            if (imm != b_imm_val) {
+              ldab_i(imm);
+              b_imm_val = imm;
+            }
+            println("\tstab %d,x", off+nth);
+          }
+          if (is_global_var(node->lhs)) {
+            invalidate_EXT(node->lhs);
+          }
+          return;
+        }
+      }
+      if ((addr = is_var_addr_constant(node->lhs))) {
         if (node->retval_unused
         &&  is_var_addr_constant(skip_empty_cast(node->rhs))
         && !same_addr_var(node->lhs, skip_empty_cast(node->rhs))) {
