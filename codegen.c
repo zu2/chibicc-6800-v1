@@ -1110,6 +1110,7 @@ static Node *find_expr_off(Node *node, int *off, Node **index)
   }
 
   if (node->ty->kind == TY_ARRAY
+  ||  node->ty->kind == TY_VLA
   ||  node->ty->kind == TY_FUNC) {
     if (node->kind == ND_VAR
     ||  node->kind == ND_MEMBER
@@ -1927,6 +1928,26 @@ void load_var(Node *node)
     int off = gen_addr_x_off(node);
     load_x(node->ty,off);
     return;
+  }
+  if (can_load_x(node->ty)) {
+    int off = 0;
+    Node *index = NULL;
+    Node *base = find_addr_off(node, &off, &index);
+    if (base
+    &&  index == NULL
+    &&  0 <= off && off <= 252
+    &&  base->ty->kind == TY_PTR
+    &&  (base->kind == ND_DEREF || base->kind == ND_VAR || base->kind == ND_MEMBER)) {
+      if (test_addr_x_off(base)) {
+        ldx_nX(gen_addr_x_off(base));
+      } else {
+        gen_addr(base);
+        tfr_dx();
+        println("\tldx 0,x");
+      }
+      load_x(node->ty,off);
+      return;
+    }
   }
   gen_addr(node);
   load(node->ty);

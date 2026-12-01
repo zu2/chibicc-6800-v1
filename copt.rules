@@ -646,13 +646,6 @@
 #
 #
 
-	ldab %2
-	ldaa %1
-	jsr __load8
-=
-	ldx %1
-	ldab 0,x
-
 	jsr __load16
 	stab @tmp1+1
 	staa @tmp1
@@ -759,16 +752,6 @@
 #
 #	array access
 #
-%check 0 <= %3 <= 255
-	ldab %2,x
-	ldaa %1,x
-	addb #<%3
-	adca #>%3
-	jsr __load8
-=
-	ldx %1,x
-	ldab %3,x
-
 # delete garbarge
 
 	ldx @bp
