@@ -1519,6 +1519,14 @@ Node *optimize_condition(Node *node)
     node->rhs = optimize_condition(node->rhs);
     break;
   }
+  // if (x-y) -> if (x!=y)
+  if (node->kind == ND_SUB
+  &&  is_integer(node->lhs->ty)
+  &&  is_integer(node->rhs->ty)) {
+    node = new_copy(node);
+    node->kind = ND_NE;
+    node->ty = ty_int;
+  }
   // !!x -> x
   if (node->kind == ND_NOT && node->lhs->kind == ND_NOT) {
     node = optimize_condition(node->lhs->lhs);
