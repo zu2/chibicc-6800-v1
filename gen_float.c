@@ -39,7 +39,7 @@ void emit_float_literals(void)
   if (!float_literals) {
     return;
   }
-  println("\t.data");
+  println("\t.literal");
   for (FloatLiteral *fl = float_literals; fl; fl = fl->next) {
     union { float f32; uint32_t u32; } u = { .u32 = fl->bits };
     println(";");

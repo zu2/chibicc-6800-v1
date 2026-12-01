@@ -7034,7 +7034,7 @@ static void emit_long_literals(void)
   if (!long_literals) {
     return;
   }
-  println("\t.data");
+  println("\t.literal");
   for (LongLiteral *ll = long_literals; ll; ll = ll->next) {
     println(";");
     println("; long %ld",(long)(int32_t)ll->bits);
