@@ -557,6 +557,7 @@ Type *is_long_constant(Node *node, int64_t *val);
 Type *is_flonum_constant(Node *node, double *val);
 void gen_shl(Type *ty, uint64_t val);
 void gen_shr(Type *ty, uint64_t val);
+void gen_jsr_shift(NodeKind kind, Type *ty);
 bool can_addsub_local_array_addr(Node *node);
 bool gen_addsub_local_array_addr(Node *node, char *opb, char *opa);
 void gen_addr(Node *node);

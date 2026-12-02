@@ -958,6 +958,41 @@ void gen_shr(Type *ty, uint64_t val)
   assert(0); // 1 and 2 bytes only. gen_direct_shr_long does long.
 }
 
+void gen_jsr_shift(NodeKind kind, Type *ty)
+{
+  switch (kind) {
+  case ND_SHL:
+  case ND_SHLEQ:
+    switch (ty->size) {
+    case 1:
+      println("\tjsr __shl8");
+      return;
+    case 2:
+      println("\tjsr __shl16");
+      return;
+    case 4:
+      println("\tjsr __shl32");
+      return;
+    }
+    break;
+  case ND_SHR:
+  case ND_SHREQ:
+    switch (ty->size) {
+    case 1:
+      println("\tjsr __shr8%s", ty->is_unsigned ? "u" : "s");
+      return;
+    case 2:
+      println("\tjsr __shr16%s", ty->is_unsigned ? "u" : "s");
+      return;
+    case 4:
+      println("\tjsr __shr32%s", ty->is_unsigned ? "u" : "s");
+      return;
+    }
+    break;
+  }
+  assert(0);
+}
+
 
 static bool gen_addsub_local_array_addr_sub(Node *node, char *opb, char *opa, bool test)
 {
@@ -4102,26 +4137,14 @@ static void opeq(Node *node)
         ldx_IMM_VAR(node->lhs->var->name);
         load32x(0);
         pop1();
-        if (node->kind == ND_SHLEQ) {
-          println("\tjsr __shl32");
-        }else if (node->lhs->ty->is_unsigned) {
-          println("\tjsr __shr32u");
-        }else{
-          println("\tjsr __shr32s");
-        }
+        gen_jsr_shift(node->kind, node->lhs->ty);
         ldx_IMM_VAR(node->lhs->var->name);
         store_x(node->ty,0);
         return;
       }
       opeq_setup_operands(node);
       pop1();
-      if (node->kind == ND_SHLEQ) {
-        println("\tjsr __shl32");
-      }else if (node->lhs->ty->is_unsigned) {
-        println("\tjsr __shr32u");
-      }else{
-        println("\tjsr __shr32s");
-      }
+      gen_jsr_shift(node->kind, node->lhs->ty);
       store(node->ty);
       return;
     case TY_BOOL:
@@ -4133,13 +4156,7 @@ static void opeq(Node *node)
         push1();
         int off = gen_addr_x_off(lhs);
         println("\tldab %d,x",off);
-        if (node->kind == ND_SHLEQ) {
-          println("\tjsr __shl8");
-        }else if (lhs->ty->is_unsigned) {
-          println("\tjsr __shr8u");
-        }else{
-          println("\tjsr __shr8s");
-        }
+        gen_jsr_shift(node->kind, lhs->ty);
         println("\tstab %d,x",off);
         IX_invalidate();
         ins(1);
@@ -4170,13 +4187,7 @@ static void opeq(Node *node)
         invalidate_EXT(lhs);
         println("\tldab _%s+1",lhs->var->name);
         println("\tldaa _%s",lhs->var->name);
-        if (node->kind == ND_SHLEQ) {
-          println("\tjsr __shl16");
-        }else if (lhs->ty->is_unsigned) {
-          println("\tjsr __shr16u");
-        }else{
-          println("\tjsr __shr16s");
-        }
+        gen_jsr_shift(node->kind, lhs->ty);
         println("\tstab _%s+1",lhs->var->name);
         println("\tstaa _%s",lhs->var->name);
         ins(1);
@@ -4187,26 +4198,14 @@ static void opeq(Node *node)
         push1();
         int off = gen_addr_x_off(node->lhs);
         op16_x(off,"ldab","ldaa");
-        if (node->kind == ND_SHLEQ) {
-          println("\tjsr __shl16");
-        }else if (node->lhs->ty->is_unsigned) {
-          println("\tjsr __shr16u");
-        }else{
-          println("\tjsr __shr16s");
-        }
+        gen_jsr_shift(node->kind, node->lhs->ty);
         op16_x(off,"stab","staa");
         IX_invalidate();
         ins(1);
         return;
       }
       opeq_setup_operands(node);
-      if (node->kind == ND_SHLEQ) {
-        println("\tjsr __shl16");
-      }else if (node->lhs->ty->is_unsigned) {
-        println("\tjsr __shr16u");
-      }else{
-        println("\tjsr __shr16s");
-      }
+      gen_jsr_shift(node->kind, node->lhs->ty);
       opeq_cleanup_operands(node);
       return;
     default:
@@ -5653,13 +5652,7 @@ void gen_expr(Node *node)
         gen_expr(node->lhs);
         pop1();
       }
-      if (node->kind == ND_SHL) {
-        println("\tjsr __shl32");
-      }else if (node->lhs->ty->is_unsigned) {	// ND_SHR
-        println("\tjsr __shr32u");
-      }else{
-        println("\tjsr __shr32s");
-      }
+      gen_jsr_shift(node->kind, node->lhs->ty);
       return;
     default:
       error_tok(node->tok, "TY_LONG: invalid expression");
