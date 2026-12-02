@@ -1781,7 +1781,23 @@ bool test_addr_x_off(Node *node)
 
 int gen_addr_array(Node *node)
 {
-  int off = gen_addr_off(node);
+  if (test_addr_x_off(node)) {
+    return gen_addr_x_off(node);
+  }
+
+  int off = 0;
+  Node *index = NULL;
+  Node *base = find_addr_off(node, &off, &index);
+  if (base
+  &&  index == NULL
+  &&  0 <= off && off + node->ty->size - 1 <= 255
+  &&  base->ty->kind == TY_PTR
+  &&  (base->kind == ND_DEREF || base->kind == ND_VAR || base->kind == ND_MEMBER)) {
+    ldx_nX(gen_addr_array(base));
+    return off;
+  }
+
+  off = gen_addr_off(node);
 
   if (off < 0 || off + node->ty->size - 1 > 255) {
     println("\taddb #<%d",off);
@@ -1935,16 +1951,10 @@ void load_var(Node *node)
     Node *base = find_addr_off(node, &off, &index);
     if (base
     &&  index == NULL
-    &&  0 <= off && off <= 252
+    &&  0 <= off && off + node->ty->size - 1 <= 255
     &&  base->ty->kind == TY_PTR
     &&  (base->kind == ND_DEREF || base->kind == ND_VAR || base->kind == ND_MEMBER)) {
-      if (test_addr_x_off(base)) {
-        ldx_nX(gen_addr_x_off(base));
-      } else {
-        gen_addr(base);
-        tfr_dx();
-        println("\tldx 0,x");
-      }
+      ldx_nX(gen_addr_array(base));
       load_x(node->ty,off);
       return;
     }

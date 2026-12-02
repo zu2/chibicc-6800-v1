@@ -235,12 +235,6 @@
 
 
 
-	ldab %2,x
-	ldaa %1,x
-	jsr __tfr_dx
-=
-	ldx %1,x
-
 
 	stab %2,x
 	staa %1,x
