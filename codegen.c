@@ -1870,7 +1870,10 @@ char *make_byte_operand(MemOperand *opr, int k)
     return format("%d,x", opr->off + k);
   }
   if (opr->base == NULL) {
-    return format("%d", opr->off + k);
+    if (k == 0) {
+      return format("%d", opr->off);
+    }
+    return format("%d+%d", opr->off, k);
   }
   if (opr->off + k == 0) {
     return format("_%s", opr->base->var->name);
