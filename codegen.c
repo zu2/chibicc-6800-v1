@@ -4131,6 +4131,25 @@ static void opeq(Node *node)
       if (is_global_var(lhs)) {
         if (is_integer_constant(rhs, &val)) {
           invalidate_EXT(lhs);
+          if ((node->retval_unused && val<=2) || val==1) {
+            for (int i=0; i<val; i++) {
+              if (node->kind == ND_SHLEQ) {
+                println("\tasl _%s+1",lhs->var->name);
+                println("\trol _%s",lhs->var->name);
+              }else if (lhs->ty->is_unsigned) {
+                println("\tlsr _%s",lhs->var->name);
+                println("\tror _%s+1",lhs->var->name);
+              }else{
+                println("\tasr _%s",lhs->var->name);
+                println("\tror _%s+1",lhs->var->name);
+              }
+            }
+            if (!node->retval_unused) {
+              println("\tldab _%s+1",lhs->var->name);
+              println("\tldaa _%s",lhs->var->name);
+            }
+            return;
+          }
           println("\tldab _%s+1",lhs->var->name);
           println("\tldaa _%s",lhs->var->name);
           if (val==0) {
@@ -4165,6 +4184,24 @@ static void opeq(Node *node)
       if (test_addr_x_off(node->lhs)) {
         if (is_integer_constant(node->rhs, &val)){
           int off = gen_addr_x_off(node->lhs);
+          if ((node->retval_unused && val<=2) || val==1) {
+            for (int i=0; i<val; i++) {
+              if (node->kind == ND_SHLEQ) {
+                println("\tasl %d,x",off+1);
+                println("\trol %d,x",off);
+              }else if (node->lhs->ty->is_unsigned) {
+                println("\tlsr %d,x",off);
+                println("\tror %d,x",off+1);
+              }else{
+                println("\tasr %d,x",off);
+                println("\tror %d,x",off+1);
+              }
+            }
+            if (!node->retval_unused) {
+              op16_x(off,"ldab","ldaa");
+            }
+            return;
+          }
           op16_x(off,"ldab","ldaa");
           if (val==0) {
             return;
