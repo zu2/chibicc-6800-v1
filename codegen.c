@@ -1779,6 +1779,70 @@ bool test_addr_x_off(Node *node)
   return 0 <= gen_addr_x_off_sub(node,true);
 }
 
+static bool gen_mem_operand_ext_ix_sub(Node *node, MemOperand *opr, bool test)
+{
+  int off = 0;
+  Node *index = NULL;
+  Node *base;
+
+  if (node->kind == ND_MEMBER
+  &&  node->member->is_bitfield) {
+    return false;
+  }
+  base = find_addr_off(node, &off, &index);
+  if (base == NULL
+  ||  index != NULL) {
+    return false;
+  }
+  if (base->kind == ND_ADDR
+  &&  (is_global_var(base->lhs) || is_global_array(base->lhs))) {
+    if (test) return true;
+    opr->kind = MEM_EXT;
+    opr->base = base->lhs;
+    opr->off  = off;
+    return true;
+  }
+  if (base->kind == ND_NUM) {
+    if (test) return true;
+    opr->kind = MEM_EXT;
+    opr->base = NULL;
+    opr->off  = (uint16_t)(base->val + off);
+    return true;
+  }
+  if (!test_addr_x_off(node)) {
+    return false;
+  }
+  if (test) return true;
+  opr->kind = MEM_IX;
+  opr->base = NULL;
+  opr->off  = gen_addr_x_off(node);
+  return true;
+}
+
+bool test_mem_operand_ext_ix(Node *node)
+{
+  return gen_mem_operand_ext_ix_sub(node, NULL, true);
+}
+
+bool gen_mem_operand_ext_ix(Node *node, MemOperand *opr)
+{
+  return gen_mem_operand_ext_ix_sub(node, opr, false);
+}
+
+char *make_byte_operand(MemOperand *opr, int k)
+{
+  if (opr->kind == MEM_IX) {
+    return format("%d,x", opr->off + k);
+  }
+  if (opr->base == NULL) {
+    return format("%d", opr->off + k);
+  }
+  if (opr->off + k == 0) {
+    return format("_%s", opr->base->var->name);
+  }
+  return format("_%s%+d", opr->base->var->name, opr->off + k);
+}
+
 int gen_addr_array(Node *node)
 {
   if (test_addr_x_off(node)) {
@@ -3994,6 +4058,41 @@ static void opeq(Node *node)
   case ND_SHREQ:
   case ND_SHLEQ: {
     int64_t val;
+    MemOperand opr;
+
+    if (is_integer_constant(rhs, &val)
+    &&  (is_int8(lhs->ty) || is_int16(lhs->ty))
+    &&  test_mem_operand_ext_ix(lhs)) {
+      int lo = lhs->ty->size - 1;
+      gen_mem_operand_ext_ix(lhs, &opr);
+      if (val <= (node->retval_unused ? 2 : 1)) {
+        for (int i=0; i<val; i++) {
+          if (node->kind == ND_SHLEQ) {
+            println("\tasl %s", make_byte_operand(&opr, lo));
+            if (lo) println("\trol %s", make_byte_operand(&opr, 0));
+          } else {
+            println("\t%s %s", lhs->ty->is_unsigned ? "lsr" : "asr", make_byte_operand(&opr, 0));
+            if (lo) println("\tror %s", make_byte_operand(&opr, lo));
+          }
+        }
+        if (!node->retval_unused) {
+          println("\tldab %s", make_byte_operand(&opr, lo));
+          if (lo) println("\tldaa %s", make_byte_operand(&opr, 0));
+        }
+      } else {
+        println("\tldab %s", make_byte_operand(&opr, lo));
+        if (lo) println("\tldaa %s", make_byte_operand(&opr, 0));
+        if (node->kind == ND_SHLEQ) {
+          gen_shl(lhs->ty, val);
+        } else {
+          gen_shr(lhs->ty, val);
+        }
+        println("\tstab %s", make_byte_operand(&opr, lo));
+        if (lo) println("\tstaa %s", make_byte_operand(&opr, 0));
+      }
+      if (opr.base) invalidate_EXT(opr.base);
+      return;
+    }
 
     switch(node->lhs->ty->kind) {
     case TY_LONG:
@@ -4029,70 +4128,7 @@ static void opeq(Node *node)
     case TY_CHAR: 
       if (is_global_var(lhs)) {
         invalidate_EXT(lhs);
-        if (is_integer_constant(rhs, &val)){
-          if (node->retval_unused && val<=2) {
-            if (node->kind == ND_SHLEQ) {
-              for (int i=0; i<val; i++) {
-                println("\tasl _%s",lhs->var->name);
-              }
-              return;
-            }else if (lhs->ty->is_unsigned) {  // ND_SHREQ && unsigned
-              for (int i=0; i<val; i++) {
-                println("\tlsr _%s",lhs->var->name);
-              }
-              return;
-            }else{                                   // ND_SHREQ && signed
-              for (int i=0; i<val; i++) {
-                println("\tasr _%s",lhs->var->name);
-              }
-              return;
-            }
-          }
-          println("\tldab _%s",lhs->var->name);
-          if (val==0) {
-            return;
-          }
-          if (node->kind == ND_SHLEQ) {
-            gen_shl(lhs->ty,val);
-          }else{
-            gen_shr(lhs->ty,val);
-          }
-          println("\tstab _%s",lhs->var->name);
-          return;
-        }
       }else if (test_addr_x_off(lhs)) {
-        if (is_integer_constant(rhs, &val)){
-          int off = gen_addr_x_off(lhs);
-          if (node->retval_unused && val<=2) {
-            if (node->kind == ND_SHLEQ) {
-              for (int i=0; i<val; i++) {
-                println("\tasl %d,x",off);
-              }
-              return;
-            }else if (lhs->ty->is_unsigned) {  // ND_SHREQ && unsigned
-              for (int i=0; i<val; i++) {
-                println("\tlsr %d,x",off);
-              }
-              return;
-            }else{                                   // ND_SHREQ && signed
-              for (int i=0; i<val; i++) {
-                println("\tasr %d,x",off);
-              }
-              return;
-            }
-          }
-          println("\tldab %d,x",off);
-          if (val==0) {
-            return;
-          }
-          if (node->kind == ND_SHLEQ) {
-            gen_shl(lhs->ty,val);
-          }else{
-            gen_shr(lhs->ty,val);
-          }
-          println("\tstab %d,x",off);
-          return;
-        }
         gen_expr(rhs);
         push1();
         int off = gen_addr_x_off(lhs);
@@ -4129,41 +4165,6 @@ static void opeq(Node *node)
     case TY_INT:
     case TY_ENUM:
       if (is_global_var(lhs)) {
-        if (is_integer_constant(rhs, &val)) {
-          invalidate_EXT(lhs);
-          if ((node->retval_unused && val<=2) || val==1) {
-            for (int i=0; i<val; i++) {
-              if (node->kind == ND_SHLEQ) {
-                println("\tasl _%s+1",lhs->var->name);
-                println("\trol _%s",lhs->var->name);
-              }else if (lhs->ty->is_unsigned) {
-                println("\tlsr _%s",lhs->var->name);
-                println("\tror _%s+1",lhs->var->name);
-              }else{
-                println("\tasr _%s",lhs->var->name);
-                println("\tror _%s+1",lhs->var->name);
-              }
-            }
-            if (!node->retval_unused) {
-              println("\tldab _%s+1",lhs->var->name);
-              println("\tldaa _%s",lhs->var->name);
-            }
-            return;
-          }
-          println("\tldab _%s+1",lhs->var->name);
-          println("\tldaa _%s",lhs->var->name);
-          if (val==0) {
-            return;
-          }
-          if (node->kind == ND_SHLEQ) {
-            gen_shl(lhs->ty,val);
-          }else{
-            gen_shr(lhs->ty,val);
-          }
-          println("\tstab _%s+1",lhs->var->name);
-          println("\tstaa _%s",lhs->var->name);
-          return;
-        }
         gen_expr(rhs);
         push1();
         invalidate_EXT(lhs);
@@ -4182,38 +4183,6 @@ static void opeq(Node *node)
         return;
       }
       if (test_addr_x_off(node->lhs)) {
-        if (is_integer_constant(node->rhs, &val)){
-          int off = gen_addr_x_off(node->lhs);
-          if ((node->retval_unused && val<=2) || val==1) {
-            for (int i=0; i<val; i++) {
-              if (node->kind == ND_SHLEQ) {
-                println("\tasl %d,x",off+1);
-                println("\trol %d,x",off);
-              }else if (node->lhs->ty->is_unsigned) {
-                println("\tlsr %d,x",off);
-                println("\tror %d,x",off+1);
-              }else{
-                println("\tasr %d,x",off);
-                println("\tror %d,x",off+1);
-              }
-            }
-            if (!node->retval_unused) {
-              op16_x(off,"ldab","ldaa");
-            }
-            return;
-          }
-          op16_x(off,"ldab","ldaa");
-          if (val==0) {
-            return;
-          }
-          if (node->kind == ND_SHLEQ) {
-            gen_shl(node->lhs->ty,val);
-          }else{
-            gen_shr(node->lhs->ty,val);
-          }
-          op16_x(off,"stab","staa");
-          return;
-        }
         gen_expr(node->rhs);
         push1();
         int off = gen_addr_x_off(node->lhs);

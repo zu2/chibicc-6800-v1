@@ -498,6 +498,13 @@ Obj *optimize(Obj *prog);
 //
 // codegen.c
 //
+
+typedef struct {
+  enum { MEM_EXT, MEM_IX } kind;
+  Node *base;
+  int off;
+} MemOperand;
+
 __attribute__((format(printf, 1, 2)))
 void println(char *fmt, ...);
 __attribute__((format(printf, 1, 2)))
@@ -563,6 +570,9 @@ bool test_expr_x_off(Node *node);
 bool test_expr_x(Node *node);
 int gen_addr_x_off(Node *node);
 bool test_addr_x_off(Node *node);
+bool test_mem_operand_ext_ix(Node *node);
+bool gen_mem_operand_ext_ix(Node *node, MemOperand *opr);
+char *make_byte_operand(MemOperand *opr, int k);
 void load(Type *ty);
 bool can_load_x(Type *ty);
 void load_x(Type *ty,int off);
