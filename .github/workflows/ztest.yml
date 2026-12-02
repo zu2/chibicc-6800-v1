@@ -1,0 +1,61 @@
+name: ztest
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+env:
+  FUZIX_BINTOOLS_COMMIT: 791db957f9fb451dfb0b7faf8a77aa435a75ed7b
+  FUZIX_COMPILER_KIT_COMMIT: 7b2a72edea6967e7df0b32e1e898fdea1754cc67
+
+jobs:
+  ztest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libbsd-dev
+
+      - name: Prepare /opt
+        run: |
+          sudo mkdir -p /opt/fcc /opt/chibicc
+          sudo chown "$USER" /opt/fcc /opt/chibicc
+          echo /opt/chibicc/bin >> "$GITHUB_PATH"
+          echo /opt/fcc/bin >> "$GITHUB_PATH"
+
+      - name: Build Fuzix-Bintools
+        run: |
+          git clone https://github.com/EtchedPixels/Fuzix-Bintools.git "$RUNNER_TEMP/Fuzix-Bintools"
+          cd "$RUNNER_TEMP/Fuzix-Bintools"
+          git checkout "$FUZIX_BINTOOLS_COMMIT"
+          make -j4
+          make install
+
+      - name: Build Fuzix-Compiler-Kit
+        run: |
+          git clone https://github.com/EtchedPixels/Fuzix-Compiler-Kit.git "$RUNNER_TEMP/Fuzix-Compiler-Kit"
+          cd "$RUNNER_TEMP/Fuzix-Compiler-Kit"
+          git checkout "$FUZIX_COMPILER_KIT_COMMIT"
+          make -j4 bootstuff
+          make bootinst
+          make -j4 || true
+          make install || true
+          cd test
+          make emu6800
+          install -c emu6800 /opt/fcc/bin/
+
+      - name: Build chibicc
+        run: |
+          make check
+          make -j4
+          make install
+
+      - name: Run ztest
+        run: |
+          cd ztest
+          ./runall
