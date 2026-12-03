@@ -571,9 +571,6 @@ bool test_expr_x_off(Node *node);
 bool test_expr_x(Node *node);
 int gen_addr_x_off(Node *node);
 bool test_addr_x_off(Node *node);
-bool test_mem_operand_ext_ix(Node *node);
-bool gen_mem_operand_ext_ix(Node *node, MemOperand *opr);
-char *make_byte_operand(MemOperand *opr, int k);
 void load(Type *ty);
 bool can_load_x(Type *ty);
 void load_x(Type *ty,int off);
@@ -589,6 +586,7 @@ bool opt(char op, char lv);
 //
 // gen_direct.c
 //
+bool is_store(char *opb);
 bool can_direct_8bit_imm(Node *rhs);
 bool gen_direct_8bit_imm(Node *rhs, char *opb);
 bool can_direct_8bit_ext(Node *rhs);

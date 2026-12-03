@@ -1814,7 +1814,7 @@ bool test_addr_x_off(Node *node)
   return 0 <= gen_addr_x_off_sub(node,true);
 }
 
-static bool gen_mem_operand_ext_ix_sub(Node *node, MemOperand *opr, bool test)
+static bool get_mem_operand(Node *node, MemOperand *mem)
 {
   int off = 0;
   Node *index = NULL;
@@ -1831,54 +1831,124 @@ static bool gen_mem_operand_ext_ix_sub(Node *node, MemOperand *opr, bool test)
   }
   if (base->kind == ND_ADDR
   &&  (is_global_var(base->lhs) || is_global_array(base->lhs))) {
-    if (test) return true;
-    opr->kind = MEM_EXT;
-    opr->base = base->lhs;
-    opr->off  = off;
+    mem->kind = MEM_EXT;
+    mem->base = base->lhs;
+    mem->off  = off;
     return true;
   }
   if (base->kind == ND_NUM) {
-    if (test) return true;
-    opr->kind = MEM_EXT;
-    opr->base = NULL;
-    opr->off  = (uint16_t)(base->val + off);
+    mem->kind = MEM_EXT;
+    mem->base = NULL;
+    mem->off  = (uint16_t)(base->val + off);
     return true;
   }
-  if (!test_addr_x_off(node)) {
+  if (node->kind != ND_VAR
+  &&  node->kind != ND_DEREF
+  &&  node->kind != ND_MEMBER) {
     return false;
   }
-  if (test) return true;
-  opr->kind = MEM_IX;
-  opr->base = NULL;
-  opr->off  = gen_addr_x_off(node);
+  if (!test_base_x_off(base, off)) {
+    return false;
+  }
+  mem->kind = MEM_IX;
+  mem->base = base;
+  mem->off  = off;
   return true;
 }
 
-bool test_mem_operand_ext_ix(Node *node)
+static void gen_mem_addr(MemOperand *mem)
 {
-  return gen_mem_operand_ext_ix_sub(node, NULL, true);
-}
-
-bool gen_mem_operand_ext_ix(Node *node, MemOperand *opr)
-{
-  return gen_mem_operand_ext_ix_sub(node, opr, false);
-}
-
-char *make_byte_operand(MemOperand *opr, int k)
-{
-  if (opr->kind == MEM_IX) {
-    return format("%d,x", opr->off + k);
+  if (mem->kind == MEM_IX) {
+    mem->off = gen_base_x_off(mem->base, mem->off);
   }
-  if (opr->base == NULL) {
+}
+
+static void invalidate_mem(const MemOperand *mem)
+{
+  if (mem->kind == MEM_EXT
+  &&  mem->base) {
+    invalidate_EXT(mem->base);
+  }
+}
+
+static char *make_byte_operand(const MemOperand *mem, int k)
+{
+  if (mem->kind == MEM_IX) {
+    return format("%d,x", mem->off + k);
+  }
+  if (mem->base == NULL) {
     if (k == 0) {
-      return format("%d", opr->off);
+      return format("%d", mem->off);
     }
-    return format("%d+%d", opr->off, k);
+    return format("%d+%d", mem->off, k);
   }
-  if (opr->off + k == 0) {
-    return format("_%s", opr->base->var->name);
+  if (mem->off + k == 0) {
+    return format("_%s", mem->base->var->name);
   }
-  return format("_%s%+d", opr->base->var->name, opr->off + k);
+  return format("_%s%+d", mem->base->var->name, mem->off + k);
+}
+
+static void op_mem(const MemOperand *mem, Type *ty, char *opb, char *opa)
+{
+  switch (ty->size) {
+  case 1:
+    println("\t%s %s", opb, make_byte_operand(mem, 0));
+    if (opa == NULL) {
+      return;
+    }
+    if (strcmp(opa, "ldaa") == 0) {
+      println("\tclra");
+    } else if (!is_store(opb)) {
+      println("\t%s #0", opa);
+    }
+    return;
+  case 2:
+    println("\t%s %s", opb, make_byte_operand(mem, 1));
+    if (opa) {
+      println("\t%s %s", opa, make_byte_operand(mem, 0));
+    }
+    return;
+  default:
+    assert(0);
+  }
+}
+
+static void gen_shl_mem(const MemOperand *mem, Type *ty, int val)
+{
+  switch (ty->size) {
+  case 1:
+    for (int i=0; i<val; i++) {
+      println("\tasl %s", make_byte_operand(mem, 0));
+    }
+    return;
+  case 2:
+    for (int i=0; i<val; i++) {
+      println("\tasl %s", make_byte_operand(mem, 1));
+      println("\trol %s", make_byte_operand(mem, 0));
+    }
+    return;
+  default:
+    assert(0);
+  }
+}
+
+static void gen_shr_mem(const MemOperand *mem, Type *ty, int val)
+{
+  switch (ty->size) {
+  case 1:
+    for (int i=0; i<val; i++) {
+      println("\t%s %s", ty->is_unsigned ? "lsr" : "asr", make_byte_operand(mem, 0));
+    }
+    return;
+  case 2:
+    for (int i=0; i<val; i++) {
+      println("\t%s %s", ty->is_unsigned ? "lsr" : "asr", make_byte_operand(mem, 0));
+      println("\tror %s", make_byte_operand(mem, 1));
+    }
+    return;
+  default:
+    assert(0);
+  }
 }
 
 int gen_addr_array(Node *node)
@@ -4096,7 +4166,7 @@ static void opeq(Node *node)
   case ND_SHREQ:
   case ND_SHLEQ: {
     int64_t val;
-    MemOperand opr;
+    MemOperand mem;
 
     switch(node->lhs->ty->kind) {
     case TY_LONG:
@@ -4118,46 +4188,50 @@ static void opeq(Node *node)
       return;
     case TY_BOOL:
     case TY_CHAR: 
-      if (test_mem_operand_ext_ix(lhs)) {
+      if (get_mem_operand(lhs, &mem)) {
         if (!is_integer_constant(rhs, &val)) {
           gen_expr(rhs);
           push1();
-          gen_mem_operand_ext_ix(lhs, &opr);
-          println("\tldab %s", make_byte_operand(&opr, 0));
+          gen_mem_addr(&mem);
+          op_mem(&mem, lhs->ty, "ldab", NULL);
           gen_jsr_shift(node->kind, lhs->ty);
-          println("\tstab %s", make_byte_operand(&opr, 0));
-          if (opr.base) invalidate_EXT(opr.base);
-          IX_invalidate();
+          op_mem(&mem, lhs->ty, "stab", NULL);
+          invalidate_mem(&mem);
           ins(1);
           return;
         }
-        gen_mem_operand_ext_ix(lhs, &opr);
-        if (val <= (node->retval_unused ? 2 : 1)) {
-          switch (node->kind) {
-          case ND_SHLEQ:
-            for (int i=0; i<val; i++) {
-              println("\tasl %s", make_byte_operand(&opr, 0));
-            }
-            break;
-          case ND_SHREQ:
-            for (int i=0; i<val; i++) {
-              println("\t%s %s", lhs->ty->is_unsigned ? "lsr" : "asr", make_byte_operand(&opr, 0));
-            }
-            break;
+        gen_mem_addr(&mem);
+        if (val == 0) {
+          if (!node->retval_unused) {
+            op_mem(&mem, lhs->ty, "ldab", NULL);
+          }
+          return;
+        }
+        int cost_mem = 6 * val;
+        int cost_reg = 4 + 2 * val + 5;
+
+        if (!node->retval_unused) {
+          cost_mem += 4;
+        }
+        if (cost_mem < cost_reg) {
+          if (node->kind == ND_SHLEQ) {
+            gen_shl_mem(&mem, lhs->ty, val);
+          } else {
+            gen_shr_mem(&mem, lhs->ty, val);
           }
           if (!node->retval_unused) {
-            println("\tldab %s", make_byte_operand(&opr, 0));
+            op_mem(&mem, lhs->ty, "ldab", NULL);
           }
         } else {
-          println("\tldab %s", make_byte_operand(&opr, 0));
+          op_mem(&mem, lhs->ty, "ldab", NULL);
           if (node->kind == ND_SHLEQ) {
             gen_shl(lhs->ty, val);
           } else {
             gen_shr(lhs->ty, val);
           }
-          println("\tstab %s", make_byte_operand(&opr, 0));
+          op_mem(&mem, lhs->ty, "stab", NULL);
         }
-        if (opr.base) invalidate_EXT(opr.base);
+        invalidate_mem(&mem);
         return;
       }
       opeq_setup_operands(node);
@@ -4179,53 +4253,50 @@ static void opeq(Node *node)
     case TY_SHORT:
     case TY_INT:
     case TY_ENUM:
-      if (test_mem_operand_ext_ix(lhs)) {
+      if (get_mem_operand(lhs, &mem)) {
         if (!is_integer_constant(rhs, &val)) {
           gen_expr(rhs);
           push1();
-          gen_mem_operand_ext_ix(lhs, &opr);
-          println("\tldab %s", make_byte_operand(&opr, 1));
-          println("\tldaa %s", make_byte_operand(&opr, 0));
+          gen_mem_addr(&mem);
+          op_mem(&mem, lhs->ty, "ldab", "ldaa");
           gen_jsr_shift(node->kind, lhs->ty);
-          println("\tstab %s", make_byte_operand(&opr, 1));
-          println("\tstaa %s", make_byte_operand(&opr, 0));
-          if (opr.base) invalidate_EXT(opr.base);
-          IX_invalidate();
+          op_mem(&mem, lhs->ty, "stab", "staa");
+          invalidate_mem(&mem);
           ins(1);
           return;
         }
-        gen_mem_operand_ext_ix(lhs, &opr);
-        if (val <= (node->retval_unused ? 2 : 1)) {
-          switch (node->kind) {
-          case ND_SHLEQ:
-            for (int i=0; i<val; i++) {
-              println("\tasl %s", make_byte_operand(&opr, 1));
-              println("\trol %s", make_byte_operand(&opr, 0));
-            }
-            break;
-          case ND_SHREQ:
-            for (int i=0; i<val; i++) {
-              println("\t%s %s", lhs->ty->is_unsigned ? "lsr" : "asr", make_byte_operand(&opr, 0));
-              println("\tror %s", make_byte_operand(&opr, 1));
-            }
-            break;
+        gen_mem_addr(&mem);
+        if (val == 0) {
+          if (!node->retval_unused) {
+            op_mem(&mem, lhs->ty, "ldab", "ldaa");
+          }
+          return;
+        }
+        int cost_mem = 6 * val;         // asl ext
+        int cost_reg = 4 + 2 * val + 5; // ldab / aslb / stab
+
+        if (!node->retval_unused) {
+          cost_mem += 4;                // ldab (reload)
+        }
+        if (cost_mem < cost_reg) {
+          if (node->kind == ND_SHLEQ) {
+            gen_shl_mem(&mem, lhs->ty, val);
+          } else {
+            gen_shr_mem(&mem, lhs->ty, val);
           }
           if (!node->retval_unused) {
-            println("\tldab %s", make_byte_operand(&opr, 1));
-            println("\tldaa %s", make_byte_operand(&opr, 0));
+            op_mem(&mem, lhs->ty, "ldab", "ldaa");
           }
         } else {
-          println("\tldab %s", make_byte_operand(&opr, 1));
-          println("\tldaa %s", make_byte_operand(&opr, 0));
+          op_mem(&mem, lhs->ty, "ldab", "ldaa");
           if (node->kind == ND_SHLEQ) {
             gen_shl(lhs->ty, val);
           } else {
             gen_shr(lhs->ty, val);
           }
-          println("\tstab %s", make_byte_operand(&opr, 1));
-          println("\tstaa %s", make_byte_operand(&opr, 0));
+          op_mem(&mem, lhs->ty, "stab", "staa");
         }
-        if (opr.base) invalidate_EXT(opr.base);
+        invalidate_mem(&mem);
         return;
       }
       opeq_setup_operands(node);
