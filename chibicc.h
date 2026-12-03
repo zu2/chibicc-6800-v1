@@ -586,7 +586,6 @@ bool opt(char op, char lv);
 //
 // gen_direct.c
 //
-bool is_store(char *opb);
 bool can_direct_8bit_imm(Node *rhs);
 bool gen_direct_8bit_imm(Node *rhs, char *opb);
 bool can_direct_8bit_ext(Node *rhs);
