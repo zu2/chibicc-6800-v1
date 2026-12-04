@@ -1687,10 +1687,8 @@ static void gen_expr_to_x(Node *node)
   switch (node->kind) {
   case ND_COND: {
     int c = count();
-    char L_else[30];
-    char L_end[30];
-    sprintf(L_else,"L_else_%d",c);
-    sprintf(L_end, "L_end_%d",c);
+    char *L_else = new_label_count("L_else_%d",c);
+    char *L_end  = new_label_count("L_end_%d",c);
 
     if (!gen_jump_if_false(node->cond,L_else)){
       assert(0);
@@ -5166,10 +5164,8 @@ void gen_expr(Node *node)
     return;
   case ND_COND: {
     int c = count();
-    char L_else[30];
-    char L_end[30];
-    sprintf(L_else,"L_else_%d",c);
-    sprintf(L_end, "L_end_%d",c);
+    char *L_else = new_label_count("L_else_%d",c);
+    char *L_end  = new_label_count("L_end_%d",c);
 
     if (!gen_jump_if_false(node->cond,L_else)){
       assert(0);
@@ -5245,10 +5241,8 @@ void gen_expr(Node *node)
     assert(0);
   case ND_LOGAND: {
     int c = count();
-    char L_false[32];
-    char L_end[32];
-    sprintf(L_false,"L_and_%d",c);
-    sprintf(L_end,  "L_end_%d",c);
+    char *L_false = new_label_count("L_and_%d",c);
+    char *L_end   = new_label_count("L_end_%d",c);
 
     if (!gen_jump_if_false(node->lhs,L_false)){
       assert(0);
@@ -5260,7 +5254,7 @@ void gen_expr(Node *node)
     println("\tbra %s",L_end);
     println("%s:",L_false);
     ldab_i(0);
-    println("L_end_%d:", c);
+    println("%s:", L_end);
     if (!is_int8(node->ty)) {
       println("\tclra");
     }
@@ -5269,9 +5263,8 @@ void gen_expr(Node *node)
   }
   case ND_LOGOR: {
     int c = count();
-    char L_true[32], L_end[32];
-    sprintf(L_true,"L_or_%d",c);
-    sprintf(L_end, "L_end_%d" ,c);
+    char *L_true = new_label_count("L_or_%d",c);
+    char *L_end  = new_label_count("L_end_%d",c);
 
     if (!gen_jump_if_true(node->lhs,L_true)) {
       assert(0);
@@ -6600,15 +6593,15 @@ static void gen_stmt(Node *node)
   switch (node->kind) {
   case ND_IF: {
     int c = count();
-    char L_else[32];
-    char L_end[32];
+    char *L_else;
+    char *L_end;
 
     if (node->els){
-      sprintf(L_else,"L_else_%d",c);
-      sprintf(L_end, "L_end_%d"  ,c);
+      L_else = new_label_count("L_else_%d",c);
+      L_end  = new_label_count("L_end_%d",c);
     }else{
-      sprintf(L_end, "L_end_%d"  ,c);
-      strcpy(L_else,L_end);
+      L_end  = new_label_count("L_end_%d",c);
+      L_else = L_end;
     }
 #if 0
     fprintf(stderr, "IF %p cond=%p kind=%d lhs=%p line=%d\n",
@@ -6626,15 +6619,15 @@ static void gen_stmt(Node *node)
       IX_invalidate();
       gen_stmt(node->els);
     }
-    println("L_end_%d:", c);
+    println("%s:", L_end);
     IX_invalidate();
     return;
   }
   case ND_FOR: {
     int64_t val;
-    char if_false[30];
+    char *if_false = node->brk_label;
     int c = count();
-    sprintf(if_false,"%s",node->brk_label);
+    char *L_begin = new_label_count("L_begin_%d",c);
     if (node->init) {
       if (opt('g','3')) {
         stmt_dump(node->init);
@@ -6642,7 +6635,7 @@ static void gen_stmt(Node *node)
       }
       gen_stmt(node->init);
     }
-    println("L_begin_%d:", c);
+    println("%s:", L_begin);
     IX_invalidate();
     if (node->cond) {
       node->cond = optimize_condition(node->cond);
@@ -6678,7 +6671,7 @@ static void gen_stmt(Node *node)
       node->inc->retval_unused = true;
       gen_expr(node->inc);
     }
-    println("\tjmp L_begin_%d", c);
+    println("\tjmp %s", L_begin);
     println("%s:", if_false);
     IX_invalidate();
     return;
@@ -6686,8 +6679,7 @@ static void gen_stmt(Node *node)
   case ND_DO: {
     int c = count();
     int64_t val;
-    char L_begin[30];
-    sprintf(L_begin,"L_begin_%d", c);
+    char *L_begin = new_label_count("L_begin_%d",c);
     println("%s:",L_begin);
     IX_invalidate();
     gen_stmt(node->then);
