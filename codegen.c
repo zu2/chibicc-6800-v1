@@ -1759,6 +1759,18 @@ bool test_expr_x(Node *node)
   return  gen_expr_x_sub(node,true);
 }
 
+bool test_expr_d(Node *node)
+{
+  return can_direct_imm_ext(node);
+}
+
+void gen_expr_d(Node *node)
+{
+  if (!gen_direct_imm_ext(node, "ldab", "ldaa")) {
+    assert(0);
+  }
+}
+
 
 static int gen_addr_x_off_sub(Node *node,bool test)
 {
@@ -1861,6 +1873,25 @@ static void gen_mem_addr(MemOperand *mem)
   if (mem->kind == MEM_IX) {
     mem->off = gen_base_x_off(mem->base, mem->off);
   }
+}
+
+MemOperand *gen_addr_mem(Node *node)
+{
+  MemOperand *mem = calloc(1, sizeof(MemOperand));
+
+  if (!get_mem_operand(node, mem)) {
+    assert(0);
+  }
+  gen_mem_addr(mem);
+
+  return mem;
+}
+
+bool test_addr_mem(Node *node)
+{
+  MemOperand mem;
+
+  return get_mem_operand(node, &mem);
 }
 
 static void invalidate_mem(const MemOperand *mem)
@@ -1974,7 +2005,7 @@ static void gen_shr_mem(const MemOperand *mem, Type *ty, int val)
   invalidate_mem(mem);
 }
 
-int gen_addr_array(Node *node)
+int gen_addr_to_x_off(Node *node)
 {
   if (test_addr_x_off(node)) {
     return gen_addr_x_off(node);
@@ -1988,7 +2019,7 @@ int gen_addr_array(Node *node)
   &&  0 <= off && off + node->ty->size - 1 <= 255
   &&  base->ty->kind == TY_PTR
   &&  (base->kind == ND_DEREF || base->kind == ND_VAR || base->kind == ND_MEMBER)) {
-    ldx_nX(gen_addr_array(base));
+    ldx_nX(gen_addr_to_x_off(base));
     return off;
   }
 
@@ -2001,6 +2032,26 @@ int gen_addr_array(Node *node)
   }
   tfr_dx();
   return off;
+}
+
+MemOperand *gen_addr_to_mem(Node *node)
+{
+  MemOperand *mem;
+
+  if (test_addr_mem(node)) {
+    return gen_addr_mem(node);
+  }
+  mem = calloc(1, sizeof(MemOperand));
+  mem->kind = MEM_IX;
+  mem->base = NULL;
+  mem->off  = gen_addr_to_x_off(node);
+  return mem;
+}
+
+void gen_addr_to_x(Node *node)
+{
+  gen_addr(node);
+  tfr_dx();
 }
 
 static void load32i(uint32_t val)
@@ -2149,7 +2200,7 @@ void load_var(Node *node)
     &&  0 <= off && off + node->ty->size - 1 <= 255
     &&  base->ty->kind == TY_PTR
     &&  (base->kind == ND_DEREF || base->kind == ND_VAR || base->kind == ND_MEMBER)) {
-      ldx_nX(gen_addr_array(base));
+      ldx_nX(gen_addr_to_x_off(base));
       load_x(node->ty,off);
       return;
     }
@@ -3216,7 +3267,7 @@ static void opeq(Node *node)
         return;
       }
       if (can_direct_8bit_imm_ext(rhs)) {
-        int off = gen_addr_array(lhs);
+        int off = gen_addr_to_x_off(lhs);
         println("\tldab %d,x",off);
         gen_direct_8bit_imm_ext(rhs,"addb");
         println("\tstab %d,x",off);
@@ -3244,7 +3295,7 @@ static void opeq(Node *node)
         return;
       }
       if (can_direct_imm_ext(rhs)) {
-        int off = gen_addr_array(lhs);
+        int off = gen_addr_to_x_off(lhs);
         op16_x(off,"ldab","ldaa");
         gen_direct_imm_ext(rhs,"addb","adca");
         op16_x(off,"stab","staa");
@@ -3321,7 +3372,7 @@ static void opeq(Node *node)
           return;
         }
         if (can_direct_8bit_imm_ext(rhs)) {
-          int off = gen_addr_array(lhs);
+          int off = gen_addr_to_x_off(lhs);
           println("\tldab %d,x",off);
           gen_direct_8bit_imm_ext(rhs,"subb");
           println("\tstab %d,x",off);
@@ -3358,7 +3409,7 @@ static void opeq(Node *node)
         return;
       }
       if (can_direct_imm_ext(rhs)) {
-        int off = gen_addr_array(lhs);
+        int off = gen_addr_to_x_off(lhs);
         op16_x(off,"ldab","ldaa");
         gen_direct_imm_ext(rhs,"subb","sbca");
         op16_x(off,"stab","staa");
@@ -3909,7 +3960,7 @@ static void opeq(Node *node)
         return;
       }
       if (can_direct_8bit_imm_ext(node->rhs)) {
-        int off = gen_addr_array(node->lhs);
+        int off = gen_addr_to_x_off(node->lhs);
         println("\tldab %d,x",off);
         switch (node->kind) {
         case ND_ANDEQ:
@@ -4330,7 +4381,7 @@ void gen_expr(Node *node)
     if (test_addr_x_off(node->lhs)){
       off = gen_addr_x_off(node->lhs);
     }else{
-      off = gen_addr_array(node->lhs);
+      off = gen_addr_to_x_off(node->lhs);
     }
     switch (node->lhs->ty->kind) {
     case TY_BOOL:
@@ -4507,7 +4558,7 @@ void gen_expr(Node *node)
     if (test_addr_x_off(node->lhs)){
       off = gen_addr_x_off(node->lhs);
     }else{
-      off = gen_addr_array(node->lhs);
+      off = gen_addr_to_x_off(node->lhs);
     }
     switch (node->lhs->ty->kind) {
     case TY_BOOL:
@@ -4878,7 +4929,7 @@ void gen_expr(Node *node)
             gen_direct_8bit_store_ext_ix(node->lhs,"stab");
           }
         }else{
-          int off = gen_addr_array(node->lhs);
+          int off = gen_addr_to_x_off(node->lhs);
           if (node->retval_unused && val==0) {
             clr_x(node->ty,off);
           }else{
@@ -4894,14 +4945,14 @@ void gen_expr(Node *node)
         return;
       }
       if (can_direct_8bit_imm_ext(node->rhs)) {
-        int off = gen_addr_array(node->lhs);
+        int off = gen_addr_to_x_off(node->lhs);
         gen_direct_8bit_imm_ext(node->rhs,"ldab");
         store_x(node->ty,off);
         return;
       }
       gen_expr(node->rhs);
       push1();
-      int off = gen_addr_array(node->lhs);
+      int off = gen_addr_to_x_off(node->lhs);
       pop1();
       println("\tstab %d,x",off);
       return;
@@ -4921,7 +4972,7 @@ void gen_expr(Node *node)
       }
       if ((ty = is_integer_constant(node->rhs,&val))
       &&  ty->size <= 2) {
-        int off = gen_addr_array(node->lhs);
+        int off = gen_addr_to_x_off(node->lhs);
         if (node->retval_unused && val==0) {
           clr_x(node->ty,off);
         }else{
@@ -4931,14 +4982,14 @@ void gen_expr(Node *node)
         return;
       }
       if (can_direct_imm_ext(node->rhs)) {
-        int off = gen_addr_array(node->lhs);
+        int off = gen_addr_to_x_off(node->lhs);
         gen_direct_imm_ext(node->rhs,"ldab","ldaa");
         store_x(node->ty,off);
         return;
       }
       gen_expr(node->rhs);
       push();
-      int off = gen_addr_array(node->lhs);
+      int off = gen_addr_to_x_off(node->lhs);
       pop();
       op16_x(off,"stab","staa");
       return;
