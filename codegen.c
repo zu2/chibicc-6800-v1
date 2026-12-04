@@ -3266,6 +3266,8 @@ static void opeq(Node *node)
     assert(0);
   } // ND_ADDEQ
   case ND_SUBEQ: {
+    MemOperand mem;
+
     switch(node->ty->kind) {
     case TY_LONG:
       if (test_addr_x_off(lhs)) {
@@ -3286,70 +3288,36 @@ static void opeq(Node *node)
       gen_opeq32(node);
       return;
     case TY_CHAR: {
-        if (can_direct_8bit_ext(lhs)) {
+        if (get_mem_operand(lhs, &mem)) {
           if (can_direct_8bit_imm_ext(rhs)) {
+            gen_mem_addr(&mem);
             if (node->retval_unused && is_integer_constant(rhs,&val)) {
               switch(val) {
               case 1:   // -= 1;
-                gen_direct_8bit_store_ext(lhs,"dec");
+                op_store_mem(&mem, lhs->ty, "dec", NULL);
                 return;
               case -1:  // -= -1;
-                gen_direct_8bit_store_ext(lhs,"inc");
+                op_store_mem(&mem, lhs->ty, "inc", NULL);
                 return;
               case 2:   // -= 2;
                 if (opt('O','s')) {
-                  gen_direct_8bit_store_ext(lhs,"dec");
-                  gen_direct_8bit_store_ext(lhs,"dec");
+                  op_store_mem(&mem, lhs->ty, "dec", NULL);
+                  op_store_mem(&mem, lhs->ty, "dec", NULL);
                   return;
                 }
               }
             }
-            gen_direct_8bit_ext(lhs,"ldab");
+            op_mem(&mem, lhs->ty, "ldab", NULL);
             gen_direct_8bit_imm_ext(rhs,"subb");
-            gen_direct_8bit_store_ext(lhs,"stab");
+            op_store_mem(&mem, lhs->ty, "stab", NULL);
             return;
           }
           gen_expr(rhs);
           cast(rhs->ty,ty_uchar);
           println("\tnegb");
-          gen_direct_8bit_ext(lhs,"addb");
-          gen_direct_8bit_store_ext(lhs,"stab");
-          return;
-        }
-        if (test_addr_x_off(lhs)) {
-          int off;
-          if (can_direct_8bit_imm_ext(rhs)) {
-            if (node->retval_unused && is_integer_constant(rhs,&val)) {
-              switch(val) {
-              case 1:   // -= 1;
-                off = gen_addr_x_off(lhs);
-                println("\tdec %d,x",off);
-                return;
-              case -1:  // -= -1;
-                off = gen_addr_x_off(lhs);
-                println("\tinc %d,x",off);
-                return;
-              case 2:   // -= 2;
-                if (opt('O','s')) {
-                  off = gen_addr_x_off(lhs);
-                  println("\tdec %d,x",off);
-                  println("\tdec %d,x",off);
-                  return;
-                }
-              }
-            }
-            off = gen_addr_x_off(lhs);
-            println("\tldab %d,x",off);
-            gen_direct_8bit_imm_ext(rhs,"subb");
-            println("\tstab %d,x",off);
-            return;
-          }
-          gen_expr(rhs);
-          cast(rhs->ty,ty_uchar);
-          println("\tnegb");
-          off = gen_addr_x_off(lhs);
-          println("\taddb %d,x",off);
-          println("\tstab %d,x",off);
+          gen_mem_addr(&mem);
+          op_mem(&mem, lhs->ty, "addb", NULL);
+          op_store_mem(&mem, lhs->ty, "stab", NULL);
           return;
         }
         if (can_direct_8bit_imm_ext(rhs)) {
@@ -3373,35 +3341,20 @@ static void opeq(Node *node)
     case TY_INT:
     case TY_ENUM:
     case TY_PTR:
-      if (can_direct_ext(lhs)) {
+      if (get_mem_operand(lhs, &mem)) {
         if (can_direct_imm_ext(rhs)) {
-          gen_direct_ext(lhs,"ldab","ldaa");
+          gen_mem_addr(&mem);
+          op_mem(&mem, lhs->ty, "ldab", "ldaa");
           gen_direct_imm_ext(rhs,"subb","sbca");
-          gen_direct_store_ext(lhs,"stab","staa");
+          op_store_mem(&mem, lhs->ty, "stab", "staa");
           return;
         }
         gen_expr(rhs);
         cast(rhs->ty,ty_int);
         negd();
-        gen_direct_ext(lhs,"addb","adca");
-        gen_direct_store_ext(lhs,"stab","staa");
-        return;
-      }
-      if (test_addr_x_off(lhs)) {
-        int off;
-        if (can_direct_imm_ext(rhs)) {
-          off = gen_addr_x_off(lhs);
-          op16_x(off,"ldab","ldaa");
-          gen_direct_imm_ext(rhs,"subb","sbca");
-          op16_x(off,"stab","staa");
-          return;
-        }
-        gen_expr(rhs);
-        cast(rhs->ty,ty_int);
-        negd();
-        off = gen_addr_x_off(lhs);
-        op16_x(off,"addb","adca");
-        op16_x(off,"stab","staa");
+        gen_mem_addr(&mem);
+        op_mem(&mem, lhs->ty, "addb", "adca");
+        op_store_mem(&mem, lhs->ty, "stab", "staa");
         return;
       }
       if (can_direct_imm_ext(rhs)) {
