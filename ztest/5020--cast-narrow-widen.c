@@ -166,6 +166,16 @@ int main(void)
     if (*(short *)(unsigned int)gp != 0x1234) return 83;
   }
 
+  local = 0x1234;
+  result = (short)(unsigned char)local;
+  if (result != 0x34) return 84;
+
+  if (sizeof(void *) == sizeof(unsigned short)) {
+    unsigned short addr = (unsigned short)&local;
+    gui = (unsigned short)(unsigned char)(unsigned short)&local;
+    if (gui != (addr & 0xff)) return 85;
+  }
+
   return 0;
 }
 
