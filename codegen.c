@@ -3441,6 +3441,8 @@ static void opeq(Node *node)
     assert(0);
   }
   case ND_DIVEQ: {
+    MemOperand mem;
+
     switch(node->ty->kind) {
     case TY_LONG:
       if (is_long_constant(rhs,&val)) {
@@ -3549,51 +3551,21 @@ static void opeq(Node *node)
       if (node->lhs->ty->is_unsigned
       || (is_int16(rhs->ty) && rhs->ty->is_unsigned)) {
         if (is_integer_constant(node->rhs, &val)){
-          int off;
-          Node *base;
           switch(val) {
           case 8:
           case 4:
           case 2:
-            base = find_addr_var(node->lhs,&off);
-            if (base) {
-              char *name = base->var->name;
+            if (get_mem_operand(lhs, &mem)) {
               int n = exact_log2(val);
-              if (!node->retval_unused) {
-                if (!can_direct_ext(node->lhs)) {
-                  break;
-                }
-                gen_direct_ext(node->lhs,"ldab","ldaa");
-                gen_shr(ty_uint,n);
-                gen_direct_store_ext(node->lhs,"stab","staa");
+
+              gen_mem_addr(&mem);
+              if (node->retval_unused) {
+                gen_shr_mem(&mem, ty_uint, n);
                 return;
               }
-              for (int i=0; i<n; i++) {
-                if (off == 0) {
-                  println("\tlsr _%s",name);
-                } else {
-                  println("\tlsr _%s+%d",name,off);
-                }
-                println("\tror _%s+%d",name,off+1);
-              }
-              invalidate_EXT(base);
-              return;
-            }
-            if (test_addr_x_off(node->lhs)) {
-              int off = gen_addr_x_off(node->lhs);
-              int n = exact_log2(val);
-              if (!node->retval_unused) {
-                load_x(node->lhs->ty,off);
-                gen_shr(ty_uint,n);
-                store_x(node->lhs->ty,off);
-                IX_invalidate();
-                return;
-              }
-              for (int i=0; i<n; i++) {
-                println("\tlsr %d,x",off);
-                println("\tror %d,x",off+1);
-              }
-              IX_invalidate();
+              op_mem(&mem, lhs->ty, "ldab", "ldaa");
+              gen_shr(ty_uint,n);
+              op_store_mem(&mem, lhs->ty, "stab", "staa");
               return;
             }
             break;
@@ -3601,45 +3573,18 @@ static void opeq(Node *node)
         }
       }else if (!rhs->ty->is_unsigned
             &&  is_integer_constant(node->rhs, &val)){
-        int off;
-        Node *base;
         switch(val){
         case 2:
-          base = find_addr_var(node->lhs,&off);
-          if (base) {
-            char *name = base->var->name;
-            println("\tldab _%s+%d",name,off+1);
-            if (off == 0) {
-              println("\tldaa _%s",name);
-            } else {
-              println("\tldaa _%s+%d",name,off);
-            }
+          if (get_mem_operand(lhs, &mem)) {
+            gen_mem_addr(&mem);
+            op_mem(&mem, lhs->ty, "ldab", "ldaa");
             println("\tasra");
             println("\trola");
             println("\tadcb #0");
             println("\tadca #0");
             println("\tasra");
             println("\trorb");
-            println("\tstab _%s+%d",name,off+1);
-            if (off == 0) {
-              println("\tstaa _%s",name);
-            } else {
-              println("\tstaa _%s+%d",name,off);
-            }
-            invalidate_EXT(base);
-            return;
-          }
-          if (test_addr_x_off(node->lhs)) {
-            int off = gen_addr_x_off(node->lhs);
-            op16_x(off,"ldab","ldaa");
-            println("\tasra");
-            println("\trola");
-            println("\tadcb #0");
-            println("\tadca #0");
-            println("\tasra");
-            println("\trorb");
-            op16_x(off,"stab","staa");
-            IX_invalidate();
+            op_store_mem(&mem, lhs->ty, "stab", "staa");
             return;
           }
         }
