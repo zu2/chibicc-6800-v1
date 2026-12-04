@@ -4091,19 +4091,9 @@ static void opeq(Node *node)
       store(node->ty);
       return;
     case TY_BOOL:
-    case TY_CHAR: 
-      if (test_addr_mem(lhs)) {
-        if (!is_integer_constant(rhs, &val)) {
-          gen_expr(rhs);
-          push1();
-          MemOperand *mem = gen_addr_mem(lhs);
-          op_mem(mem, lhs->ty, "ldab", NULL);
-          gen_jsr_shift(node->kind, lhs->ty);
-          op_store_mem(mem, lhs->ty, "stab", NULL);
-          ins(1);
-          return;
-        }
-        MemOperand *mem = gen_addr_mem(lhs);
+    case TY_CHAR: {
+      if (is_integer_constant(rhs, &val)) {
+        MemOperand *mem = gen_addr_to_mem(lhs);
         if (val == 0) {
           if (!node->retval_unused) {
             op_mem(mem, lhs->ty, "ldab", NULL);
@@ -4136,37 +4126,20 @@ static void opeq(Node *node)
         }
         return;
       }
-      opeq_setup_operands(node);
-      if (node->kind == ND_SHLEQ) {
-        println("\tclra");
-        println("\tjsr __shl16");
-      }else{
-        cast(lhs->ty,ty_int);
-        if (lhs->ty->is_unsigned) {
-          println("\tjsr __shr16u");
-        }else{
-          println("\tjsr __shr16s");
-        }
-      }
-      println("\tstab 0,x");
-      IX_invalidate();
-      ins(3);
+      gen_expr(rhs);
+      push1();
+      MemOperand *mem = gen_addr_to_mem(lhs);
+      op_mem(mem, lhs->ty, "ldab", NULL);
+      gen_jsr_shift(node->kind, lhs->ty);
+      op_store_mem(mem, lhs->ty, "stab", NULL);
+      ins(1);
       return;
+    } // TY_CHAR
     case TY_SHORT:
     case TY_INT:
     case TY_ENUM:
-      if (test_addr_mem(lhs)) {
-        if (!is_integer_constant(rhs, &val)) {
-          gen_expr(rhs);
-          push1();
-          MemOperand *mem = gen_addr_mem(lhs);
-          op_mem(mem, lhs->ty, "ldab", "ldaa");
-          gen_jsr_shift(node->kind, lhs->ty);
-          op_store_mem(mem, lhs->ty, "stab", "staa");
-          ins(1);
-          return;
-        }
-        MemOperand *mem = gen_addr_mem(lhs);
+      if (is_integer_constant(rhs, &val)) {
+        MemOperand *mem = gen_addr_to_mem(lhs);
         if (val == 0) {
           if (!node->retval_unused) {
             op_mem(mem, lhs->ty, "ldab", "ldaa");
@@ -4199,9 +4172,13 @@ static void opeq(Node *node)
         }
         return;
       }
-      opeq_setup_operands(node);
-      gen_jsr_shift(node->kind, node->lhs->ty);
-      opeq_cleanup_operands(node);
+      gen_expr(rhs);
+      push1();
+      MemOperand *mem = gen_addr_to_mem(lhs);
+      op_mem(mem, lhs->ty, "ldab", "ldaa");
+      gen_jsr_shift(node->kind, lhs->ty);
+      op_store_mem(mem, lhs->ty, "stab", "staa");
+      ins(1);
       return;
     default:
       assert(0);
