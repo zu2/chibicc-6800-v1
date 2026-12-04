@@ -529,6 +529,8 @@ void orab_i(int n);
 void ora_i(int n);
 void eorb_i(int n);
 void eor_i(int n);
+void add_i(int n);
+void sub_i(int n);
 void pushl(void);
 void pushf(void);
 int align_to(int n, int align);

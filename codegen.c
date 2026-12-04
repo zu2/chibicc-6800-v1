@@ -239,6 +239,32 @@ void ldd_i(int n)
   }
 }
 
+void add_i(int n)
+{
+  if ((n & 0x00ff)==0) {
+    if ((n & 0xff00)!=0) {
+      println("\tadda #>%u",n);
+    }
+    return;
+  }
+  println("\taddb #<%u",n);
+  println("\tadca #>%u",n);
+}
+
+void sub_i(int n)
+{
+  if ((n & 0xffff)==0) {
+    println("\ttsta");
+    return;
+  }
+  if ((n & 0x00ff)==0) {
+    println("\tsuba #>%u",n);
+    return;
+  }
+  println("\tsubb #<%u",n);
+  println("\tsbca #>%u",n);
+}
+
 void andb_i(int n)
 {
   if ((n & 0x00ff)==0) {

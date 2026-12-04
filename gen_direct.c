@@ -441,6 +441,10 @@ static bool gen_direct_imm_sub(Node *node,char *opb, char *opa, bool test)
       } else if (strcmp(opb,"eorb")==0) {
         if (opa) eor_i ((uint16_t)node->val);
         else     eorb_i((uint16_t)node->val);
+      } else if (opa && strcmp(opb,"addb")==0) {
+        add_i((uint16_t)node->val);
+      } else if (opa && strcmp(opb,"subb")==0) {
+        sub_i((uint16_t)node->val);
       } else {
         println("\t%s #<%u", opb, (uint16_t)node->val);
         if (opa) println("\t%s #>%u", opa, (uint16_t)node->val);
