@@ -3607,39 +3607,36 @@ static void opeq(Node *node)
           switch(val) {
           case 8:
           case 4:
-          case 2:
-            if (test_addr_mem(lhs)) {
-              int n = exact_log2(val);
+          case 2: {
+            int n = exact_log2(val);
 
-              MemOperand *mem = gen_addr_mem(lhs);
-              if (node->retval_unused) {
-                gen_shr_mem(mem, ty_uint, n);
-                return;
-              }
-              op_mem(mem, lhs->ty, "ldab", "ldaa");
-              gen_shr(ty_uint,n);
-              op_store_mem(mem, lhs->ty, "stab", "staa");
+            MemOperand *mem = gen_addr_to_mem(lhs);
+            if (node->retval_unused) {
+              gen_shr_mem(mem, ty_uint, n);
               return;
             }
-            break;
+            op_mem(mem, lhs->ty, "ldab", "ldaa");
+            gen_shr(ty_uint,n);
+            op_store_mem(mem, lhs->ty, "stab", "staa");
+            return;
+          }
           }
         }
       }else if (!rhs->ty->is_unsigned
             &&  is_integer_constant(node->rhs, &val)){
         switch(val){
-        case 2:
-          if (test_addr_mem(lhs)) {
-            MemOperand *mem = gen_addr_mem(lhs);
-            op_mem(mem, lhs->ty, "ldab", "ldaa");
-            println("\tasra");
-            println("\trola");
-            println("\tadcb #0");
-            println("\tadca #0");
-            println("\tasra");
-            println("\trorb");
-            op_store_mem(mem, lhs->ty, "stab", "staa");
-            return;
-          }
+        case 2: {
+          MemOperand *mem = gen_addr_to_mem(lhs);
+          op_mem(mem, lhs->ty, "ldab", "ldaa");
+          println("\tasra");
+          println("\trola");
+          println("\tadcb #0");
+          println("\tadca #0");
+          println("\tasra");
+          println("\trorb");
+          op_store_mem(mem, lhs->ty, "stab", "staa");
+          return;
+        }
         }
       }
       switch (rhs->ty->kind) {
