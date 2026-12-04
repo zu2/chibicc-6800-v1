@@ -3840,7 +3840,9 @@ static void opeq(Node *node)
   }
   case ND_ANDEQ:
   case ND_OREQ:
-  case ND_XOREQ:
+  case ND_XOREQ: {
+    MemOperand mem;
+
     switch(node->ty->kind) {
     case TY_LONG: // long op= rhs
       if (test_addr_x_off(lhs)) {
@@ -3857,21 +3859,13 @@ static void opeq(Node *node)
     case TY_BOOL:
       switch (node->kind) {
       case ND_ANDEQ:  // bool &= rhs
-        if (can_direct_8bit_ext(node->lhs)) {
+        if (get_mem_operand(lhs, &mem)) {
           gen_expr(node->rhs);
           cast(node->rhs->ty,ty_uchar);
-          gen_direct_8bit_ext(node->lhs,"andb");
+          gen_mem_addr(&mem);
+          op_mem(&mem, lhs->ty, "andb", NULL);
 //        cast(ty_uchar,ty_bool);
-          gen_direct_8bit_store_ext(node->lhs,"stab");
-          return;
-        }
-        if (test_addr_x_off(node->lhs)) {
-          gen_expr(node->rhs);
-          cast(node->rhs->ty,ty_uchar);
-          int off = gen_addr_x_off(lhs);
-          println("\tandb %d,x",off);
-//        cast(ty_uchar,ty_bool);
-          println("\tstab %d,x",off);
+          op_store_mem(&mem, lhs->ty, "stab", NULL);
           return;
         }
         gen_addr(node->lhs);
@@ -3884,19 +3878,12 @@ static void opeq(Node *node)
         println("\tstab 0,x");
         return;
       case ND_OREQ: // bool |= rhs
-        if (can_direct_8bit_ext(node->lhs)) {
+        if (get_mem_operand(lhs, &mem)) {
           gen_expr(node->rhs);
           cast(node->rhs->ty,ty_bool);
-          gen_direct_8bit_ext(node->lhs,"orab");
-          gen_direct_8bit_store_ext(node->lhs,"stab");
-          return;
-        }
-        if (test_addr_x_off(node->lhs)) {
-          gen_expr(node->rhs);
-          cast(node->rhs->ty,ty_bool);
-          int off = gen_addr_x_off(lhs);
-          println("\torab %d,x",off);
-          println("\tstab %d,x",off);
+          gen_mem_addr(&mem);
+          op_mem(&mem, lhs->ty, "orab", NULL);
+          op_store_mem(&mem, lhs->ty, "stab", NULL);
           return;
         }
         gen_addr(node->lhs);
@@ -3908,49 +3895,27 @@ static void opeq(Node *node)
         println("\tstab 0,x");
         return;
       case ND_XOREQ:  // bool ^= rhs
-        if (can_direct_8bit_ext(node->lhs)) {
+        if (get_mem_operand(lhs, &mem)) {
           gen_expr(node->rhs);
+          gen_mem_addr(&mem);
           switch(node->rhs->ty->kind) {
           case TY_BOOL:
           case TY_CHAR:
           case TY_SHORT:
           case TY_INT:
           case TY_ENUM:
-            gen_direct_8bit_ext(node->lhs,"eorb");
+            op_mem(&mem, lhs->ty, "eorb", NULL);
             break;
           case TY_LONG:
             println("\tldab @long+3");
-            gen_direct_8bit_ext(node->lhs,"eorb");
+            op_mem(&mem, lhs->ty, "eorb", NULL);
             println("\tstab @long+3");
             break;
           default:
             assert(0);
           }
           cast(node->rhs->ty,ty_bool);
-          gen_direct_8bit_store_ext(node->lhs,"stab");
-          return;
-        }
-        if (test_addr_x_off(node->lhs)) {
-          gen_expr(node->rhs);
-          int off = gen_addr_x_off(node->lhs);
-          switch(node->rhs->ty->kind) {
-          case TY_BOOL:
-          case TY_CHAR:
-          case TY_SHORT:
-          case TY_INT:
-          case TY_ENUM:
-            println("\teorb %d,x",off);
-            break;
-          case TY_LONG:
-            println("\tldab @long+3");
-            println("\teorb %d,x",off);
-            println("\tstab @long+3");
-            break;
-          default:
-            assert(0);
-          }
-          cast(node->rhs->ty,ty_bool);
-          println("\tstab %d,x",off);
+          op_store_mem(&mem, lhs->ty, "stab", NULL);
           return;
         }
         gen_addr(node->lhs);
@@ -3978,43 +3943,24 @@ static void opeq(Node *node)
         return;
       } // bool ^= rhs
     case TY_CHAR: 
-      if (can_direct_8bit_ext(node->lhs)) {
+      if (get_mem_operand(lhs, &mem)) {
         gen_expr(node->rhs);
         cast(node->rhs->ty,ty_uchar);
+        gen_mem_addr(&mem);
         switch(node->kind) {
         case ND_ANDEQ:
-          gen_direct_8bit_ext(node->lhs,"andb");
+          op_mem(&mem, lhs->ty, "andb", NULL);
           break;
         case ND_OREQ:
-          gen_direct_8bit_ext(node->lhs,"orab");
+          op_mem(&mem, lhs->ty, "orab", NULL);
           break;
         case ND_XOREQ:
-          gen_direct_8bit_ext(node->lhs,"eorb");
+          op_mem(&mem, lhs->ty, "eorb", NULL);
           break;
         default:
           assert(0);
         }
-        gen_direct_8bit_store_ext(node->lhs,"stab");
-        return;
-      }
-      if (test_addr_x_off(node->lhs)) {
-        gen_expr(node->rhs);
-        cast(node->rhs->ty,ty_uchar);
-        int off = gen_addr_x_off(node->lhs);
-        switch(node->kind) {
-        case ND_ANDEQ:
-          println("\tandb %d,x",off);
-          break;
-        case ND_OREQ:
-          println("\torab %d,x",off);
-          break;
-        case ND_XOREQ:
-          println("\teorb %d,x",off);
-          break;
-        default:
-          assert(0);
-        }
-        println("\tstab %d,x",off);
+        op_store_mem(&mem, lhs->ty, "stab", NULL);
         return;
       }
       if (can_direct_8bit_imm_ext(node->rhs)) {
@@ -4058,43 +4004,24 @@ static void opeq(Node *node)
     case TY_SHORT:
     case TY_INT:
     case TY_ENUM:
-      if (can_direct_ext(node->lhs)) {
+      if (get_mem_operand(lhs, &mem)) {
         gen_expr(node->rhs);
         cast(node->rhs->ty,ty_int);
+        gen_mem_addr(&mem);
         switch(node->kind) {
         case ND_ANDEQ:
-          gen_direct_ext(node->lhs,"andb","anda");
+          op_mem(&mem, lhs->ty, "andb", "anda");
           break;
         case ND_OREQ:
-          gen_direct_ext(node->lhs,"orab","oraa");
+          op_mem(&mem, lhs->ty, "orab", "oraa");
           break;
         case ND_XOREQ:
-          gen_direct_ext(node->lhs,"eorb","eora");
+          op_mem(&mem, lhs->ty, "eorb", "eora");
           break;
         default:
           assert(0);
         }
-        gen_direct_store_ext(node->lhs,"stab","staa");
-        return;
-      }
-      if (test_addr_x_off(node->lhs)) {
-        gen_expr(node->rhs);
-        cast(node->rhs->ty,ty_int);
-        int off = gen_addr_x_off(node->lhs);
-        switch(node->kind) {
-        case ND_ANDEQ:
-          op16_x(off,"andb","anda");
-          break;
-        case ND_OREQ:
-          op16_x(off,"orab","oraa");
-          break;
-        case ND_XOREQ:
-          op16_x(off,"eorb","eora");
-          break;
-        default:
-          assert(0);
-        }
-        op16_x(off,"stab","staa");
+        op_store_mem(&mem, lhs->ty, "stab", "staa");
         return;
       }
       gen_addr(node->lhs);
@@ -4127,6 +4054,7 @@ static void opeq(Node *node)
       assert(0);
     }
     assert(0);
+  }
   case ND_SHREQ:
   case ND_SHLEQ: {
     int64_t val;
