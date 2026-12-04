@@ -11,7 +11,9 @@ bool is_store(char *opb)
   ||  strcmp( opb,"rol")==0
   ||  strcmp( opb,"asr")==0
   ||  strcmp( opb,"lsr")==0
-  ||  strcmp( opb,"ror")==0) {
+  ||  strcmp( opb,"ror")==0
+  ||  strcmp( opb,"neg")==0
+  ||  strcmp( opb,"com")==0) {
     return true;
   }
   return false;
@@ -186,19 +188,6 @@ bool can_direct_8bit_ext(Node *node)
   return gen_direct_8bit_ext_sub(node,NULL,true);
 }
 
-bool can_direct_8bit_store_ext(Node *node)
-{
-  if (!is_int8(node->ty)) {
-    return false;
-  }
-  return gen_direct_8bit_ext_sub(node,NULL,true);
-}
-
-bool gen_direct_8bit_store_ext(Node *node, char *opb)
-{
-  return gen_direct_8bit_ext_sub(node,opb,false);
-}
-
 bool gen_direct_8bit_ext(Node *node, char *opb)
 {
   return gen_direct_8bit_ext_sub(node,opb,false);
@@ -296,19 +285,6 @@ bool gen_direct_8bit_ix(Node *node, char *opb)
   return gen_direct_8bit_ix_sub(node,opb,0);
 }
 
-bool can_direct_8bit_store_ix(Node *node)
-{
-  if (!is_int8(node->ty)) {
-    return false;
-  }
-  return gen_direct_8bit_ix_sub(node,NULL,true);
-}
-
-bool gen_direct_8bit_store_ix(Node *node, char *opb)
-{
-  return gen_direct_8bit_ix_sub(node,opb,0);
-}
-
 bool can_direct_8bit_ext_ix(Node *node)
 {
   if (can_direct_8bit_ext(node)
@@ -325,26 +301,6 @@ bool gen_direct_8bit_ext_ix(Node *node, char *opb)
   }
   if (can_direct_8bit_ix(node)) {
     return gen_direct_8bit_ix(node, opb);
-  }
-  return false;
-}
-
-bool can_direct_8bit_store_ext_ix(Node *node)
-{
-  if (can_direct_8bit_store_ext(node)
-  ||  can_direct_8bit_store_ix (node)) {
-    return true;
-  }
-  return false;
-}
-
-bool gen_direct_8bit_store_ext_ix(Node *node, char *opb)
-{
-  if (can_direct_8bit_store_ext(node)) {
-    return gen_direct_8bit_store_ext(node, opb);
-  }
-  if (can_direct_8bit_store_ix(node)) {
-    return gen_direct_8bit_store_ix(node, opb);
   }
   return false;
 }
@@ -737,16 +693,6 @@ bool can_direct_ext(Node *node)
   return gen_direct_ext_sub(node,NULL,NULL,true);
 }
 
-bool can_direct_store_ext(Node *node)
-{
-  return gen_direct_ext_sub(node,NULL,NULL,true);
-}
-
-bool gen_direct_store_ext(Node *node,char *opb, char *opa)
-{
-  return gen_direct_ext_sub(node,opb,is_int8(node->ty)?NULL:opa,false);
-}
-
 bool gen_direct_ext(Node *node,char *opb, char *opa)
 {
   return gen_direct_ext_sub(node,opb,opa,false);
@@ -893,16 +839,6 @@ bool gen_direct_ix(Node *node,char *opb, char *opa)
   return gen_direct_ix_sub(node,opb,opa,false);
 }
 
-bool can_direct_store_ix(Node *node)
-{
-  return gen_direct_ix_sub(node,NULL,NULL,true);
-}
-
-bool gen_direct_store_ix(Node *node,char *opb, char *opa)
-{
-  return gen_direct_ix_sub(node,opb,is_int8(node->ty)?NULL:opa,false);
-}
-
 bool can_direct_ext_ix(Node *node)
 {
   if (can_direct_ext(node)
@@ -919,26 +855,6 @@ bool gen_direct_ext_ix(Node *node,char *opb, char *opa)
   }
   if (can_direct_ix(node)) {
     return gen_direct_ix(node, opb, opa);
-  }
-  return false;
-}
-
-bool can_direct_store_ext_ix(Node *node)
-{
-  if (can_direct_store_ext(node)
-  ||  can_direct_store_ix (node)) {
-    return true;
-  }
-  return false;
-}
-
-bool gen_direct_store_ext_ix(Node *node,char *opb, char *opa)
-{
-  if (can_direct_store_ext(node)) {
-    return gen_direct_store_ext(node, opb, opa);
-  }
-  if (can_direct_store_ix(node)) {
-    return gen_direct_store_ix(node, opb, opa);
   }
   return false;
 }

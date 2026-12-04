@@ -4959,12 +4959,12 @@ void gen_expr(Node *node)
         if (lhs->ty->kind == TY_BOOL) {
           val = !!val;
         }
-        if (can_direct_8bit_store_ext_ix(node->lhs)) {
+        if (can_direct_8bit_ext_ix(node->lhs)) {
           if (node->retval_unused && val==0) {
-            gen_direct_8bit_store_ext_ix(node->lhs,"clr");
+            gen_direct_8bit_ext_ix(node->lhs,"clr");
           }else{
             ldab_i(val);
-            gen_direct_8bit_store_ext_ix(node->lhs,"stab");
+            gen_direct_8bit_ext_ix(node->lhs,"stab");
           }
         }else{
           int off = gen_addr_to_x_off(node->lhs);
@@ -4977,9 +4977,9 @@ void gen_expr(Node *node)
         }
         return;
       }
-      if (can_direct_8bit_store_ext_ix(node->lhs)) {
+      if (can_direct_8bit_ext_ix(node->lhs)) {
         gen_expr(node->rhs);
-        gen_direct_8bit_store_ext_ix(node->lhs,"stab");
+        gen_direct_8bit_ext_ix(node->lhs,"stab");
         return;
       }
       if (can_direct_8bit_imm_ext(node->rhs)) {
@@ -4997,15 +4997,15 @@ void gen_expr(Node *node)
     }
 
     if (is_int16_or_ptr(lhs->ty) || lhs->ty->kind == TY_VLA) {
-      if (can_direct_store_ext_ix(lhs)) {
+      if (can_direct_ext_ix(lhs)) {
         if (node->retval_unused && is_integer_constant(rhs, &val)) {
           if (val==0) {
-            gen_direct_store_ext_ix(lhs,"clr","clr");
+            gen_direct_ext_ix(lhs,"clr","clr");
             return;
           }
         }
         gen_expr(rhs);
-        gen_direct_store_ext_ix(lhs,"stab","staa");
+        gen_direct_ext_ix(lhs,"stab","staa");
         return;
       }
       if ((ty = is_integer_constant(node->rhs,&val))
