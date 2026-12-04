@@ -1682,6 +1682,39 @@ void gen_expr_x(Node *node)
   gen_expr_x_sub(node,false);
 }
 
+static void gen_expr_to_x(Node *node)
+{
+  switch (node->kind) {
+  case ND_COND: {
+    int c = count();
+    char L_else[30];
+    char L_end[30];
+    sprintf(L_else,"L_else_%d",c);
+    sprintf(L_end, "L_end_%d",c);
+
+    if (!gen_jump_if_false(node->cond,L_else)){
+      assert(0);
+    }
+    gen_expr_to_x(node->then);
+    println("\tjmp %s",L_end);
+    println("%s:", L_else);
+    IX_invalidate();
+    gen_expr_to_x(node->els);
+    println("%s:", L_end);
+    IX_invalidate();
+    return;
+  }
+  default:
+    break;
+  }
+  if (test_expr_x(node)) {
+    gen_expr_x(node);
+    return;
+  }
+  gen_expr(node);
+  tfr_dx();
+}
+
 static int gen_base_x_off_sub(Node *base, int off, bool test)
 {
   char *addr;
@@ -2072,6 +2105,13 @@ MemOperand *gen_addr_to_mem(Node *node)
 
 void gen_addr_to_x(Node *node)
 {
+  switch (node->kind) {
+  case ND_DEREF:
+    gen_expr_to_x(node->lhs);
+    return;
+  default:
+    break;
+  }
   gen_addr(node);
   tfr_dx();
 }
@@ -4356,8 +4396,7 @@ void gen_expr(Node *node)
     } // ND_POST_INCDEC → is_global_var
     if (node->lhs->ty->kind == TY_LONG) {
       assert(val==1 || val==-1);
-      gen_addr(node->lhs);
-      tfr_dx();
+      gen_addr_to_x(node->lhs);
       if (!node->retval_unused) {
         load32x(0);
       }
@@ -4533,8 +4572,7 @@ void gen_expr(Node *node)
     }
     if (node->lhs->ty->kind == TY_LONG) {
       assert(val==1 || val==-1);
-      gen_addr(node->lhs);
-      tfr_dx();
+      gen_addr_to_x(node->lhs);
       if (val==1) {
         println("\tjsr __inc32x");
       } else {
