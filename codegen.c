@@ -3939,6 +3939,23 @@ static void opeq(Node *node)
         return;
       } // bool ^= rhs
     case TY_CHAR: 
+      if (can_direct_8bit_imm_ext(node->rhs)) {
+        MemOperand *mem = gen_addr_to_mem(lhs);
+        op_mem(mem, lhs->ty, "ldab", NULL);
+        switch (node->kind) {
+        case ND_ANDEQ:
+          gen_direct_8bit_imm_ext(node->rhs,"andb");
+          break;
+        case ND_OREQ:
+          gen_direct_8bit_imm_ext(node->rhs,"orab");
+          break;
+        case ND_XOREQ:
+          gen_direct_8bit_imm_ext(node->rhs,"eorb");
+          break;
+        }
+        op_store_mem(mem, lhs->ty, "stab", NULL);
+        return;
+      }
       if (test_addr_mem(lhs)) {
         gen_expr(node->rhs);
         cast(node->rhs->ty,ty_uchar);
@@ -3957,23 +3974,6 @@ static void opeq(Node *node)
           assert(0);
         }
         op_store_mem(mem, lhs->ty, "stab", NULL);
-        return;
-      }
-      if (can_direct_8bit_imm_ext(node->rhs)) {
-        int off = gen_addr_to_x_off(node->lhs);
-        println("\tldab %d,x",off);
-        switch (node->kind) {
-        case ND_ANDEQ:
-          gen_direct_8bit_imm_ext(node->rhs,"andb");
-          break;
-        case ND_OREQ:
-          gen_direct_8bit_imm_ext(node->rhs,"orab");
-          break;
-        case ND_XOREQ:
-          gen_direct_8bit_imm_ext(node->rhs,"eorb");
-          break;
-        }
-        println("\tstab %d,x",off);
         return;
       }
       gen_addr(node->lhs);
@@ -4000,6 +4000,23 @@ static void opeq(Node *node)
     case TY_SHORT:
     case TY_INT:
     case TY_ENUM:
+      if (can_direct_imm_ext(node->rhs)) {
+        MemOperand *mem = gen_addr_to_mem(lhs);
+        op_mem(mem, lhs->ty, "ldab", "ldaa");
+        switch (node->kind) {
+        case ND_ANDEQ:
+          gen_direct_imm_ext(node->rhs,"andb","anda");
+          break;
+        case ND_OREQ:
+          gen_direct_imm_ext(node->rhs,"orab","oraa");
+          break;
+        case ND_XOREQ:
+          gen_direct_imm_ext(node->rhs,"eorb","eora");
+          break;
+        }
+        op_store_mem(mem, lhs->ty, "stab", "staa");
+        return;
+      }
       if (test_addr_mem(lhs)) {
         gen_expr(node->rhs);
         cast(node->rhs->ty,ty_int);
