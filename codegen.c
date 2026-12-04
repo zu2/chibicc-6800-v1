@@ -1883,7 +1883,7 @@ bool test_addr_x_off(Node *node)
   return 0 <= gen_addr_x_off_sub(node,true);
 }
 
-static bool get_mem_operand(Node *node, MemOperand *mem)
+static bool get_addr_ext(Node *node, MemOperand *mem)
 {
   int off = 0;
   Node *index = NULL;
@@ -1911,40 +1911,52 @@ static bool get_mem_operand(Node *node, MemOperand *mem)
     mem->off  = (uint16_t)(base->val + off);
     return true;
   }
-  if (node->kind != ND_VAR
-  &&  node->kind != ND_DEREF
-  &&  node->kind != ND_MEMBER) {
-    return false;
-  }
-  if (!test_base_x_off(base, off)) {
-    return false;
-  }
-  mem->kind = MEM_IX;
-  mem->base = base;
-  mem->off  = off;
-  return true;
+  return false;
 }
 
-MemOperand *gen_addr_mem(Node *node)
+MemOperand *gen_addr_ext(Node *node)
 {
   MemOperand *mem = calloc(1, sizeof(MemOperand));
 
-  if (!get_mem_operand(node, mem)) {
+  if (!get_addr_ext(node, mem)) {
     assert(0);
   }
-  if (mem->kind == MEM_IX) {
-    mem->off  = gen_base_x_off(mem->base, mem->off);
-    mem->base = NULL;
-  }
-
   return mem;
 }
 
-bool test_addr_mem(Node *node)
+bool test_addr_ext(Node *node)
 {
   MemOperand mem;
 
-  return get_mem_operand(node, &mem);
+  return get_addr_ext(node, &mem);
+}
+
+MemOperand *gen_addr_ix(Node *node)
+{
+  MemOperand *mem = calloc(1, sizeof(MemOperand));
+
+  mem->kind = MEM_IX;
+  mem->base = NULL;
+  mem->off  = gen_addr_x_off(node);
+  return mem;
+}
+
+bool test_addr_ix(Node *node)
+{
+  return test_addr_x_off(node);
+}
+
+MemOperand *gen_addr_ext_ix(Node *node)
+{
+  if (test_addr_ext(node)) {
+    return gen_addr_ext(node);
+  }
+  return gen_addr_ix(node);
+}
+
+bool test_addr_ext_ix(Node *node)
+{
+  return test_addr_ext(node) || test_addr_ix(node);
 }
 
 static void invalidate_mem(const MemOperand *mem)
@@ -2087,12 +2099,12 @@ int gen_addr_to_x_off(Node *node)
   return off;
 }
 
-MemOperand *gen_addr_to_mem(Node *node)
+MemOperand *gen_addr_to_ext_ix(Node *node)
 {
   MemOperand *mem;
 
-  if (test_addr_mem(node)) {
-    return gen_addr_mem(node);
+  if (test_addr_ext(node)) {
+    return gen_addr_ext(node);
   }
   mem = calloc(1, sizeof(MemOperand));
   mem->kind = MEM_IX;
@@ -3317,16 +3329,16 @@ static void opeq(Node *node)
       return;
     case TY_CHAR: {
       if (can_direct_8bit_imm_ext(rhs)) {
-        MemOperand *mem = gen_addr_to_mem(lhs);
+        MemOperand *mem = gen_addr_to_ext_ix(lhs);
         op_mem(mem, lhs->ty, "ldab", NULL);
         gen_direct_8bit_imm_ext(rhs,"addb");
         op_store_mem(mem, lhs->ty, "stab", NULL);
         return;
       }
-      if (test_addr_mem(lhs)) {
+      if (test_addr_ext_ix(lhs)) {
         gen_expr(rhs);
         cast(rhs->ty,ty_uchar);
-        MemOperand *mem = gen_addr_mem(lhs);
+        MemOperand *mem = gen_addr_ext_ix(lhs);
         op_mem(mem, lhs->ty, "addb", NULL);
         op_store_mem(mem, lhs->ty, "stab", NULL);
         return;
@@ -3345,16 +3357,16 @@ static void opeq(Node *node)
     case TY_ENUM:
     case TY_PTR:
       if (can_direct_imm_ext(rhs)) {
-        MemOperand *mem = gen_addr_to_mem(lhs);
+        MemOperand *mem = gen_addr_to_ext_ix(lhs);
         op_mem(mem, lhs->ty, "ldab", "ldaa");
         gen_direct_imm_ext(rhs,"addb","adca");
         op_store_mem(mem, lhs->ty, "stab", "staa");
         return;
       }
-      if (test_addr_mem(lhs)) {
+      if (test_addr_ext_ix(lhs)) {
         gen_expr(rhs);
         cast(rhs->ty,ty_int);
-        MemOperand *mem = gen_addr_mem(lhs);
+        MemOperand *mem = gen_addr_ext_ix(lhs);
         op_mem(mem, lhs->ty, "addb", "adca");
         op_store_mem(mem, lhs->ty, "stab", "staa");
         return;
@@ -3396,7 +3408,7 @@ static void opeq(Node *node)
       return;
     case TY_CHAR: {
         if (can_direct_8bit_imm_ext(rhs)) {
-          MemOperand *mem = gen_addr_to_mem(lhs);
+          MemOperand *mem = gen_addr_to_ext_ix(lhs);
           if (node->retval_unused && is_integer_constant(rhs,&val)) {
             switch(val) {
             case 1:   // -= 1;
@@ -3418,11 +3430,11 @@ static void opeq(Node *node)
           op_store_mem(mem, lhs->ty, "stab", NULL);
           return;
         }
-        if (test_addr_mem(lhs)) {
+        if (test_addr_ext_ix(lhs)) {
           gen_expr(rhs);
           cast(rhs->ty,ty_uchar);
           println("\tnegb");
-          MemOperand *mem = gen_addr_mem(lhs);
+          MemOperand *mem = gen_addr_ext_ix(lhs);
           op_mem(mem, lhs->ty, "addb", NULL);
           op_store_mem(mem, lhs->ty, "stab", NULL);
           return;
@@ -3442,17 +3454,17 @@ static void opeq(Node *node)
     case TY_ENUM:
     case TY_PTR:
       if (can_direct_imm_ext(rhs)) {
-        MemOperand *mem = gen_addr_to_mem(lhs);
+        MemOperand *mem = gen_addr_to_ext_ix(lhs);
         op_mem(mem, lhs->ty, "ldab", "ldaa");
         gen_direct_imm_ext(rhs,"subb","sbca");
         op_store_mem(mem, lhs->ty, "stab", "staa");
         return;
       }
-      if (test_addr_mem(lhs)) {
+      if (test_addr_ext_ix(lhs)) {
         gen_expr(rhs);
         cast(rhs->ty,ty_int);
         negd();
-        MemOperand *mem = gen_addr_mem(lhs);
+        MemOperand *mem = gen_addr_ext_ix(lhs);
         op_mem(mem, lhs->ty, "addb", "adca");
         op_store_mem(mem, lhs->ty, "stab", "staa");
         return;
@@ -3648,7 +3660,7 @@ static void opeq(Node *node)
           case 2: {
             int n = exact_log2(val);
 
-            MemOperand *mem = gen_addr_to_mem(lhs);
+            MemOperand *mem = gen_addr_to_ext_ix(lhs);
             if (node->retval_unused) {
               gen_shr_mem(mem, ty_uint, n);
               return;
@@ -3664,7 +3676,7 @@ static void opeq(Node *node)
             &&  is_integer_constant(node->rhs, &val)){
         switch(val){
         case 2: {
-          MemOperand *mem = gen_addr_to_mem(lhs);
+          MemOperand *mem = gen_addr_to_ext_ix(lhs);
           op_mem(mem, lhs->ty, "ldab", "ldaa");
           println("\tasra");
           println("\trola");
@@ -3890,10 +3902,10 @@ static void opeq(Node *node)
     case TY_BOOL:
       switch (node->kind) {
       case ND_ANDEQ:  // bool &= rhs
-        if (test_addr_mem(lhs)) {
+        if (test_addr_ext_ix(lhs)) {
           gen_expr(node->rhs);
           cast(node->rhs->ty,ty_uchar);
-          MemOperand *mem = gen_addr_mem(lhs);
+          MemOperand *mem = gen_addr_ext_ix(lhs);
           op_mem(mem, lhs->ty, "andb", NULL);
 //        cast(ty_uchar,ty_bool);
           op_store_mem(mem, lhs->ty, "stab", NULL);
@@ -3909,10 +3921,10 @@ static void opeq(Node *node)
         println("\tstab 0,x");
         return;
       case ND_OREQ: // bool |= rhs
-        if (test_addr_mem(lhs)) {
+        if (test_addr_ext_ix(lhs)) {
           gen_expr(node->rhs);
           cast(node->rhs->ty,ty_bool);
-          MemOperand *mem = gen_addr_mem(lhs);
+          MemOperand *mem = gen_addr_ext_ix(lhs);
           op_mem(mem, lhs->ty, "orab", NULL);
           op_store_mem(mem, lhs->ty, "stab", NULL);
           return;
@@ -3926,9 +3938,9 @@ static void opeq(Node *node)
         println("\tstab 0,x");
         return;
       case ND_XOREQ:  // bool ^= rhs
-        if (test_addr_mem(lhs)) {
+        if (test_addr_ext_ix(lhs)) {
           gen_expr(node->rhs);
-          MemOperand *mem = gen_addr_mem(lhs);
+          MemOperand *mem = gen_addr_ext_ix(lhs);
           switch(node->rhs->ty->kind) {
           case TY_BOOL:
           case TY_CHAR:
@@ -3975,7 +3987,7 @@ static void opeq(Node *node)
       } // bool ^= rhs
     case TY_CHAR: 
       if (can_direct_8bit_imm_ext(node->rhs)) {
-        MemOperand *mem = gen_addr_to_mem(lhs);
+        MemOperand *mem = gen_addr_to_ext_ix(lhs);
         op_mem(mem, lhs->ty, "ldab", NULL);
         switch (node->kind) {
         case ND_ANDEQ:
@@ -3991,10 +4003,10 @@ static void opeq(Node *node)
         op_store_mem(mem, lhs->ty, "stab", NULL);
         return;
       }
-      if (test_addr_mem(lhs)) {
+      if (test_addr_ext_ix(lhs)) {
         gen_expr(node->rhs);
         cast(node->rhs->ty,ty_uchar);
-        MemOperand *mem = gen_addr_mem(lhs);
+        MemOperand *mem = gen_addr_ext_ix(lhs);
         switch(node->kind) {
         case ND_ANDEQ:
           op_mem(mem, lhs->ty, "andb", NULL);
@@ -4036,7 +4048,7 @@ static void opeq(Node *node)
     case TY_INT:
     case TY_ENUM:
       if (can_direct_imm_ext(node->rhs)) {
-        MemOperand *mem = gen_addr_to_mem(lhs);
+        MemOperand *mem = gen_addr_to_ext_ix(lhs);
         op_mem(mem, lhs->ty, "ldab", "ldaa");
         switch (node->kind) {
         case ND_ANDEQ:
@@ -4052,10 +4064,10 @@ static void opeq(Node *node)
         op_store_mem(mem, lhs->ty, "stab", "staa");
         return;
       }
-      if (test_addr_mem(lhs)) {
+      if (test_addr_ext_ix(lhs)) {
         gen_expr(node->rhs);
         cast(node->rhs->ty,ty_int);
-        MemOperand *mem = gen_addr_mem(lhs);
+        MemOperand *mem = gen_addr_ext_ix(lhs);
         switch(node->kind) {
         case ND_ANDEQ:
           op_mem(mem, lhs->ty, "andb", "anda");
@@ -4128,7 +4140,7 @@ static void opeq(Node *node)
     case TY_BOOL:
     case TY_CHAR: {
       if (is_integer_constant(rhs, &val)) {
-        MemOperand *mem = gen_addr_to_mem(lhs);
+        MemOperand *mem = gen_addr_to_ext_ix(lhs);
         if (val == 0) {
           if (!node->retval_unused) {
             op_mem(mem, lhs->ty, "ldab", NULL);
@@ -4163,7 +4175,7 @@ static void opeq(Node *node)
       }
       gen_expr(rhs);
       push1();
-      MemOperand *mem = gen_addr_to_mem(lhs);
+      MemOperand *mem = gen_addr_to_ext_ix(lhs);
       op_mem(mem, lhs->ty, "ldab", NULL);
       gen_jsr_shift(node->kind, lhs->ty);
       op_store_mem(mem, lhs->ty, "stab", NULL);
@@ -4174,7 +4186,7 @@ static void opeq(Node *node)
     case TY_INT:
     case TY_ENUM:
       if (is_integer_constant(rhs, &val)) {
-        MemOperand *mem = gen_addr_to_mem(lhs);
+        MemOperand *mem = gen_addr_to_ext_ix(lhs);
         if (val == 0) {
           if (!node->retval_unused) {
             op_mem(mem, lhs->ty, "ldab", "ldaa");
@@ -4209,7 +4221,7 @@ static void opeq(Node *node)
       }
       gen_expr(rhs);
       push1();
-      MemOperand *mem = gen_addr_to_mem(lhs);
+      MemOperand *mem = gen_addr_to_ext_ix(lhs);
       op_mem(mem, lhs->ty, "ldab", "ldaa");
       gen_jsr_shift(node->kind, lhs->ty);
       op_store_mem(mem, lhs->ty, "stab", "staa");
