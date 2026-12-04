@@ -1436,13 +1436,12 @@ static bool gen_expr_x_sub(Node *node,bool test)
     return false;
   }
   if (!is_int16_or_ptr(node->ty)) {
-    if (test) return false;
-    assert(0);
+    return false;
   }
   if ((addr=is_addr_constant(node))) {
     if (test) return true;
     ldx_IMM_STR(addr);
-    return false;
+    return true;
   }
   switch(node->kind) {
   case ND_NUM: {
@@ -1452,10 +1451,6 @@ static bool gen_expr_x_sub(Node *node,bool test)
     case TY_LDOUBLE:
       return false;
     case TY_LONG:
-      assert(0);
-      if (test) return true;
-      println("\tldx @long+2");
-      IX_invalidate();
       return false;
     case TY_BOOL:
     case TY_CHAR:
@@ -1466,7 +1461,7 @@ static bool gen_expr_x_sub(Node *node,bool test)
       if (test) return true;
       println("\tldx #%d",(unsigned int)((node->val & 0x0ffff)));
       IX_invalidate();
-      return false;
+      return true;
     }
     return false;
   } // ND_NUM
@@ -1477,19 +1472,20 @@ static bool gen_expr_x_sub(Node *node,bool test)
       if (is_global_var(node)) {
         if (test) return true;
         ldx_EXT(node);
-        return false;
+        return true;
       }
       if (is_local_var(node)) {
         off = node->var->offset;
-        if (test) return (0<=off && off<256);
+        if (off < 0 || off >= 256) return false;
+        if (test) return true;
         ldx_bp_nX(off);
-        return false;
+        return true;
       }
     }
     if (test_addr_x_off(node)) {
       if (test) return true;
       ldx_nX(gen_addr_x_off(node));
-      return false;
+      return true;
     }
     return false;
   case ND_MEMBER: {
@@ -1497,12 +1493,12 @@ static bool gen_expr_x_sub(Node *node,bool test)
       if (test) return true;
       println("\tldx %s",addr);
       IX_invalidate();
-      return false;
+      return true;
     }
     if (test_addr_x_off(node)) {
       if (test) return true;
       ldx_nX(gen_addr_x_off(node));
-      return false;
+      return true;
     }
     return false;
   }; // ND_MEMBER:
@@ -1511,12 +1507,12 @@ static bool gen_expr_x_sub(Node *node,bool test)
       if (test) return true;
       println("\tldx %s",addr);
       IX_invalidate();
-      return false;
+      return true;
     }
     if (test_expr_x_off(lhs)) {
       if (test) return true;
       ldx_nX(gen_expr_x_off(lhs));
-      return false;
+      return true;
     }
     return false;
   } // ND_DEREF
@@ -1544,7 +1540,7 @@ static bool gen_expr_x_sub(Node *node,bool test)
     if (node->kind == ND_POST_INCDEC) {
       inx_dex(-val);
     }
-    return false;
+    return true;
   // (ND_ADDR (ND_VAR TY_FLOAT(6) f +0 ))
   // (ND_ADDR (ND_DEREF ty_uchar (ND_CAST TY_PTR(10) 63060)))
   case ND_ADDR: {
@@ -1552,12 +1548,13 @@ static bool gen_expr_x_sub(Node *node,bool test)
       if (test_expr_x(node->lhs->lhs)) {
         if (test) return true;
         gen_expr_x(node->lhs->lhs);
+        return true;
       }
       return false;
     }
     if (is_local_var(lhs)) {
-      if (test)
-        return (abs(lhs->var->offset)<=2);
+      if (abs(lhs->var->offset) > 2) return false;
+      if (test) return true;
       ldx_bp();
       switch(lhs->var->offset) {
       case -2:
@@ -1568,15 +1565,11 @@ static bool gen_expr_x_sub(Node *node,bool test)
         break;
       // case 0: // do nothing
       }
-      return false;
+      return true;
     }
     return false;
   } // ND_ADDR;
-  case ND_ASSIGN: {
-      if (opt('g','3')) {
-        println("; %s ND_ASSIGN %s %d",__func__,__FILE__,__LINE__);
-      }
-    }
+  case ND_ASSIGN:
     return false;
   case ND_SHLEQ:
     if (is_int16_or_ptr(node->ty)
@@ -1587,7 +1580,7 @@ static bool gen_expr_x_sub(Node *node,bool test)
       int off = gen_addr_x_off(node->lhs);
       op16_x(off,"asl","rol");
       ldx_nX(off);
-      return false;
+      return true;
     }
     return false;
 //  (>>= ty_ushort (ND_VAR ty_ushort t +4 ) (ND_NUM TY_CHAR(2) 1))
@@ -1606,7 +1599,7 @@ static bool gen_expr_x_sub(Node *node,bool test)
         println("\tror %d,x",off+1);
       }
       ldx_nX(off);
-      return false;
+      return true;
     }
     return false;
 //case ND_STMT_EXPR:
@@ -1623,7 +1616,7 @@ static bool gen_expr_x_sub(Node *node,bool test)
       if (test) return true;
       ldx_bp();
       inx_dex(node->lhs->var->offset);
-      return false;
+      return true;
     }
     if (!is_int16_or_ptr(node->lhs->ty)) {
       return false;
@@ -1631,7 +1624,7 @@ static bool gen_expr_x_sub(Node *node,bool test)
     if (test_expr_x(lhs)) {
       if (test) return true;
       gen_expr_x(lhs);
-      return false;
+      return true;
     }
     return false;
   } // ND_CAST:
@@ -1657,7 +1650,7 @@ static bool gen_expr_x_sub(Node *node,bool test)
       case 0:
         if (test) return true;
         gen_expr_x(lhs);
-        return false;
+        return true;
       case 1:
       case 2:
       case -1:
@@ -1665,21 +1658,21 @@ static bool gen_expr_x_sub(Node *node,bool test)
         if (test) return true;
         gen_expr_x(lhs);
         inx_dex(val);
-        return false;
+        return true;
       }
     }
     return false;
   default:
   }
-  if (test) {
-    return false;
-  }
+  if (test) return false;
   error_tok(node->tok, "invalid expression at %s node->kind %d",__func__,node->kind);
 }
 
 void gen_expr_x(Node *node)
 {
-  gen_expr_x_sub(node,false);
+  if (!gen_expr_x_sub(node,false)) {
+    error_tok(node->tok, "invalid expression at %s node->kind %d",__func__,node->kind);
+  }
 }
 
 static void gen_expr_to_x(Node *node)
