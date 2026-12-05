@@ -2280,8 +2280,10 @@ static void store(Type *ty) {
   switch (ty->kind) {
   case TY_STRUCT:
   case TY_UNION:
-    if (ty->size==0)
+    if (ty->size==0) {
+      ins(2);
       return;
+    }
     println("; store struct/union from AB to *TOS, size %d in IX",ty->size);
     println("\tldx #%d",ty->size);
     println("\tjsr  __copy_struct");	// remove tos
