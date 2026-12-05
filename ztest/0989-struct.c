@@ -1,4 +1,4 @@
-union overlap_long {
+struct copy_long {
   long y;
   struct {
     char pad;
@@ -6,7 +6,7 @@ union overlap_long {
   } a;
 };
 
-union overlap_float {
+struct copy_float {
   float y;
   struct {
     char pad;
@@ -18,7 +18,7 @@ struct four_bytes {
   char b[4];
 };
 
-union overlap_struct {
+struct copy_struct {
   struct four_bytes y;
   struct {
     char pad;
@@ -58,89 +58,105 @@ struct s257 {
   unsigned char b[257];
 };
 
-union u1 {
-  struct s1 y;
-  struct s1 z;
+struct u1 {
+  union {
+    struct s1 y;
+    struct s1 z;
+  };
   struct {
     char pad;
     struct s1 x;
   } a;
 };
 
-union u2 {
-  struct s2 y;
-  struct s2 z;
+struct u2 {
+  union {
+    struct s2 y;
+    struct s2 z;
+  };
   struct {
     char pad;
     struct s2 x;
   } a;
 };
 
-union u3 {
-  struct s3 y;
-  struct s3 z;
+struct u3 {
+  union {
+    struct s3 y;
+    struct s3 z;
+  };
   struct {
     char pad;
     struct s3 x;
   } a;
 };
 
-union u4 {
-  struct s4 y;
-  struct s4 z;
+struct u4 {
+  union {
+    struct s4 y;
+    struct s4 z;
+  };
   struct {
     char pad;
     struct s4 x;
   } a;
 };
 
-union u5 {
-  struct s5 y;
-  struct s5 z;
+struct u5 {
+  union {
+    struct s5 y;
+    struct s5 z;
+  };
   struct {
     char pad;
     struct s5 x;
   } a;
 };
 
-union u255 {
-  struct s255 y;
-  struct s255 z;
+struct u255 {
+  union {
+    struct s255 y;
+    struct s255 z;
+  };
   struct {
     char pad;
     struct s255 x;
   } a;
 };
 
-union u256 {
-  struct s256 y;
-  struct s256 z;
+struct u256 {
+  union {
+    struct s256 y;
+    struct s256 z;
+  };
   struct {
     char pad;
     struct s256 x;
   } a;
 };
 
-union u257 {
-  struct s257 y;
-  struct s257 z;
+struct u257 {
+  union {
+    struct s257 y;
+    struct s257 z;
+  };
   struct {
     char pad;
     struct s257 x;
   } a;
 };
 
-union overlap_long ul;
-union overlap_float uf;
-union overlap_struct us;
-union u1 gu1;
-union u2 gu2;
-union u3 gu3;
-union u4 gu4;
-union u5 gu5;
-union u255 gu255;
-union u256 gu256;
-union u257 gu257;
+struct copy_long ul;
+struct copy_float uf;
+struct copy_struct us;
+struct u1 gu1;
+struct u2 gu2;
+struct u3 gu3;
+struct u4 gu4;
+struct u5 gu5;
+struct u255 gu255;
+struct u256 gu256;
+struct u257 gu257;
 
 static int test_long(void) {
   ul.a.x = 0x12345678L;
