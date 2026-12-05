@@ -1333,17 +1333,6 @@ Node *find_addr_var(Node *node, int *off)
 }
 
 
-static bool same_addr_var(Node *lhs, Node *rhs)
-{
-  int loff, roff;
-
-  Node *l = find_addr_var(lhs, &loff);
-  Node *r = find_addr_var(rhs, &roff);
-
-  return l && r && l->var == r->var;
-}
-
-
 char *is_var_addr_constant(Node *node)
 {
   int off;
@@ -4886,8 +4875,7 @@ void gen_expr(Node *node)
       }
       if ((addr = is_var_addr_constant(node->lhs))) {
         if (node->retval_unused
-        &&  is_var_addr_constant(skip_empty_cast(node->rhs))
-        && !same_addr_var(node->lhs, skip_empty_cast(node->rhs))) {
+        &&  is_var_addr_constant(skip_empty_cast(node->rhs))) {
           println("\tldx %s+2",is_var_addr_constant(skip_empty_cast(node->rhs)));
           println("\tstx %s+2",addr);
           println("\tldx %s",is_var_addr_constant(skip_empty_cast(node->rhs)));
