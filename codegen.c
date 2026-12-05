@@ -1977,7 +1977,7 @@ static char *make_byte_operand(const MemOperand *mem, int k)
   return format("_%s%+d", mem->base->var->name, mem->off + k);
 }
 
-static void op_mem(const MemOperand *mem, Type *ty, char *opb, char *opa)
+void op_mem(const MemOperand *mem, Type *ty, char *opb, char *opa)
 {
   switch (ty->size) {
   case 1:
@@ -2002,7 +2002,7 @@ static void op_mem(const MemOperand *mem, Type *ty, char *opb, char *opa)
   }
 }
 
-static void op_store_mem(const MemOperand *mem, Type *ty, char *opb, char *opa)
+void op_store_mem(const MemOperand *mem, Type *ty, char *opb, char *opa)
 {
   switch (ty->size) {
   case 1:
@@ -3320,11 +3320,13 @@ static void opeq(Node *node)
       }
       gen_opeq32(node);
       return;
+
     case TY_CHAR: {
-      if (can_direct_8bit_imm_ext(rhs)) {
+      Node *new = new_cast(new_copy(rhs), lhs->ty);
+      if (can_direct_8bit_imm_ext(new)) {
         MemOperand *mem = gen_addr_to_ext_ix(lhs);
         op_mem(mem, lhs->ty, "ldab", NULL);
-        gen_direct_8bit_imm_ext(rhs,"addb");
+        gen_direct_8bit_imm_ext(new,"addb");
         op_store_mem(mem, lhs->ty, "stab", NULL);
         return;
       }
@@ -3345,6 +3347,7 @@ static void opeq(Node *node)
       println("\tstab 0,x");
       return;
     } // TY_CHAR
+
     case TY_SHORT:
     case TY_INT:
     case TY_ENUM:
@@ -3379,6 +3382,7 @@ static void opeq(Node *node)
     }
     assert(0);
   } // ND_ADDEQ
+
   case ND_SUBEQ: {
     switch(node->ty->kind) {
     case TY_LONG:
@@ -3399,8 +3403,10 @@ static void opeq(Node *node)
       }
       gen_opeq32(node);
       return;
+
     case TY_CHAR: {
-        if (can_direct_8bit_imm_ext(rhs)) {
+        Node *new = new_cast(new_copy(rhs), lhs->ty);
+        if (can_direct_8bit_imm_ext(new)) {
           MemOperand *mem = gen_addr_to_ext_ix(lhs);
           if (node->retval_unused && is_integer_constant(rhs,&val)) {
             switch(val) {
@@ -3419,7 +3425,7 @@ static void opeq(Node *node)
             }
           }
           op_mem(mem, lhs->ty, "ldab", NULL);
-          gen_direct_8bit_imm_ext(rhs,"subb");
+          gen_direct_8bit_imm_ext(new,"subb");
           op_store_mem(mem, lhs->ty, "stab", NULL);
           return;
         }
@@ -3442,6 +3448,7 @@ static void opeq(Node *node)
         println("\tstab 0,x");
         return;
       } // TY_CHAR
+
     case TY_SHORT:
     case TY_INT:
     case TY_ENUM:
@@ -3477,7 +3484,7 @@ static void opeq(Node *node)
       assert(0);
     }
     assert(0);
-  }
+  } // ND_ADDEQ
   case ND_MULEQ: {
     switch(node->ty->kind) {
     case TY_LONG:
@@ -3978,19 +3985,20 @@ static void opeq(Node *node)
         println("\tstab 0,x");
         return;
       } // bool ^= rhs
-    case TY_CHAR: 
-      if (can_direct_8bit_imm_ext(node->rhs)) {
+    case TY_CHAR: {
+      Node *new = new_cast(new_copy(node->rhs), lhs->ty);
+      if (can_direct_8bit_imm_ext(new)) {
         MemOperand *mem = gen_addr_to_ext_ix(lhs);
         op_mem(mem, lhs->ty, "ldab", NULL);
         switch (node->kind) {
         case ND_ANDEQ:
-          gen_direct_8bit_imm_ext(node->rhs,"andb");
+          gen_direct_8bit_imm_ext(new,"andb");
           break;
         case ND_OREQ:
-          gen_direct_8bit_imm_ext(node->rhs,"orab");
+          gen_direct_8bit_imm_ext(new,"orab");
           break;
         case ND_XOREQ:
-          gen_direct_8bit_imm_ext(node->rhs,"eorb");
+          gen_direct_8bit_imm_ext(new,"eorb");
           break;
         }
         op_store_mem(mem, lhs->ty, "stab", NULL);
@@ -4037,6 +4045,7 @@ static void opeq(Node *node)
       println("\tstab 0,x");
       ins(2);
       return;
+    }
     case TY_SHORT:
     case TY_INT:
     case TY_ENUM:

@@ -106,20 +106,13 @@ static bool range_operand(Node *node, Node *lhs)
 {
   Node *rhs = node->rhs;
 
-  if (lhs->kind != ND_VAR)
-    return false;
+  if (lhs->kind != ND_VAR)                    return false;
 
-  if (!is_integer_constant(rhs, NULL))
-    return false;
+  if (!is_integer_constant(rhs, NULL))        return false;
+  if (!is_compatible(node->lhs->ty, rhs->ty)) return false;
 
-  if (!is_compatible(node->lhs->ty, rhs->ty))
-    return false;
-
-  if (rhs->val < ty_min_value(lhs->ty))
-    return false;
-
-  if (rhs->val > ty_max_value(lhs->ty))
-    return false;
+  if (rhs->val < ty_min_value(lhs->ty))       return false;
+  if (rhs->val > ty_max_value(lhs->ty))       return false;
 
   return true;
 }

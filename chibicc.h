@@ -126,6 +126,11 @@ Token *preprocess(Token *tok);
 //
 Node *new_copy(Node *node);
 Node *new_num(int64_t val, Token *tok);
+Node *new_uint(int64_t val, Token *tok);
+Node *new_int(int64_t val, Token *tok);
+Node *new_ulong(int64_t val, Token *tok);
+Node *new_long(int64_t val, Token *tok);
+
 char *new_unique_name(void);
 int64_t eval(Node *node);
 int64_t fit_to_type(int64_t val, Type *ty);
@@ -581,6 +586,8 @@ MemOperand *gen_addr_ix(Node *node);
 bool test_addr_ix(Node *node);
 MemOperand *gen_addr_ext_ix(Node *node);
 bool test_addr_ext_ix(Node *node);
+void op_mem(const MemOperand *mem, Type *ty, char *opb, char *opa);
+void op_store_mem(const MemOperand *mem, Type *ty, char *opb, char *opa);
 MemOperand *gen_addr_to_ext_ix(Node *node);
 void gen_addr_to_x(Node *node);
 void load(Type *ty);

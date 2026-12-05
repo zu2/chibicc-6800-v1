@@ -19,6 +19,54 @@ bool is_store(char *opb)
   return false;
 }
 
+//
+// cast to:
+//   long lv -> ((char *)&lv)[3]
+//
+static Node *new_cast_long_to_char(Node *node)
+{
+  assert(node->ty->kind == TY_LONG);
+  assert(is_modifiable_lvalue(node));
+
+  Node *addr = new_unary(ND_ADDR, node, node->tok);
+  addr->ty = pointer_to(node->ty);
+ 
+  Node *ptr = new_cast(addr, pointer_to(ty_uchar));
+  Node *off = new_int(3, node->tok);
+
+  Node *add = new_binary(ND_ADD, ptr, off, node->tok);
+  add->ty = ptr->ty;
+
+  Node *low = new_unary(ND_DEREF, add, node->tok);
+  low->ty = ty_uchar;
+
+  return low;
+}
+
+//
+// cast to:
+//   (int)lv -> *(int *)((unsigned char *)&lv + 2)
+//
+static Node *new_cast_long_to_int(Node *node)
+{
+  assert(node->ty->kind == TY_LONG);
+  assert(is_modifiable_lvalue(node));
+
+  Node *addr = new_unary(ND_ADDR, node, node->tok);
+  addr->ty = pointer_to(node->ty);
+
+  Node *ptr = new_cast(addr, pointer_to(ty_uchar));
+  Node *off = new_int(2, node->tok);
+
+  Node *add = new_binary(ND_ADD, ptr, off, node->tok);
+  add->ty = ptr->ty;
+
+  Node *low = new_unary(ND_DEREF, new_cast(add, pointer_to(ty_int)), node->tok);
+  low->ty = ty_int;
+
+  return low;
+}
+
 static bool gen_direct_8bit_imm_sub(Node *node, char *opb, bool test)
 {
   if (is_store(opb)) {
@@ -78,9 +126,6 @@ bool gen_direct_8bit_imm(Node *rhs, char *opb)
 
 static bool gen_direct_8bit_ext_sub(Node *node, char *opb, bool test)
 {
-  Node   *base;
-  int off;
-
   if (is_store(opb) && !is_int8(node->ty)) {
     assert(0);
   }
@@ -91,82 +136,26 @@ static bool gen_direct_8bit_ext_sub(Node *node, char *opb, bool test)
 
   switch(node->kind){
   case ND_VAR:
-    if (!is_global_var(node)) {
-      return false;
-    }
-
-    if (test) return true;
-
-    if (node->ty->size == 1) {
-      println("\t%s _%s",opb,node->var->name);
-    } else {
-      println("\t%s _%s+%d",opb,node->var->name,node->ty->size-1);
-    }
-    if (is_store(opb)) {
-      invalidate_EXT(node);
-    }
-    return true;
-
   case ND_MEMBER:
-    if (node->member->is_bitfield) {
+  case ND_DEREF: {
+    if (!is_int8(node->ty)
+    &&  !is_int16_or_ptr(node->ty)) {
       return false;
     }
-    if (!(base = find_addr_var(node,&off))) {
+    if (!test_addr_ext(node)) {
       return false;
     }
 
     if (test) return true;
 
-    off += node->ty->size-1;
-    if (off == 0) {
-      println("\t%s _%s",opb,base->var->name);
-    } else {
-      println("\t%s _%s+%d",opb,base->var->name,off);
-    }
+    MemOperand *mem = gen_addr_ext(node);
     if (is_store(opb)) {
-      invalidate_EXT(base);
+      op_store_mem(mem, node->ty, opb, NULL);
+    } else {
+      op_mem(mem, node->ty, opb, NULL);
     }
     return true;
-
-  case ND_DEREF: {
-    if (node->lhs->kind == ND_NUM) {
-      assert (node->lhs->ty->kind == TY_PTR);
-
-      if (test) return true;
-
-      println("\t%s %ld",opb,node->lhs->val + node->ty->size-1);
-
-      return true;
-    }
-    if (node->lhs->kind      == ND_CAST
-    &&  node->lhs->ty->kind  == TY_PTR
-    &&  node->lhs->lhs->kind == ND_NUM
-    &&  is_integer(node->lhs->lhs->ty)) {
-
-      if (test) return true;
-
-      println("\t%s %ld",opb,node->lhs->lhs->val + node->ty->size-1);
-
-      return true;
-    }
-
-    if ((base = find_addr_var(node,&off))) {
-      if (test) return true;
-
-      off += node->ty->size-1;
-      if (off == 0) {
-        println("\t%s _%s",opb,base->var->name);
-      } else {
-        println("\t%s _%s+%d",opb,base->var->name,off);
-      }
-
-      if (is_store(opb)) {
-        invalidate_EXT(base);
-      }
-      return true;
-    }
-    return false;
-  } // ND_DEREF
+  }
 
   case ND_CAST:
 
@@ -176,6 +165,20 @@ static bool gen_direct_8bit_ext_sub(Node *node, char *opb, bool test)
     }
 
     if (!is_integer_or_ptr(node->lhs->ty)) return false;
+
+    if (node->lhs->ty->kind == TY_LONG
+    &&  is_modifiable_lvalue(node->lhs)) {
+      Node *lhs = new_cast_long_to_char(node->lhs);
+
+      if (can_direct_8bit_ext(lhs)) {
+        if (test) return true;
+
+        gen_direct_8bit_ext(lhs, opb);
+
+        return true;
+      }
+      return false;
+    }
 
     if (can_direct_8bit_ext(node->lhs)) {
       if (test) return true;
@@ -237,23 +240,6 @@ static bool gen_direct_8bit_ix_sub(Node *node, char *opb, bool test)
   case ND_NUM:
     return false;
 
-  case ND_VAR: {
-    if (!is_local_var(node)) {
-      return false;
-    }
-    if (!test_addr_x_off(node)) {
-      return false;
-    }
-
-    if (test) return true;
-
-    int off = gen_addr_x_off(node);
-    println("\t%s %d,x",opb,off+node->ty->size-1);
-
-    return true;
-
-  } // ND_VAR
-
   case ND_CAST:
 
     if (node->ty->kind == TY_BOOL
@@ -263,6 +249,18 @@ static bool gen_direct_8bit_ix_sub(Node *node, char *opb, bool test)
 
     if (!is_integer_or_ptr(node->lhs->ty)) return false;
 
+    if (node->lhs->ty->kind == TY_LONG
+    &&  is_modifiable_lvalue(node->lhs)) {
+      Node *lhs = new_cast_long_to_char(node->lhs);
+
+      if (can_direct_8bit_ix(lhs)) {
+        if (test) return true;
+        gen_direct_8bit_ix(lhs, opb);
+        return true;
+      }
+      return false;
+    }
+
     if (can_direct_8bit_ix(node->lhs)) {
       if (test) return true;
       gen_direct_8bit_ix(node->lhs, opb);
@@ -270,19 +268,26 @@ static bool gen_direct_8bit_ix_sub(Node *node, char *opb, bool test)
     }
     return false;
 
-  default:
-    if (test_addr_x_off(node)) {
-
-      if (test) return true;
-
-      int off = gen_addr_x_off(node);
-      println("\t%s %d,x",opb,off+node->ty->size-1);
-
-      return true;
+  default: {
+    if (!is_int8(node->ty)
+    &&  !is_int16_or_ptr(node->ty)) {
+      return false;
     }
-    return false;
+    if (!test_addr_ix(node)) {
+      return false;
+    }
+
+    if (test) return true;
+
+    MemOperand *mem = gen_addr_ix(node);
+    if (is_store(opb)) {
+      op_store_mem(mem, node->ty, opb, NULL);
+    } else {
+      op_mem(mem, node->ty, opb, NULL);
+    }
+    return true;
   }
-  return false;
+  }
 }
 
 bool can_direct_8bit_ix(Node *node)
@@ -491,10 +496,6 @@ bool gen_direct_imm(Node *node,char *opb, char *opa)
 
 static bool gen_direct_ext_sub(Node *node,char *opb, char *opa, bool test)
 {
-  Node   *base;
-  int off;
-  char *addr;
-
   if (!is_int8(node->ty)
   &&  !is_int16_or_ptr(node->ty)) {
     return false;
@@ -509,170 +510,23 @@ static bool gen_direct_ext_sub(Node *node,char *opb, char *opa, bool test)
   case ND_NUM:
     return false;
 
-  case ND_VAR: {
-    if (!is_global_var(node)) return false;
+  case ND_VAR:
+  case ND_DEREF:
+  case ND_MEMBER: {
+    if (!test_addr_ext(node)) {
+      return false;
+    }
 
-    // global
     if (test) return true;
 
-    if (is_int8(node->ty)) {
-      println("\t%s _%s",opb,node->var->name);
-      if (opa) {
-        if (strcmp(opa,"ldaa")==0) {
-          println("\tclra");
-        } else if (!is_store(opb)) {
-          println("\t%s #0",opa);
-        }
-      }
-      if (is_store(opb)) {
-        invalidate_EXT(node);
-      }
-      return true;
-    }
-
-    println("\t%s _%s+1",opb,node->var->name);
-    if (opa) {
-      println("\t%s _%s",opa,node->var->name);
-    }
+    MemOperand *mem = gen_addr_ext(node);
     if (is_store(opb)) {
-      invalidate_EXT(node);
+      op_store_mem(mem, node->ty, opb, opa);
+    } else {
+      op_mem(mem, node->ty, opb, opa);
     }
-
     return true;
-  } // ND_VAR
-
-  case ND_DEREF:
-
-    if ((base = find_addr_var(node,&off))) {
-
-      switch(node->ty->kind) {
-      case TY_BOOL:
-      case TY_CHAR:
-
-        if (test) return true;
-
-        if (off == 0) {
-          println("\t%s _%s",opb,base->var->name);
-        } else {
-          println("\t%s _%s+%d",opb,base->var->name,off);
-        }
-
-        if (opa) {
-          if (strcmp(opa,"ldaa")==0) {
-            println("\tclra");
-          } else if (!is_store(opb)) {
-            println("\t%s #0",opa);
-          }
-        }
-
-        if (is_store(opb)) {
-          invalidate_EXT(base);
-        }
-        return true;
-
-      case TY_SHORT:
-      case TY_INT:
-      case TY_ENUM:
-      case TY_PTR:
-
-        if (test) return true;
-
-        println("\t%s _%s+%d",opb,base->var->name,off+1);
-        if (opa) {
-          if (off == 0) {
-            println("\t%s _%s",opa,base->var->name);
-          } else {
-            println("\t%s _%s+%d",opa,base->var->name,off);
-          }
-        }
-
-        if (is_store(opb)) {
-          invalidate_EXT(base);
-        }
-
-        return true;
-      }
-      return false;
-    }
-
-    switch(node->lhs->kind){
-    // (ND_DEREF ty_char (ND_NUM TY_PTR e000))
-    case ND_NUM:
-      assert (node->lhs->ty->kind == TY_PTR);
-
-      switch(node->ty->kind) {
-      case TY_BOOL:
-      case TY_CHAR:
-
-        if (test) return true;
-
-        println("\t%s %ld",opb,node->lhs->val);
-        if (opa) {
-          if (strcmp(opa,"ldaa")==0) {
-            println("\tclra");
-          } else if (!is_store(opb)) {
-            println("\t%s #0",opa);
-          }
-        }
-        return true;
-
-      case TY_SHORT:
-      case TY_INT:
-      case TY_ENUM:
-      case TY_PTR:
-
-        if (test) return true;
-
-        println("\t%s %ld+1",opb,node->lhs->val);
-        if (opa) {
-          println("\t%s %ld",opa,node->lhs->val);
-        }
-        return true;
-
-      } // ND_DEREF → ND_NUM
-      return false;
-
-    case ND_CAST: {
-
-      assert(is_integer_or_ptr(node->ty));
-
-      if (node->lhs->ty->kind  == TY_PTR
-      &&  node->lhs->lhs->kind == ND_NUM
-      &&  is_integer(node->lhs->lhs->ty)) {
-
-        if (test) return true;
-
-        switch(node->ty->kind) {
-        case TY_BOOL:
-        case TY_CHAR:
-
-          println("\t%s %ld",opb,node->lhs->lhs->val);
-
-          if (opa) {
-            if (strcmp(opa,"ldaa")==0) {
-              println("\tclra");
-            } else if (!is_store(opb)) {
-              println("\t%s #0",opa);
-            }
-          }
-          return true;
-
-        case TY_SHORT:
-        case TY_INT:
-        case TY_ENUM:
-        case TY_PTR:
-
-          println("\t%s %ld+1",opb,node->lhs->lhs->val);
-          if (opa) {
-            println("\t%s %ld",  opa,node->lhs->lhs->val);
-          }
-
-          return true;
-        }
-      }
-    } // ND_DEREF → ND_CAST
-    } // ND_DEREF
-    return false;
+  }
 
   case ND_CAST: {
 
@@ -710,78 +564,23 @@ static bool gen_direct_ext_sub(Node *node,char *opb, char *opa, bool test)
 
     if (is_int16(node->ty)
     &&  node->lhs->ty->kind == TY_LONG
-    &&  (addr = is_var_addr_constant(node->lhs))) {
+    &&  is_modifiable_lvalue(node->lhs)) {
+      Node *lhs = new_cast_long_to_int(node->lhs);
 
-      if (test) return true;
+      if (can_direct_ext(lhs)) {
 
-      println("\t%s %s+%d",opb,addr,node->lhs->ty->size-1);
-      if (opa) {
-        println("\t%s %s+%d",opa,addr,node->lhs->ty->size-2);
+        if (test) return true;
+
+        gen_direct_ext(lhs, opb, opa);
+
+        return true;
       }
-
-      return true;
+      return false;
     }
 
     return false;
   }
 
-  case ND_MEMBER: {
-
-    if (node->member->is_bitfield) {
-      return false;
-    }
-    if (!(base = find_addr_var(node,&off))) {
-      return false;
-    }
-    switch(node->ty->kind) {
-    case TY_BOOL:
-    case TY_CHAR:
-
-      if (test) return true;
-
-      if (off == 0) {
-        println("\t%s _%s",opb,base->var->name);
-      } else {
-        println("\t%s _%s+%d",opb,base->var->name,off);
-      }
-
-      if (opa) {
-        if (strcmp(opa,"ldaa")==0) {
-          println("\tclra");
-        } else if (!is_store(opb)) {
-          println("\t%s #0",opa);
-        }
-      }
-
-      if (is_store(opb)) {
-        invalidate_EXT(base);
-      }
-      return true;
-
-    case TY_INT:
-    case TY_SHORT:
-    case TY_ENUM:
-    case TY_PTR:
-
-      if (test) return true;
-
-      println("\t%s _%s+%d",opb,base->var->name,off+1);
-      if (opa) {
-        if (off == 0) {
-          println("\t%s _%s",opa,base->var->name);
-        } else {
-          println("\t%s _%s+%d",opa,base->var->name,off);
-        }
-      }
-
-      if (is_store(opb)) {
-        invalidate_EXT(base);
-      }
-
-      return true;
-    }
-    return false;
-  } // ND_MEMBER
   }
   return false;
 }
@@ -836,45 +635,6 @@ static bool gen_direct_ix_sub(Node *node,char *opb, char *opa, bool test)
 
   case ND_NUM:  return false;
 
-  case ND_VAR: {
-
-    if (!is_local_var(node)) {
-      return false;
-    }
-
-    if (node->ty->kind==TY_ARRAY) {
-      return false;
-    }
-
-    if (!test_addr_x_off(node)) return false;
-
-    if (is_int8(node->ty)) {
-
-      if (test) return true;
-
-      int off = gen_addr_x_off(node);
-      println("\t%s %d,x",opb,off);
-      if (opa) {
-        if (strcmp(opa,"ldaa")==0) {
-          println("\tclra");
-        } else if (!is_store(opb)) {
-          println("\t%s #0",opa);
-        }
-      }
-      return true;
-    }
-
-    if (test) return true;
-
-    int off = gen_addr_x_off(node);
-    println("\t%s %d,x",opb,off+1);
-    if (opa) {
-      println("\t%s %d,x",opa,off);
-    }
-
-    return true;
-  } // ND_VAR
-
   case ND_CAST: {
     if (!is_int16_or_ptr(node->ty)) return false;
 
@@ -912,64 +672,38 @@ static bool gen_direct_ix_sub(Node *node,char *opb, char *opa, bool test)
     }
     if (is_int16(node->ty)
     &&  node->lhs->ty->kind == TY_LONG
-    &&  test_addr_x_off(node->lhs)) {
+    &&  is_modifiable_lvalue(node->lhs)) {
+      Node *lhs = new_cast_long_to_int(node->lhs);
 
-      if (test) return true;
+      if (can_direct_ix(lhs)) {
 
-      int off = gen_addr_x_off(node->lhs);
+        if (test) return true;
 
-      println("\t%s %d,x",opb,off+node->lhs->ty->size-1);
+        gen_direct_ix(lhs, opb, opa);
 
-      if (opa) {
-        println("\t%s %d,x",opa,off+node->lhs->ty->size-2);
+        return true;
       }
-
-      return true;
+      return false;
     }
     return false;
   }
 
-  default:
-
-    if (test_addr_x_off(node)) {
-      switch(node->ty->kind) {
-      case TY_BOOL:
-      case TY_CHAR:
-
-        if (test) return true;
-
-        int off = gen_addr_x_off(node);
-        println("\t%s %d,x",opb,off);
-        if (opa) {
-          if (strcmp(opa,"ldaa")==0) {
-            println("\tclra");
-          } else if (!is_store(opb)) {
-            println("\t%s #0",opa);
-          }
-        }
-        return true;
-
-      case TY_INT:
-      case TY_SHORT:
-      case TY_ENUM:
-      case TY_PTR:
-
-        if (test) return true;
-
-        off = gen_addr_x_off(node);
-        println("\t%s %d,x",opb,off+1);
-        if (opa) {
-          println("\t%s %d,x",opa,off);
-        }
-        return true;
-
-      default:
-        return false;
-      }
+  default: {
+    if (!test_addr_ix(node)) {
+      return false;
     }
-    return false;
+
+    if (test) return true;
+
+    MemOperand *mem = gen_addr_ix(node);
+    if (is_store(opb)) {
+      op_store_mem(mem, node->ty, opb, opa);
+    } else {
+      op_mem(mem, node->ty, opb, opa);
+    }
+    return true;
   }
-  return false;
+  }
 }
 
 bool can_direct_ix(Node *node)
