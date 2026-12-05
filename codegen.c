@@ -5689,18 +5689,6 @@ void gen_expr(Node *node)
       println("\ttab");
       return;
     }
-    if (can_addsub_local_array_addr(node->lhs)) {
-      gen_expr(node->rhs);
-      if (gen_addsub_local_array_addr(node->lhs,"addb","adca"))
-        return;
-      assert(0);
-    }
-    if (can_addsub_local_array_addr(node->rhs)) {
-      gen_expr(node->lhs);
-      if (gen_addsub_local_array_addr(node->rhs,"addb","adca"))
-        return;
-      assert(0);
-    }
     if (gen_direct_lr(node,"addb","adca")) {
       return;
     }
