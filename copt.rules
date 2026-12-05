@@ -574,6 +574,17 @@
 	addb #<%1+$ff80
 	adca #>%1+$ff80
 
+	clra
+	asrb
+	rolb
+	sbca #0
+	adda #>%1
+=
+	ldaa #>%1
+	asrb
+	rolb
+	sbca #0
+
 # sign extend by excess 127
 
 	clra

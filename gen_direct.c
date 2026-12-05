@@ -45,7 +45,7 @@ static Node *new_cast_long_to_char(Node *node)
 
 //
 // cast to:
-//   (int)lv -> *(int *)((unsigned char *)&lv + 2)
+//   (int)lv -> ((int *)&lv)[1]
 //
 static Node *new_cast_long_to_int(Node *node)
 {
