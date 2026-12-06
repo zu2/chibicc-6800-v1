@@ -1432,6 +1432,8 @@ void incdec16_x(int off, int val)
   }
 }
 
+static char *make_byte_operand(const MemOperand *mem, int k);
+
 static bool gen_expr_x_sub(Node *node,bool test)
 {
   Node *lhs = node->lhs;
@@ -1497,8 +1499,16 @@ static bool gen_expr_x_sub(Node *node,bool test)
       return true;
     }
     return false;
-  case ND_MEMBER: {
-    if ((addr=is_var_addr_constant(node))) {
+  case ND_MEMBER:
+  case ND_DEREF: {
+    if (test_addr_ext(node)) {
+      if (test) return true;
+      MemOperand *mem = gen_addr_ext(node);
+      println("\tldx %s", make_byte_operand(mem, 0));
+      IX_invalidate();
+      return true;
+    }
+    if (node->kind == ND_DEREF && (addr = is_addr_constant(lhs))) {
       if (test) return true;
       println("\tldx %s",addr);
       IX_invalidate();
@@ -1509,18 +1519,10 @@ static bool gen_expr_x_sub(Node *node,bool test)
       ldx_nX(gen_addr_x_off(node));
       return true;
     }
-    return false;
-  }; // ND_MEMBER:
-  case ND_DEREF: {
-    if ((addr=is_addr_constant(lhs))) {
+    if (node->kind == ND_DEREF && test_expr_x(lhs)) {
       if (test) return true;
-      println("\tldx %s",addr);
-      IX_invalidate();
-      return true;
-    }
-    if (test_expr_x_off(lhs)) {
-      if (test) return true;
-      ldx_nX(gen_expr_x_off(lhs));
+      gen_expr_x(lhs);
+      ldx_nX(0);
       return true;
     }
     return false;
