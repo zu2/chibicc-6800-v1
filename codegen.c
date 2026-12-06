@@ -1087,9 +1087,9 @@ static bool gen_base(Node *base, int *off, char *opb, char *opa)
 }
 
 
-static Node *find_addr_expr_base(Node *node, int *off, Node **index);
+static Node *find_addr_expr_base(Node *node, int64_t *off, Node **index);
 
-static Node *find_addr_off(Node *node, int *off, Node **index)
+static Node *find_addr_off(Node *node, int64_t *off, Node **index)
 {
   if (node->kind == ND_MEMBER) {
     *off += node->member->offset;
@@ -1117,7 +1117,7 @@ static Node *find_addr_off(Node *node, int *off, Node **index)
 // &a[i + 1]      &a       1   i
 // p + 3          p        3   NULL
 // &i             &i      0   NULL
-static Node *find_addr_expr_base(Node *node, int *off, Node **index)
+static Node *find_addr_expr_base(Node *node, int64_t *off, Node **index)
 {
   if (is_int16_or_ptr(node->ty) || is_decay_type(node->ty)) {
     int64_t val;
@@ -1192,7 +1192,7 @@ bool find_local_addr(Node *node, int *offset)
     return false;
   }
 
-  int off = 0;
+  int64_t off = 0;
   Node *index = NULL;
   Node *base = find_addr_expr_base(node, &off, &index);
   if (!index && base && base->kind == ND_ADDR
@@ -1273,7 +1273,7 @@ static int gen_addr_off(Node *node)
     return 0;
   case ND_DEREF:
   case ND_MEMBER: {
-    int off = 0;
+    int64_t off = 0;
     Node *index = NULL;
     Node *base = find_addr_off(node, &off, &index);
 
@@ -1335,7 +1335,9 @@ Node *find_addr_var(Node *node, int *off)
   }
 
   Node *index = NULL;
-  Node *base = find_addr_off(node, off, &index);
+  int64_t addr_off = 0;
+  Node *base = find_addr_off(node, &addr_off, &index);
+  *off = addr_off;
 
   if (index || base == NULL) {
     return NULL;
@@ -1374,37 +1376,84 @@ char *is_var_addr_constant(Node *node)
   return NULL;
 }
 
+static bool get_addr_ext(Node *node, MemOperand *mem)
+{
+  int64_t off = 0;
+  Node *index = NULL;
+  Node *base;
+
+  if (node->kind == ND_MEMBER
+  &&  node->member->is_bitfield) {
+    return false;
+  }
+  base = find_addr_off(node, &off, &index);
+  if (base == NULL
+  ||  index != NULL) {
+    return false;
+  }
+  if (base->kind == ND_ADDR
+  &&  (is_global_var(base->lhs) || is_global_array(base->lhs))) {
+    mem->kind = MEM_EXT;
+    mem->base = base->lhs;
+    mem->off  = off;
+    return true;
+  }
+  if (base->kind == ND_NUM) {
+    mem->kind = MEM_EXT;
+    mem->base = NULL;
+    mem->off  = (uint16_t)(base->val + off);
+    return true;
+  }
+  return false;
+}
+
 // (!= ty_int (ND_CAST TY_PTR(10):u (ND_VAR TY_ARRAY(12) arr global)) (ND_CAST TY_PTR(10):u (ND_VAR TY_PTR(10) _L_5 global)))
 // (!= ty_int (ND_CAST TY_PTR(10):u (+ TY_ARRAY(12) (ND_VAR TY_ARRAY(12) arr global) 0)) (ND_CAST TY_PTR(10):u (ND_VAR TY_PTR(10) _L_5 global)))
 // (!= ty_int (ND_CAST TY_PTR(10):u (+ TY_ARRAY(12) (ND_VAR TY_ARRAY(12) arr global) 100)) (ND_CAST TY_PTR(10):u (ND_VAR TY_PTR(10) _L_5 global)))
-char *is_addr_constant(Node *node)
+static bool get_addr_imm(Node *node, MemOperand *mem)
 {
-  int off = 0;
+  int64_t off = 0;
   Node *index = NULL;
   Node *base = find_addr_expr_base(node, &off, &index);
 
   if (index || base == NULL) {
-    return NULL;
+    return false;
   }
 
   if (base->kind != ND_ADDR) {
-    return NULL;
+    return false;
   }
 
   if (!is_global_var(base->lhs)
   &&  !is_global_array(base->lhs)
   &&  !(base->lhs->kind == ND_VAR && base->lhs->ty->kind == TY_FUNC)) {
-    return NULL;
+    return false;
   }
 
-  Obj *var = base->lhs->var;
-  char *p = calloc(1,strlen(var->name)+32);
-  if (off==0) {
-    sprintf(p,"_%s",var->name);
-  }else{
-    sprintf(p,"_%s%+d",var->name,off);
+  *mem = (MemOperand){.kind = MEM_IMM, .base = base->lhs, .off = off};
+  return true;
+}
+
+static bool get_operand_imm_ext(Node *node, MemOperand *mem)
+{
+  int64_t val;
+  if (is_integer_constant(node, &val)) {
+    *mem = (MemOperand){.kind = MEM_IMM, .off = val};
+    return true;
   }
-  return p;
+  return get_addr_imm(node, mem) || get_addr_ext(node, mem);
+}
+
+char *is_addr_constant(Node *node)
+{
+  MemOperand mem;
+  if (!get_addr_imm(node, &mem)) {
+    return NULL;
+  }
+  if (mem.off == 0) {
+    return format("_%s", mem.base->var->name);
+  }
+  return format("_%s%+lld", mem.base->var->name, (long long)mem.off);
 }
 
 void op16_x(int off, char *opb, char *opa)
@@ -1786,7 +1835,7 @@ static int gen_base_x_off(Node *base, int off)
 
 static int gen_expr_x_off_sub(Node *node,bool test)
 {
-  int off = 0;
+  int64_t off = 0;
   Node *index = NULL;
   Node *base = find_addr_expr_base(node, &off, &index);
 
@@ -1845,7 +1894,7 @@ static int gen_addr_x_off_sub(Node *node,bool test)
   case ND_VAR:
   case ND_DEREF:
   case ND_MEMBER: {
-    int off = 0;
+    int64_t off = 0;
     Node *index = NULL;
     Node *base = find_addr_off(node, &off, &index);
 
@@ -1885,37 +1934,6 @@ int gen_addr_x_off(Node *node)
 bool test_addr_x_off(Node *node)
 {
   return 0 <= gen_addr_x_off_sub(node,true);
-}
-
-static bool get_addr_ext(Node *node, MemOperand *mem)
-{
-  int off = 0;
-  Node *index = NULL;
-  Node *base;
-
-  if (node->kind == ND_MEMBER
-  &&  node->member->is_bitfield) {
-    return false;
-  }
-  base = find_addr_off(node, &off, &index);
-  if (base == NULL
-  ||  index != NULL) {
-    return false;
-  }
-  if (base->kind == ND_ADDR
-  &&  (is_global_var(base->lhs) || is_global_array(base->lhs))) {
-    mem->kind = MEM_EXT;
-    mem->base = base->lhs;
-    mem->off  = off;
-    return true;
-  }
-  if (base->kind == ND_NUM) {
-    mem->kind = MEM_EXT;
-    mem->base = NULL;
-    mem->off  = (uint16_t)(base->val + off);
-    return true;
-  }
-  return false;
 }
 
 MemOperand *gen_addr_ext(Node *node)
@@ -1974,18 +1992,37 @@ static void invalidate_mem(const MemOperand *mem)
 static char *make_byte_operand(const MemOperand *mem, int k)
 {
   if (mem->kind == MEM_IX) {
-    return format("%d,x", mem->off + k);
+    return format("%lld,x", (long long)(mem->off + k));
   }
+  assert(mem->kind == MEM_EXT);
   if (mem->base == NULL) {
     if (k == 0) {
-      return format("%d", mem->off);
+      return format("%lld", (long long)mem->off);
     }
-    return format("%d+%d", mem->off, k);
+    return format("%lld+%d", (long long)mem->off, k);
   }
-  if (mem->off + k == 0) {
+  long long off = mem->off + k;
+  if (off == 0) {
     return format("_%s", mem->base->var->name);
   }
-  return format("_%s%+d", mem->base->var->name, mem->off + k);
+  return format("_%s%+lld", mem->base->var->name, off);
+}
+
+static char *make_word_operand(const MemOperand *mem)
+{
+  assert(mem->kind == MEM_EXT || mem->kind == MEM_IMM);
+  const char *prefix = "";
+  if (mem->kind == MEM_IMM) {
+    prefix = "#";
+  }
+
+  if (mem->base == NULL) {
+    return format("%s%lld", prefix, (long long)mem->off);
+  }
+  if (mem->off == 0) {
+    return format("%s_%s", prefix, mem->base->var->name);
+  }
+  return format("%s_%s%+lld", prefix, mem->base->var->name, (long long)mem->off);
 }
 
 void op_mem(const MemOperand *mem, Type *ty, char *opb, char *opa)
@@ -2080,19 +2117,19 @@ int gen_addr_to_x_off(Node *node)
     return gen_addr_x_off(node);
   }
 
-  int off = 0;
+  int64_t addr_off = 0;
   Node *index = NULL;
-  Node *base = find_addr_off(node, &off, &index);
+  Node *base = find_addr_off(node, &addr_off, &index);
   if (base
   &&  index == NULL
-  &&  0 <= off && off <= 252
+  &&  0 <= addr_off && addr_off <= 252
   &&  base->ty->kind == TY_PTR
   &&  (base->kind == ND_DEREF || base->kind == ND_VAR || base->kind == ND_MEMBER)) {
     ldx_nX(gen_addr_to_x_off(base));
-    return off;
+    return addr_off;
   }
 
-  off = gen_addr_off(node);
+  int off = gen_addr_off(node);
 
   if (off < 0 || off > 252) {
     println("\taddb #<%d",off);
@@ -2279,7 +2316,7 @@ void load_var(Node *node)
     return;
   }
 
-  int off = 0;
+  int64_t off = 0;
   Node *index = NULL;
   Node *base = find_addr_off(node, &off, &index);
   if (base
@@ -5699,13 +5736,13 @@ void gen_expr(Node *node)
   case ND_ADD: {
     if ((node->ty->kind == TY_PTR || node->ty->kind == TY_ARRAY)
     &&  (is_int16(node->lhs->ty) || is_int16(node->rhs->ty))) {
-      int off = 0;
+      int64_t off = 0;
       Node *index = NULL;
       Node *base = find_addr_expr_base(node, &off, &index);
-      off = gen_base_off(base, index, off);
-      if (off) {
-        println("\taddb #<%d",off);
-        println("\tadca #>%d",off);
+      int addr_off = gen_base_off(base, index, off);
+      if (addr_off) {
+        println("\taddb #<%d",addr_off);
+        println("\tadca #>%d",addr_off);
       }
       return;
     }
@@ -6320,14 +6357,15 @@ void gen_expr(Node *node)
         }
       }
     }
+    MemOperand mem;
     if ((node->kind == ND_EQ || node->kind == ND_NE)
     &&  test_expr_x(node->lhs)
-    &&  test_addr_ext(node->rhs)) {
+    &&  get_operand_imm_ext(node->rhs, &mem)) {
       char *skip = new_jump_label();
       gen_expr_x(node->lhs);
       println("\tclra");
       println("\tclrb");
-      println("\tcpx %s", make_byte_operand(gen_addr_ext(node->rhs), 0));
+      println("\tcpx %s", make_word_operand(&mem));
       println("\t%s %s", node->kind == ND_EQ ? "bne" : "beq", skip);
       println("\tincb");
       println("%s:", skip);

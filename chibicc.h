@@ -505,9 +505,9 @@ Obj *optimize(Obj *prog);
 //
 
 typedef struct {
-  enum { MEM_EXT, MEM_IX } kind;
+  enum { MEM_EXT, MEM_IX, MEM_IMM } kind;
   Node *base;
-  int off;
+  int64_t off;
 } MemOperand;
 
 __attribute__((format(printf, 1, 2)))
