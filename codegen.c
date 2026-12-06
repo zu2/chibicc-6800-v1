@@ -2125,6 +2125,11 @@ void gen_addr_to_x(Node *node)
       ldx_IMM_VAR(node->var->name);
       return;
     }
+    if (is_local_var(node) && 0 <= node->var->offset && node->var->offset <= 8) {
+      ldx_bp();
+      inx_dex(node->var->offset);
+      return;
+    }
     break;
   case ND_DEREF:
     gen_expr_to_x(node->lhs);
