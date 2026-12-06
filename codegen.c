@@ -265,6 +265,22 @@ void sub_i(int n)
   println("\tsbca #>%u",n);
 }
 
+static void add_bp_off(int off)
+{
+  println("\taddb @bp+1");
+  println("\tadca @bp");
+  add_i(off);
+}
+
+void sub_bp_off(int off)
+{
+  println("\tsubb @bp+1");
+  println("\tsbca @bp");
+  if (off) {
+    sub_i(off);
+  }
+}
+
 void andb_i(int n)
 {
   if ((n & 0x00ff)==0) {
@@ -1020,34 +1036,6 @@ void gen_jsr_shift(NodeKind kind, Type *ty)
 }
 
 
-static bool gen_addsub_local_array_addr_sub(Node *node, char *opb, char *opa, bool test)
-{
-  Node *var = skip_empty_cast(node);
-
-  if (!is_local_array(var)) {
-    return false;
-  }
-  if (test) return true;
-  println("\t%s @bp+1", opb);
-  println("\t%s @bp", opa);
-  if (var->var->offset == 0) {
-    return true;
-  }
-  println("\t%s #<%d", opb, var->var->offset);
-  println("\t%s #>%d", opa, var->var->offset);
-  return true;
-}
-
-bool can_addsub_local_array_addr(Node *node)
-{
-  return gen_addsub_local_array_addr_sub(node, NULL, NULL, true);
-}
-
-bool gen_addsub_local_array_addr(Node *node, char *opb, char *opa)
-{
-  return gen_addsub_local_array_addr_sub(node, opb, opa, false);
-}
-
 static bool gen_base_sub(Node *base, int *off, char *opb, char *opa, bool test)
 {
   if (base->kind == ND_ADDR) {
@@ -1181,6 +1169,22 @@ static Node *find_expr_off(Node *node, int *off, Node **index)
   }
 
   return node;
+}
+
+bool find_local_addr(Node *node, int *offset)
+{
+  if (!is_ptr_or_array(node->ty)) {
+    return false;
+  }
+
+  int off = 0;
+  Node *base = find_expr_off(node, &off, NULL);
+  if (base && base->kind == ND_ADDR
+  &&  (is_local_var(base->lhs) || is_local_array(base->lhs))) {
+    *offset = base->lhs->var->offset + off;
+    return true;
+  }
+  return false;
 }
 
 static int gen_base_off(Node *base, Node *index, int off)
@@ -5832,11 +5836,10 @@ void gen_expr(Node *node)
       return;
     } // is_int8
 
-    if (can_addsub_local_array_addr(node->rhs)) {
+    if (find_local_addr(node->rhs, &off)) {
       gen_expr(node->lhs);
-      if (gen_addsub_local_array_addr(node->rhs,"subb","sbca"))
-        return;
-      assert(0);
+      sub_bp_off(off);
+      return;
     }
     if (can_direct(node->rhs)){
       gen_expr(node->lhs);
@@ -5876,13 +5879,11 @@ void gen_expr(Node *node)
       return;
     }
 
-    if (can_addsub_local_array_addr(node->lhs)) {
+    if (find_local_addr(node->lhs, &off)) {
       gen_expr(node->rhs);
       negd();
-      if (gen_addsub_local_array_addr(node->lhs,"addb","adca")) {
-        return;
-      }
-      assert(0);
+      add_bp_off(off);
+      return;
     }
     if (node->lhs->kind == ND_NUM
     &&  node->rhs->kind == ND_CAST
