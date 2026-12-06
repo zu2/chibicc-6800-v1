@@ -2234,24 +2234,21 @@ void load_var(Node *node)
     load(node->ty);
     return;
   }
-  if (is_int8(node->ty) && can_direct_8bit(node)) {
-    if (gen_direct_8bit(node,"ldab")) {
-      return;
-    }
-    assert(0);
-  }
-  if (is_int16_or_ptr(node->ty) && can_direct(node)) {
-    if (gen_direct(node,"ldab","ldaa")) {
-      return;
-    }
-    assert(0);
-  }
-  if ((node->ty->kind == TY_LONG
-  ||   node->ty->kind == TY_FLOAT
-  ||   node->ty->kind == TY_DOUBLE
-  ||   node->ty->kind == TY_LDOUBLE)
-  &&  test_addr_ext(node)) {
+
+  if (test_addr_ext(node)) {
     MemOperand *mem = gen_addr_ext(node);
+    if (is_int8(node->ty)) {
+      op_mem(mem, node->ty, "ldab", NULL);
+      return;
+    }
+    if (is_int16_or_ptr(node->ty)) {
+      op_mem(mem, node->ty, "ldab", "ldaa");
+      return;
+    }
+    assert(node->ty->kind == TY_LONG
+        || node->ty->kind == TY_FLOAT
+        || node->ty->kind == TY_DOUBLE
+        || node->ty->kind == TY_LDOUBLE);
     if (opt('O','2')) {
       println("\tldx %s", make_byte_operand(mem, 2));
       println("\tstx @long+2");
@@ -2264,25 +2261,32 @@ void load_var(Node *node)
     }
     return;
   }
-  if (can_load_x(node->ty) && test_addr_x_off(node)) {
+
+  if (test_addr_x_off(node)) {
     int off = gen_addr_x_off(node);
-    load_x(node->ty,off);
+    load_x(node->ty, off);
     return;
   }
-  if (can_load_x(node->ty)) {
-    int off = 0;
-    Node *index = NULL;
-    Node *base = find_addr_off(node, &off, &index);
-    if (base
-    &&  index == NULL
-    &&  0 <= off && off + node->ty->size - 1 <= 255
-    &&  base->ty->kind == TY_PTR
-    &&  (base->kind == ND_DEREF || base->kind == ND_VAR || base->kind == ND_MEMBER)) {
-      ldx_nX(gen_addr_to_x_off(base));
-      load_x(node->ty,off);
-      return;
-    }
+
+  int off = 0;
+  Node *index = NULL;
+  Node *base = find_addr_off(node, &off, &index);
+  if (base
+  &&  index == NULL
+  &&  base->ty->kind == TY_PTR
+  &&  (base->kind == ND_DEREF || base->kind == ND_VAR || base->kind == ND_MEMBER)
+  &&  0 <= off && off + node->ty->size - 1 <= 255) {
+    ldx_nX(gen_addr_to_x_off(base));
+    load_x(node->ty, off);
+    return;
   }
+
+  if (node->kind == ND_DEREF && test_expr_x(node->lhs)) {
+    gen_expr_x(node->lhs);
+    load_x(node->ty, 0);
+    return;
+  }
+
   gen_addr(node);
   load(node->ty);
   return;
