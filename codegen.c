@@ -2246,18 +2246,20 @@ void load_var(Node *node)
     }
     assert(0);
   }
-  char *addr;
-  if (node->ty->size == 4
-  &&  is_numeric(node->ty)
-  &&  (addr = is_var_addr_constant(node))) {
+  if ((node->ty->kind == TY_LONG
+  ||   node->ty->kind == TY_FLOAT
+  ||   node->ty->kind == TY_DOUBLE
+  ||   node->ty->kind == TY_LDOUBLE)
+  &&  test_addr_ext(node)) {
+    MemOperand *mem = gen_addr_ext(node);
     if (opt('O','2')) {
-      println("\tldx %s+2",addr);
+      println("\tldx %s", make_byte_operand(mem, 2));
       println("\tstx @long+2");
-      println("\tldx %s",  addr);
+      println("\tldx %s", make_byte_operand(mem, 0));
       println("\tstx @long");
       IX_invalidate();
     } else {
-      ldx_IMM_STR(addr);
+      ldx_IMM_STR(make_byte_operand(mem, 0));
       println("\tjsr __load32x");
     }
     return;
