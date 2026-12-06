@@ -6320,6 +6320,19 @@ void gen_expr(Node *node)
         }
       }
     }
+    if ((node->kind == ND_EQ || node->kind == ND_NE)
+    &&  test_expr_x(node->lhs)
+    &&  test_addr_ext(node->rhs)) {
+      char *skip = new_jump_label();
+      gen_expr_x(node->lhs);
+      println("\tclra");
+      println("\tclrb");
+      println("\tcpx %s", make_byte_operand(gen_addr_ext(node->rhs), 0));
+      println("\t%s %s", node->kind == ND_EQ ? "bne" : "beq", skip);
+      println("\tincb");
+      println("%s:", skip);
+      return;
+    }
     if (can_direct(node->rhs)){
       gen_expr(node->lhs);
       if(!gen_direct(node->rhs,"subb","sbca")) {
