@@ -6745,10 +6745,9 @@ static void gen_stmt(Node *node)
       }
     }
     if (node->cond->ty->size == 2 && !has_case_ranges) {
-      if (test_addr_x_off(node->cond)) {
-        int off = gen_addr_x_off(node->cond);
-        ldx_nX(off);
-      }else{
+      if (test_expr_x(node->cond)) {
+        gen_expr_x(node->cond);
+      } else {
         gen_expr(node->cond);
         tfr_dx();
       }
