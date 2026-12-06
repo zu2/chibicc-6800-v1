@@ -2566,8 +2566,26 @@ int is_empty_cast(Type *from, Type *to) {
 
 Node *skip_empty_cast(Node *node)
 {
-  while (node->kind == ND_CAST && is_empty_cast(node->lhs->ty, node->ty))
-    node = node->lhs;
+  if (node->kind != ND_CAST) return node;
+
+  Type *from = node->lhs->ty;
+  Type *to = node->ty;
+
+  if (from->size != to->size) return node;
+
+  if (to->kind   == TY_BOOL
+  &&  from->kind != TY_BOOL) {
+    return node;
+  }
+
+  if (is_integer(from) && is_integer(to)) { // same size
+    return skip_empty_cast(node->lhs);
+  }
+
+  if (is_flonum(from) && is_flonum(to)) {   // allow float <=> double
+    return skip_empty_cast(node->lhs);
+  }
+
   return node;
 }
 
