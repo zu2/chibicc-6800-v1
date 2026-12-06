@@ -4813,7 +4813,6 @@ void gen_expr(Node *node)
     gen_addr(node->lhs);
     return;
   case ND_ASSIGN: {
-    Type    *ty;
     int64_t val;
 
     Node *lhs = node->lhs;
@@ -5006,26 +5005,19 @@ void gen_expr(Node *node)
     }
 
     if (is_int16_or_ptr(lhs->ty) || lhs->ty->kind == TY_VLA) {
-      if (can_direct_ext_ix(lhs)) {
-        if (node->retval_unused && is_integer_constant(rhs, &val)) {
-          if (val==0) {
-            gen_direct_ext_ix(lhs,"clr","clr");
-            return;
-          }
+      if (is_integer_constant(rhs, &val)) {
+        MemOperand *mem = gen_addr_to_ext_ix(lhs);
+        if (node->retval_unused && val == 0) {
+          op_store_mem(mem, lhs->ty, "clr", "clr");
+        } else {
+          ldd_i(fit_to_type(val, lhs->ty));
+          op_store_mem(mem, lhs->ty, "stab", "staa");
         }
-        gen_expr(rhs);
-        gen_direct_ext_ix(lhs,"stab","staa");
         return;
       }
-      if ((ty = is_integer_constant(node->rhs,&val))
-      &&  ty->size <= 2) {
-        int off = gen_addr_to_x_off(node->lhs);
-        if (node->retval_unused && val==0) {
-          clr_x(node->ty,off);
-        }else{
-          ldd_i(val);
-          store_x(node->ty,off);
-        }
+      if (can_direct_ext_ix(lhs)) {
+        gen_expr(rhs);
+        gen_direct_ext_ix(lhs, "stab", "staa");
         return;
       }
       if (can_direct_imm_ext(node->rhs)) {
