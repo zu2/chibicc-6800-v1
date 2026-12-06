@@ -4937,21 +4937,19 @@ void gen_expr(Node *node)
     }
 
     if (node->retval_unused
-    && is_int16_or_ptr(lhs->ty)
-    && is_int16_or_ptr(rhs->ty)) {
-      if (is_global_var(node->lhs)
-      &&  test_expr_x(node->rhs)) {
-        gen_expr_x(node->rhs);
-        stx_EXT(node->lhs);
-        return;
+    &&  is_int16_or_ptr(lhs->ty)
+    &&  is_int16_or_ptr(rhs->ty)
+    &&  test_expr_x(rhs)
+    &&  test_addr_ext(lhs)) {
+      gen_expr_x(rhs);
+      if (is_global_var(lhs)) {
+        stx_EXT(lhs);
+      } else {
+        MemOperand *mem = gen_addr_ext(lhs);
+        println("\tstx %s", make_byte_operand(mem, 0));
+        invalidate_mem(mem);
       }
-      if (node->lhs->kind == ND_DEREF
-      &&  test_expr_x(node->rhs)
-      &&  (addr=is_addr_constant(node->lhs->lhs))!=NULL) {
-        gen_expr_x(node->rhs);
-        println("\tstx %s",addr);
-        return;
-      }
+      return;
     }
     if (lhs->kind == ND_DEREF
     &&  lhs->lhs->kind == ND_POST_INCDEC
