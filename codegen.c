@@ -1650,8 +1650,8 @@ static bool gen_expr_x_sub(Node *node,bool test)
   //; (+ ty_int (ND_VAR ty_int y +0 ) 1)
   case ND_ADD:
   case ND_SUB:
-    if (is_int16(node->ty)
-    &&  is_int16(lhs->ty)
+    if (is_int16_or_ptr(node->ty)
+    &&  is_int16_or_ptr(lhs->ty)
     &&  test_expr_x(lhs)
     &&  is_integer_constant(rhs,&val)) {
       if (node->kind == ND_SUB) {
