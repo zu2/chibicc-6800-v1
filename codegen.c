@@ -1087,8 +1087,7 @@ static bool gen_base(Node *base, int *off, char *opb, char *opa)
 }
 
 
-static Node *find_expr_off(Node *node, int *off, Node **index);
-
+static Node *find_addr_expr_base(Node *node, int *off, Node **index);
 
 static Node *find_addr_off(Node *node, int *off, Node **index)
 {
@@ -1098,7 +1097,7 @@ static Node *find_addr_off(Node *node, int *off, Node **index)
   }
 
   if (node->kind == ND_DEREF) {
-    return find_expr_off(node->lhs, off, index);
+    return find_addr_expr_base(node->lhs, off, index);
   }
 
   // TODO: need more check?
@@ -1112,63 +1111,79 @@ static Node *find_addr_off(Node *node, int *off, Node **index)
 }
 
 
-static Node *find_expr_off(Node *node, int *off, Node **index)
+// char a[16], *p; int i;
+// expr           base   off   index
+// &a[i]          &a       0   i
+// &a[i + 1]      &a       1   i
+// p + 3          p        3   NULL
+// &i             &i      0   NULL
+static Node *find_addr_expr_base(Node *node, int *off, Node **index)
 {
-  int64_t val;
+  if (is_int16_or_ptr(node->ty) || is_decay_type(node->ty)) {
+    int64_t val;
 
-  if (!is_int16_or_ptr(node->ty)
-  &&  !is_decay_type(node->ty)) {
-    return NULL;
-  }
+    switch (node->kind) {
+    // &a[3]:   (ND_ADD a 3)            -> base:&a, off:3, index:NULL
+    // &a[i+1]: (ND_ADD a (ND_ADD i 1)) -> base:&a, off:1, index:i
+    case ND_ADD:
+      if (is_integer_constant(node->rhs,&val)) {
+        *off += val;
+        return find_addr_expr_base(node->lhs, off, index);
+      }
 
-  if (node->kind == ND_ADD
-  &&  is_integer_constant(node->rhs,&val)) {
-    *off += val;
-    return find_expr_off(node->lhs, off, index);
-  }
+      if (*index != NULL) {
+        return node;
+      }
 
-  if (node->kind == ND_SUB
-  &&  is_integer_constant(node->rhs,&val)) {
-    *off -= val;
-    return find_expr_off(node->lhs, off, index);
-  }
+      if (node->ty->kind == TY_PTR || node->ty->kind == TY_ARRAY) {
+        if (is_int16(node->lhs->ty)) {
+          *index = node->lhs;
+          *index = find_addr_expr_base(*index, off, index);
+          return find_addr_expr_base(node->rhs, off, index);
+        }
 
-  if (node->kind == ND_ADD
-  &&  index != NULL
-  &&  *index == NULL
-  &&  (node->ty->kind == TY_PTR || node->ty->kind == TY_ARRAY)) {
+        if (is_int16(node->rhs->ty)) {
+          *index = node->rhs;
+          *index = find_addr_expr_base(*index, off, index);
+          return find_addr_expr_base(node->lhs, off, index);
+        }
+      }
+      return node;
 
-    if (is_int16(node->lhs->ty)) {
-      *index = find_expr_off(node->lhs, off, NULL);
-      return find_expr_off(node->rhs, off, index);
+    // &a[-3]: (ND_SUB a 3)  -> base:&a, off:-3
+    case ND_SUB:
+      if (is_integer_constant(node->rhs,&val)) {
+        *off -= val;
+        return find_addr_expr_base(node->lhs, off, index);
+      }
+      return node;
+
+    // (ND_CAST TY_PTR (ND_VAR TY_ARRAY a))
+    case ND_CAST:
+      if (is_int16_or_ptr(node->lhs->ty) || is_decay_type(node->lhs->ty)) {
+        return find_addr_expr_base(node->lhs, off, index);
+      }
+      return node;
+
+    // &a.b: (ND_ADDR (ND_MEMBER b (ND_VAR a)))
+    case ND_ADDR:
+      return find_addr_off(node->lhs, off, index);
+
+    // Array expressions: a, s.a, *p
+    // (ND_VAR a), (ND_MEMBER a (ND_VAR s)), (ND_DEREF p)
+    case ND_VAR:
+    case ND_MEMBER:
+    case ND_DEREF:
+      if (is_decay_type(node->ty)) {
+        return find_addr_off(node, off, index);
+      }
+      return node;
+
+    default:
+      return node;
     }
-
-    if (is_int16(node->rhs->ty)) {
-      *index = find_expr_off(node->rhs, off, NULL);
-      return find_expr_off(node->lhs, off, index);
-    }
   }
-
-  if (node->kind == ND_CAST
-  &&  is_empty_cast(node->lhs->ty, node->ty)) {
-    return find_expr_off(node->lhs, off, index);
-  }
-
-  if (node->kind == ND_ADDR) {
-    return find_addr_off(node->lhs, off, index);
-  }
-
-  if (node->ty->kind == TY_ARRAY
-  ||  node->ty->kind == TY_VLA
-  ||  node->ty->kind == TY_FUNC) {
-    if (node->kind == ND_VAR
-    ||  node->kind == ND_MEMBER
-    ||  node->kind == ND_DEREF) {
-      return find_addr_off(node, off, index);
-    }
-  }
-
-  return node;
+  return NULL;
 }
 
 bool find_local_addr(Node *node, int *offset)
@@ -1178,8 +1193,9 @@ bool find_local_addr(Node *node, int *offset)
   }
 
   int off = 0;
-  Node *base = find_expr_off(node, &off, NULL);
-  if (base && base->kind == ND_ADDR
+  Node *index = NULL;
+  Node *base = find_addr_expr_base(node, &off, &index);
+  if (!index && base && base->kind == ND_ADDR
   &&  (is_local_var(base->lhs) || is_local_array(base->lhs))) {
     *offset = base->lhs->var->offset + off;
     return true;
@@ -1318,9 +1334,10 @@ Node *find_addr_var(Node *node, int *off)
     return NULL;
   }
 
-  Node *base = find_addr_off(node, off, NULL);
+  Node *index = NULL;
+  Node *base = find_addr_off(node, off, &index);
 
-  if (base == NULL) {
+  if (index || base == NULL) {
     return NULL;
   }
 
@@ -1363,11 +1380,10 @@ char *is_var_addr_constant(Node *node)
 char *is_addr_constant(Node *node)
 {
   int off = 0;
-  Node *base = NULL;
+  Node *index = NULL;
+  Node *base = find_addr_expr_base(node, &off, &index);
 
-  base = find_expr_off(node, &off, NULL);
-
-  if (base == NULL) {
+  if (index || base == NULL) {
     return NULL;
   }
 
@@ -1770,7 +1786,7 @@ static int gen_expr_x_off_sub(Node *node,bool test)
 {
   int off = 0;
   Node *index = NULL;
-  Node *base = find_expr_off(node, &off, &index);
+  Node *base = find_addr_expr_base(node, &off, &index);
 
   if (base != NULL
   &&  index == NULL
@@ -2552,16 +2568,6 @@ static void cast(Type *from, Type *to) {
         IX_invalidate();
       }
   }
-}
-
-int is_empty_cast(Type *from, Type *to) {
-  if (to->kind == TY_VOID)
-    return 0;
-  if (to->kind == TY_BOOL)
-    return from->kind == TY_BOOL;
-  int t1 = getTypeId(from);
-  int t2 = getTypeId(to);
-  return cast_table[t1][t2]==NULL;
 }
 
 Node *skip_empty_cast(Node *node)
@@ -5692,7 +5698,7 @@ void gen_expr(Node *node)
     &&  (is_int16(node->lhs->ty) || is_int16(node->rhs->ty))) {
       int off = 0;
       Node *index = NULL;
-      Node *base = find_expr_off(node, &off, &index);
+      Node *base = find_addr_expr_base(node, &off, &index);
       off = gen_base_off(base, index, off);
       if (off) {
         println("\taddb #<%d",off);

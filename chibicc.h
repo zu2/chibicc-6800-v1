@@ -596,7 +596,6 @@ void load_x(Type *ty,int off);
 void load_var(Node *node);
 void store_x(Type *ty,int off);
 void cmp_zero(Type *ty);
-int is_empty_cast(Type *from, Type *to);
 Node *skip_empty_cast(Node *node);
 void gen_expr(Node *node);
 char *long_literal_label(int64_t val);
