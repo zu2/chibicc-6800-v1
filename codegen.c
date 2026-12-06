@@ -4902,14 +4902,16 @@ void gen_expr(Node *node)
         }
       }
       if ((addr = is_var_addr_constant(node->lhs))) {
-        if (node->retval_unused
-        &&  is_var_addr_constant(skip_empty_cast(node->rhs))) {
-          println("\tldx %s+2",is_var_addr_constant(skip_empty_cast(node->rhs)));
-          println("\tstx %s+2",addr);
-          println("\tldx %s",is_var_addr_constant(skip_empty_cast(node->rhs)));
-          println("\tstx %s",addr);
-          IX_invalidate();
-          return;
+        if (node->retval_unused) {
+          char *src = is_var_addr_constant(skip_empty_cast(node->rhs));
+          if (src) {
+            println("\tldx %s+2",src);
+            println("\tstx %s+2",addr);
+            println("\tldx %s",src);
+            println("\tstx %s",addr);
+            IX_invalidate();
+            return;
+          }
         }
         gen_expr(node->rhs);
         println("\tldx @long+2");
