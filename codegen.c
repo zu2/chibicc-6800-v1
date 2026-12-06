@@ -2120,6 +2120,12 @@ MemOperand *gen_addr_to_ext_ix(Node *node)
 void gen_addr_to_x(Node *node)
 {
   switch (node->kind) {
+  case ND_VAR:
+    if (is_global_var(node)) {
+      ldx_IMM_VAR(node->var->name);
+      return;
+    }
+    break;
   case ND_DEREF:
     gen_expr_to_x(node->lhs);
     return;
@@ -4150,21 +4156,13 @@ static void opeq(Node *node)
 
     switch(node->lhs->ty->kind) {
     case TY_LONG:
-      if (is_global_var(node->lhs)) {
-        gen_expr(node->rhs);
-        push1();
-        ldx_IMM_VAR(node->lhs->var->name);
-        load32x(0);
-        pop1();
-        gen_jsr_shift(node->kind, node->lhs->ty);
-        ldx_IMM_VAR(node->lhs->var->name);
-        store_x(node->ty,0);
-        return;
-      }
-      opeq_setup_operands(node);
+      gen_expr(rhs);
+      push1();
+      gen_addr_to_x(lhs);
+      load32x(0);
       pop1();
-      gen_jsr_shift(node->kind, node->lhs->ty);
-      store(node->ty);
+      gen_jsr_shift(node->kind, lhs->ty);
+      store32x(0);
       return;
     case TY_BOOL:
     case TY_CHAR: {
