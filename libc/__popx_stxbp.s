@@ -29,6 +29,9 @@ __ins2_popx_stxbp:
 __ins1_popx_stxbp:
         ins
 __popx_stxbp:
-        jsr __popx
+        tsx
+        ldx 0,x
         stx @bp
+        ins
+        ins
         rts
