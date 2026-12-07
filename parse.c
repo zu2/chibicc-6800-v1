@@ -3140,6 +3140,26 @@ static Node *new_pre_inc_dec(Token **rest, Token *tok, int addend) {
   return to_assign(new_add(node, new_num(addend, tok), tok));
 }
 
+static bool is_addressable(Node *node)
+{
+  while (node->kind == ND_MEMBER)
+    node = node->lhs;
+
+  switch (node->kind) {
+  case ND_VAR:
+  case ND_DEREF:
+  case ND_COMPLIT:
+  case ND_VLA_PTR:
+    return true;
+  case ND_FUNCALL:
+    return node->ret_buffer != NULL;
+  case ND_ASSIGN:
+  case ND_COND:
+    return node->ty->kind == TY_STRUCT || node->ty->kind == TY_UNION;
+  }
+  return false;
+}
+
 // unary = ("+" | "-" | "*" | "&" | "!" | "~") cast
 //       | ("++" | "--") unary
 //       | "&&" ident
@@ -3163,6 +3183,8 @@ static Node *unary(Token **rest, Token *tok) {
     add_type(lhs);
     if (lhs->kind == ND_MEMBER && lhs->member->is_bitfield)
       error_tok(tok, "cannot take address of bitfield");
+    if (!is_addressable(lhs))
+      error_tok(lhs->tok, "not an lvalue");
     return new_unary(ND_ADDR, lhs, tok);
   }
 
