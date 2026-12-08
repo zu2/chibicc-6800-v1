@@ -425,9 +425,11 @@ void adx()
   IX_invalidate();
 }
 
+static const MemOperand bp_mem = {.kind = MEM_EXT, .base = "@bp", .off = 0};
+
 void ldx_bp()
 {
-  if (IX_Dest == IX_BP){
+  if (IX_has(&bp_mem)){
     if (opt('g','3')) {
       println("; optimize ldx @bp");
     }
@@ -447,18 +449,17 @@ void ldx_bp()
       println("\tldx @bp");	// can't use tsx for VLA/alloca
     }
   }
-  IX_Dest = IX_BP;
+  IX_set(&bp_mem);
 }
 
 void ldx_nX(int off)
 {
   println("\tldx %d,x",off);
-  if (IX_Dest != IX_BP) {
+  if (!IX_has(&bp_mem)) {
     IX_invalidate();
     return;
   }
-  IX_Dest = IX_PTR;
-  IX_PTR_off = off;
+  IX_set(&(MemOperand){.kind = MEM_IX, .base = "@bp", .off = off});
 }
 
 bool is_decay_type(Type *ty)
@@ -474,7 +475,7 @@ bool is_decay_type(Type *ty)
 
 void ldx_bp_nX(int off)
 {
-  if (IX_Dest == IX_PTR && IX_PTR_off == off){
+  if (IX_has(&(MemOperand){.kind = MEM_IX, .base = "@bp", .off = off})){
     if (opt('g','3')) {
       println("; optimize ldx %d,x",off);
     }
@@ -490,15 +491,16 @@ void ldx_EXT(Node *node)
   Obj *var = node->var;
   assert(!var->is_local);
 
-  if (IX_Dest == IX_EXT && strcmp(format("_%s",var->name),IX_EXT_var)==0) {
+  MemOperand mem = {.kind = MEM_EXT, .base = format("_%s",var->name), .off = 0};
+
+  if (IX_has(&mem)) {
     if (opt('g','3')) {
       println("; optimize ldx _%s",var->name);
     }
     return;
   }
   println("\tldx _%s",var->name);
-  IX_Dest = IX_EXT;
-  IX_EXT_var = format("_%s",var->name);
+  IX_set(&mem);
 }
 
 void cpx_EXT(Node *node)
@@ -517,8 +519,7 @@ void stx_EXT(Node *node)
   assert(!var->is_local);
 
   println("\tstx _%s",var->name);
-  IX_Dest = IX_EXT;
-  IX_EXT_var = format("_%s",var->name);
+  IX_add(&(MemOperand){.kind = MEM_EXT, .base = format("_%s",var->name), .off = 0});
 }
 
 void invalidate_EXT(Node *node)
@@ -527,24 +528,21 @@ void invalidate_EXT(Node *node)
   Obj *var = node->var;
   assert(!var->is_local);
 
-  if (IX_Dest == IX_EXT
-  &&  strcmp(format("_%s",var->name),IX_EXT_var)==0) {
-    IX_invalidate();
-  }
+  IX_invalidate_mem(&(MemOperand){.kind = MEM_EXT, .base = format("_%s",var->name), .off = 0});
 }
 
 void ldx_IMM_STR(char *s)
 {
-  if (IX_Dest == IX_IMM_STR
-  &&  strcmp(IX_IMM_str,s)==0) {
+  MemOperand mem = {.kind = MEM_IMM, .base = s, .off = 0};
+
+  if (IX_has(&mem)) {
     if (opt('g','3')) {
       println("; optimize ldx #%s",s);
     }
     return;
   }
   println("\tldx #%s",s);
-  IX_Dest    = IX_IMM_STR;
-  IX_IMM_str = s;
+  IX_set(&mem);
 }
 
 void ldx_IMM_VAR(char *s)
@@ -565,7 +563,7 @@ static void load32x(int off)
   if (off==0) {
     println("\tjsr __load32x");
   }else if (1<=off && off<=255) {
-    if (!opt('O','s') && off<=252 && IX_Dest==IX_BP && current_fn->use_bp) {
+    if (!opt('O','s') && off<=252 && IX_has(&bp_mem) && current_fn->use_bp) {
       println("\tldx %d,x",off+2);
       println("\tstx @long+2");
       IX_invalidate();
@@ -1985,16 +1983,6 @@ bool test_addr_ext_ix(Node *node)
   return test_addr_ext(node) || test_addr_ix(node);
 }
 
-static void invalidate_mem(const MemOperand *mem)
-{
-  if (mem->kind == MEM_EXT
-  &&  mem->base
-  &&  IX_Dest == IX_EXT
-  &&  strcmp(mem->base,IX_EXT_var)==0) {
-    IX_invalidate();
-  }
-}
-
 static char *make_byte_operand(const MemOperand *mem, int k)
 {
   if (mem->kind == MEM_IX) {
@@ -2072,7 +2060,7 @@ void op_store_mem(const MemOperand *mem, Type *ty, char *opb, char *opa)
   default:
     assert(0);
   }
-  invalidate_mem(mem);
+  IX_invalidate_mem(mem);
 }
 
 static void gen_shl_mem(const MemOperand *mem, Type *ty, int val)
@@ -2093,7 +2081,7 @@ static void gen_shl_mem(const MemOperand *mem, Type *ty, int val)
   default:
     assert(0);
   }
-  invalidate_mem(mem);
+  IX_invalidate_mem(mem);
 }
 
 static void gen_shr_mem(const MemOperand *mem, Type *ty, int val)
@@ -2114,7 +2102,7 @@ static void gen_shr_mem(const MemOperand *mem, Type *ty, int val)
   default:
     assert(0);
   }
-  invalidate_mem(mem);
+  IX_invalidate_mem(mem);
 }
 
 static MemOperand *gen_addr_to_ix(Node *node)
@@ -5017,7 +5005,7 @@ void gen_expr(Node *node)
       } else {
         MemOperand *mem = gen_addr_ext(lhs);
         println("\tstx %s", make_byte_operand(mem, 0));
-        invalidate_mem(mem);
+        IX_invalidate_mem(mem);
       }
       return;
     }
@@ -7289,7 +7277,7 @@ static void emit_text(Obj *prog) {
       println("\ttxs");           // 4 1
     }
 
-    IX_Dest = IX_BP;
+    IX_set(&bp_mem);
     depth = 0;
     if (fn->alloca_bottom) {      // function has alloca or VLA.
       if (fn->alloca_bottom->offset<256){

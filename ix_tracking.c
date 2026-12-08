@@ -4,35 +4,43 @@
 
 #include "chibicc.h"
 
-IX_Type	IX_Dest = IX_None;
-int IX_PTR_off = -1;
-char *IX_EXT_var = "";
-char *IX_IMM_str = "";
-int   IX_IMM_val = -1;
+static bool IX_valid = false;
+static MemOperand IX_mem;
 
 void IX_invalidate(void)
 {
-  IX_Dest = IX_None;
+  IX_valid = false;
 }
 
-IX_State IX_save(void)
+void IX_set(const MemOperand *mem)
 {
-  IX_State s;
-
-  s.dest    = IX_Dest;
-  s.ptr_off = IX_PTR_off;
-  s.ext_var = IX_EXT_var;
-  s.imm_str = IX_IMM_str;
-  s.imm_val = IX_IMM_val;
-
-  return s;
+  assert(mem->base != NULL);
+  IX_valid = true;
+  IX_mem = *mem;
 }
 
-void IX_restore(IX_State s)
+void IX_add(const MemOperand *mem)
 {
-  IX_Dest    = s.dest;
-  IX_PTR_off = s.ptr_off;
-  IX_EXT_var = s.ext_var;
-  IX_IMM_str = s.imm_str;
-  IX_IMM_val = s.imm_val;
+  IX_set(mem);
+}
+
+bool IX_has(const MemOperand *mem)
+{
+  return IX_valid
+  &&  mem->base != NULL
+  &&  IX_mem.kind == mem->kind
+  &&  strcmp(IX_mem.base, mem->base) == 0
+  &&  IX_mem.off == mem->off;
+}
+
+void IX_invalidate_mem(const MemOperand *mem)
+{
+  if (mem->base == NULL) {
+    return;
+  }
+  if (IX_valid
+  &&  IX_mem.kind == mem->kind
+  &&  strcmp(IX_mem.base, mem->base) == 0) {
+    IX_invalidate();
+  }
 }

@@ -654,36 +654,14 @@ int count(void);
 
 
 extern int depth;
-typedef	enum {
-  IX_None,
-  IX_BP,
-  IX_VAR,
-  IX_PTR,
-  IX_IMM_VAL,
-  IX_IMM_STR,
-  IX_EXT,
-} IX_Type;
-
-extern IX_Type	IX_Dest;
-extern int IX_PTR_off;
-extern int IX_IMM_val;
-extern char *IX_IMM_str;
-extern char *IX_EXT_var;
-
-typedef struct {
-  IX_Type  dest;
-  int      ptr_off;
-  char    *ext_var;
-  char    *imm_str;
-  int      imm_val;
-} IX_State;
-
 //
 // ix_tracking.c
 //
 void IX_invalidate(void);
-IX_State IX_save(void);
-void     IX_restore(IX_State s);
+void IX_set(const MemOperand *mem);
+void IX_add(const MemOperand *mem);
+bool IX_has(const MemOperand *mem);
+void IX_invalidate_mem(const MemOperand *mem);
 
 //
 // gen_jump.c
