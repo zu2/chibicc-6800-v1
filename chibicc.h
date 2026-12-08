@@ -506,7 +506,7 @@ Obj *optimize(Obj *prog);
 
 typedef struct {
   enum { MEM_EXT, MEM_IX, MEM_IMM } kind;
-  Node *base;
+  char *base;
   int64_t off;
 } MemOperand;
 

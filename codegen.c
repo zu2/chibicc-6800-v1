@@ -490,7 +490,7 @@ void ldx_EXT(Node *node)
   Obj *var = node->var;
   assert(!var->is_local);
 
-  if (IX_Dest == IX_EXT && strcmp(var->name,IX_EXT_var)==0) {
+  if (IX_Dest == IX_EXT && strcmp(format("_%s",var->name),IX_EXT_var)==0) {
     if (opt('g','3')) {
       println("; optimize ldx _%s",var->name);
     }
@@ -498,7 +498,7 @@ void ldx_EXT(Node *node)
   }
   println("\tldx _%s",var->name);
   IX_Dest = IX_EXT;
-  IX_EXT_var = var->name;
+  IX_EXT_var = format("_%s",var->name);
 }
 
 void cpx_EXT(Node *node)
@@ -518,7 +518,7 @@ void stx_EXT(Node *node)
 
   println("\tstx _%s",var->name);
   IX_Dest = IX_EXT;
-  IX_EXT_var = var->name;
+  IX_EXT_var = format("_%s",var->name);
 }
 
 void invalidate_EXT(Node *node)
@@ -528,7 +528,7 @@ void invalidate_EXT(Node *node)
   assert(!var->is_local);
 
   if (IX_Dest == IX_EXT
-  &&  strcmp(var->name,IX_EXT_var)==0) {
+  &&  strcmp(format("_%s",var->name),IX_EXT_var)==0) {
     IX_invalidate();
   }
 }
@@ -1393,15 +1393,11 @@ static bool get_addr_ext(Node *node, MemOperand *mem)
   }
   if (base->kind == ND_ADDR
   &&  (is_global_var(base->lhs) || is_global_array(base->lhs))) {
-    mem->kind = MEM_EXT;
-    mem->base = base->lhs;
-    mem->off  = off;
+    *mem = (MemOperand){.kind = MEM_EXT, .base = format("_%s", base->lhs->var->name), .off = off};
     return true;
   }
   if (base->kind == ND_NUM) {
-    mem->kind = MEM_EXT;
-    mem->base = NULL;
-    mem->off  = (uint16_t)(base->val + off);
+    *mem = (MemOperand){.kind = MEM_EXT, .base = NULL, .off = (uint16_t)(base->val + off)};
     return true;
   }
   return false;
@@ -1430,7 +1426,7 @@ static bool get_addr_imm(Node *node, MemOperand *mem)
     return false;
   }
 
-  *mem = (MemOperand){.kind = MEM_IMM, .base = base->lhs, .off = off};
+  *mem = (MemOperand){.kind = MEM_IMM, .base = format("_%s", base->lhs->var->name), .off = off};
   return true;
 }
 
@@ -1438,7 +1434,7 @@ static bool get_operand_imm_ext(Node *node, MemOperand *mem)
 {
   int64_t val;
   if (is_integer_constant(node, &val)) {
-    *mem = (MemOperand){.kind = MEM_IMM, .off = val};
+    *mem = (MemOperand){.kind = MEM_IMM, .base = NULL, .off = val};
     return true;
   }
   return get_addr_imm(node, mem) || get_addr_ext(node, mem);
@@ -1451,9 +1447,9 @@ char *is_addr_constant(Node *node)
     return NULL;
   }
   if (mem.off == 0) {
-    return format("_%s", mem.base->var->name);
+    return mem.base;
   }
-  return format("_%s%+lld", mem.base->var->name, (long long)mem.off);
+  return format("%s%+lld", mem.base, (long long)mem.off);
 }
 
 void op16_x(int off, char *opb, char *opa)
@@ -1957,9 +1953,7 @@ MemOperand *gen_addr_ix(Node *node)
 {
   MemOperand *mem = calloc(1, sizeof(MemOperand));
 
-  mem->kind = MEM_IX;
-  mem->base = NULL;
-  mem->off  = gen_addr_x_off(node);
+  *mem = (MemOperand){.kind = MEM_IX, .base = NULL, .off = gen_addr_x_off(node)};
   return mem;
 }
 
@@ -1984,8 +1978,10 @@ bool test_addr_ext_ix(Node *node)
 static void invalidate_mem(const MemOperand *mem)
 {
   if (mem->kind == MEM_EXT
-  &&  mem->base) {
-    invalidate_EXT(mem->base);
+  &&  mem->base
+  &&  IX_Dest == IX_EXT
+  &&  strcmp(mem->base,IX_EXT_var)==0) {
+    IX_invalidate();
   }
 }
 
@@ -2003,9 +1999,9 @@ static char *make_byte_operand(const MemOperand *mem, int k)
   }
   long long off = mem->off + k;
   if (off == 0) {
-    return format("_%s", mem->base->var->name);
+    return mem->base;
   }
-  return format("_%s%+lld", mem->base->var->name, off);
+  return format("%s%+lld", mem->base, off);
 }
 
 static char *make_word_operand(const MemOperand *mem)
@@ -2020,9 +2016,9 @@ static char *make_word_operand(const MemOperand *mem)
     return format("%s%lld", prefix, (long long)mem->off);
   }
   if (mem->off == 0) {
-    return format("%s_%s", prefix, mem->base->var->name);
+    return format("%s%s", prefix, mem->base);
   }
-  return format("%s_%s%+lld", prefix, mem->base->var->name, (long long)mem->off);
+  return format("%s%s%+lld", prefix, mem->base, (long long)mem->off);
 }
 
 void op_mem(const MemOperand *mem, Type *ty, char *opb, char *opa)
@@ -2148,9 +2144,7 @@ MemOperand *gen_addr_to_ext_ix(Node *node)
     return gen_addr_ext(node);
   }
   mem = calloc(1, sizeof(MemOperand));
-  mem->kind = MEM_IX;
-  mem->base = NULL;
-  mem->off  = gen_addr_to_x_off(node);
+  *mem = (MemOperand){.kind = MEM_IX, .base = NULL, .off = gen_addr_to_x_off(node)};
   return mem;
 }
 
