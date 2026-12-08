@@ -675,11 +675,11 @@ static bool gen_jump_if_false_float(Node *node, char *if_false)
         }
         return true;
       }
-      ldx_IMM_STR(float_literal_label(fval));
+      ldx_label(float_literal_label(fval));
       println("\tjsr __cmpf32x");
     }else if ((addr = is_var_addr_constant(node->rhs))) {
       gen_expr(node->lhs);
-      ldx_IMM_STR(addr);
+      ldx_label(addr);
       println("\tjsr __cmpf32x");
     }else if (test_addr_x_off(node->rhs)) {
       gen_expr(node->lhs);
@@ -812,7 +812,7 @@ static bool gen_jump_if_false_long(Node *node, char *if_false)
   }
   if (is_long_constant(rhs,&val)) {
     gen_expr(lhs);
-    ldx_IMM_STR(long_literal_label(val));
+    ldx_label(long_literal_label(val));
     println("\tjsr __%s32%sx",op,sc);
     if (node->kind == ND_EQ || node->kind == ND_NE) {
       IX_invalidate();
@@ -1607,11 +1607,11 @@ static bool gen_jump_if_true_float(Node *node, char *if_true)
         }
         return true;
       }
-      ldx_IMM_STR(float_literal_label(fval));
+      ldx_label(float_literal_label(fval));
       println("\tjsr __cmpf32x");
     }else if ((addr = is_var_addr_constant(node->rhs))) {
       gen_expr(node->lhs);
-      ldx_IMM_STR(addr);
+      ldx_label(addr);
       println("\tjsr __cmpf32x");
     }else if (test_addr_x_off(node->rhs)) {
       gen_expr(node->lhs);
@@ -1744,7 +1744,7 @@ static bool gen_jump_if_true_long(Node *node, char *if_true)
   }
   if (is_long_constant(rhs,&val)) {
     gen_expr(lhs);
-    ldx_IMM_STR(long_literal_label(val));
+    ldx_label(long_literal_label(val));
     println("\tjsr __%s32%sx",op,sc);
     if (node->kind == ND_EQ || node->kind == ND_NE) {
       IX_invalidate();

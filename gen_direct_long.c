@@ -43,7 +43,7 @@ int gen_direct_shl_long(Node *node,int64_t val)
     return 1;
   }
   if ( val >= 32 ) {
-    println("\tldx #0");
+    ldx_i(0);
     println("\tstx @long+2");
     println("\tstx @long");
     IX_invalidate();
@@ -61,7 +61,7 @@ int gen_direct_shl_long(Node *node,int64_t val)
   case 16:
     println("\tldx @long+2");
     println("\tstx @long");
-    println("\tldx #0");
+    ldx_i(0);
     println("\tstx @long+2");
     IX_invalidate();
     return 1;
@@ -151,7 +151,7 @@ void gen_direct_long_addsub_imm(Node *node, int64_t val)
   }
 
   if (!opt('O','2')) {
-    ldx_IMM_STR(long_literal_label(val));
+    ldx_label(long_literal_label(val));
     switch (node->kind) {
     case ND_ADD: println("\tjsr __add32x"); break;
     case ND_SUB: println("\tjsr __sub32x"); break;
@@ -194,7 +194,7 @@ void gen_direct_long_bitop_imm(Node *node, int64_t val)
   uint8_t whole;
 
   if (!opt('O','2')) {
-    ldx_IMM_STR(long_literal_label(val));
+    ldx_label(long_literal_label(val));
     switch (node->kind) {
     case ND_BITAND: println("\tjsr __and32x"); break;
     case ND_BITOR:  println("\tjsr __or32x");  break;
@@ -250,7 +250,7 @@ void gen_direct_long(Node *node)
   if (R == 3) {
     raddr = is_var_addr_constant(rhs);
     if (opt('O','s')) {
-      ldx_IMM_STR(raddr);
+      ldx_label(raddr);
       op32x(op, 0);
       return;
     }

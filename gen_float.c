@@ -80,13 +80,13 @@ void gen_expr_float(Node *node)
   case ND_ADD:
     if (is_flonum_constant(node->rhs, &fval)) {
       gen_expr(node->lhs);
-      ldx_IMM_STR(float_literal_label(fval));
+      ldx_label(float_literal_label(fval));
       println("\tjsr __addf32x");
       IX_invalidate();
       return;
     }else if ((addr = is_var_addr_constant(node->rhs))) {
       gen_expr(node->lhs);
-      ldx_IMM_STR(addr);
+      ldx_label(addr);
       println("\tjsr __addf32x");
       IX_invalidate();
       return;
@@ -116,13 +116,13 @@ void gen_expr_float(Node *node)
   case ND_SUB:
     if (is_flonum_constant(node->rhs, &fval)) {
       gen_expr(node->lhs);
-      ldx_IMM_STR(float_literal_label(fval));
+      ldx_label(float_literal_label(fval));
       println("\tjsr __subf32x");
       IX_invalidate();
       return;
     }else if ((addr = is_var_addr_constant(node->rhs))) {
       gen_expr(node->lhs);
-      ldx_IMM_STR(addr);
+      ldx_label(addr);
       println("\tjsr __subf32x");
       IX_invalidate();
       return;
@@ -172,14 +172,14 @@ void gen_expr_float(Node *node)
       }
       // exp * const
       gen_expr(node->lhs);
-      ldx_IMM_STR(float_literal_label(fval));
+      ldx_label(float_literal_label(fval));
       println("\tjsr __mulf32x");
       IX_invalidate();
       return;
     }
     if ((addr = is_var_addr_constant(node->rhs))) {
       gen_expr(node->lhs);
-      ldx_IMM_STR(addr);
+      ldx_label(addr);
       println("\tjsr __mulf32x");
       IX_invalidate();
       return;
@@ -229,14 +229,14 @@ void gen_expr_float(Node *node)
       }
       // exp / const
       gen_expr(node->lhs);
-      ldx_IMM_STR(float_literal_label(fval));
+      ldx_label(float_literal_label(fval));
       println("\tjsr __divf32x");
       IX_invalidate();
       return;
     }
     if ((addr = is_var_addr_constant(node->rhs))) {
       gen_expr(node->lhs);
-      ldx_IMM_STR(addr);
+      ldx_label(addr);
       println("\tjsr __divf32x");
       IX_invalidate();
       return;
@@ -287,11 +287,11 @@ void gen_expr_float(Node *node)
   case ND_GE: { // float relop float
     if (is_flonum_constant(node->rhs, &fval)) {
       gen_expr(node->lhs);
-      ldx_IMM_STR(float_literal_label(fval));
+      ldx_label(float_literal_label(fval));
       println("\tjsr __cmpf32x");
     }else if ((addr = is_var_addr_constant(node->rhs))) {
       gen_expr(node->lhs);
-      ldx_IMM_STR(addr);
+      ldx_label(addr);
       println("\tjsr __cmpf32x");
     }else if (test_addr_x_off(node->rhs)) {
       gen_expr(node->lhs);

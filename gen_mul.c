@@ -444,7 +444,7 @@ gen_mul16(Node *node)
         }
       }
       if (rhs->val>0 && rhs->val<256) {
-        println("\tldx #%ld",rhs->val);
+        ldx_i(rhs->val);
         println("\tjsr __mul16x8x");
         IX_invalidate();
         return true;
@@ -581,7 +581,7 @@ gen_mul16(Node *node)
         }
       }
       if (rhs->val>0 && rhs->val<256) {
-        println("\tldx #%ld",rhs->val);
+        ldx_i(rhs->val);
         println("\tjsr __mul16x8x");
         IX_invalidate();
         return true;
@@ -739,7 +739,7 @@ gen_mul16(Node *node)
       }
     }
     if (rhs->val>0 && rhs->val<256) {
-      println("\tldx #%ld",rhs->val);
+      ldx_i(rhs->val);
       println("\tjsr __mul16x8x");
       IX_invalidate();
       return true;

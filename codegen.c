@@ -239,6 +239,11 @@ void ldd_i(int n)
   }
 }
 
+void ldx_i(int n)
+{
+  ldx_mem(&(MemOperand){.kind = MEM_IMM, .base = NULL, .off = (uint16_t)n});
+}
+
 void add_i(int n)
 {
   if ((n & 0x00ff)==0) {
@@ -520,25 +525,16 @@ void invalidate_ext(Node *node)
   IX_invalidate_mem(gen_addr_ext(node));
 }
 
-void ldx_IMM_STR(char *s)
+void ldx_label(char *s)
 {
-  MemOperand mem = {.kind = MEM_IMM, .base = s, .off = 0};
-
-  if (IX_has(&mem)) {
-    if (opt('g','3')) {
-      println("; optimize ldx #%s",s);
-    }
-    return;
-  }
-  println("\tldx #%s",s);
-  IX_set(&mem);
+  ldx_mem(&(MemOperand){.kind = MEM_IMM, .base = s, .off = 0});
 }
 
 void ldx_IMM_VAR(char *s)
 {
   char *p = calloc(1,strlen(s)+2);
   strcat(strcpy(p,"_"),s);
-  ldx_IMM_STR(p);
+  ldx_label(p);
 }
 
 void tfr_dx()
@@ -1427,6 +1423,29 @@ static bool get_operand_imm_ext(Node *node, MemOperand *mem)
   return get_addr_imm(node, mem) || get_addr_ext(node, mem);
 }
 
+bool can_ldx_imm(Node *node)
+{
+  int64_t val;
+  MemOperand mem;
+
+  return is_integer_constant(node, &val) || get_addr_imm(node, &mem);
+}
+
+void gen_ldx_imm(Node *node)
+{
+  int64_t val;
+  MemOperand mem;
+
+  if (is_integer_constant(node, &val)) {
+    ldx_i(val);
+    return;
+  }
+  if (!get_addr_imm(node, &mem)) {
+    assert(0);
+  }
+  ldx_mem(&mem);
+}
+
 char *is_addr_constant(Node *node)
 {
   MemOperand mem;
@@ -1483,7 +1502,7 @@ static bool gen_expr_x_sub(Node *node,bool test)
   }
   if ((addr=is_addr_constant(node))) {
     if (test) return true;
-    ldx_IMM_STR(addr);
+    ldx_label(addr);
     return true;
   }
   switch(node->kind) {
@@ -1502,8 +1521,7 @@ static bool gen_expr_x_sub(Node *node,bool test)
     case TY_PTR:
     case TY_ENUM:
       if (test) return true;
-      println("\tldx #%d",(unsigned int)((node->val & 0x0ffff)));
-      IX_invalidate();
+      ldx_i(node->val);
       return true;
     }
     return false;
@@ -1762,7 +1780,7 @@ static MemOperand *gen_base_x_off_sub(Node *base, int off, bool test)
     if (off == 0) {
       ldx_IMM_VAR(base->lhs->var->name);
     } else {
-      ldx_IMM_STR(format("_%s%+d",base->lhs->var->name,off));
+      ldx_label(format("_%s%+d",base->lhs->var->name,off));
     }
     MemOperand *mem = calloc(1, sizeof(MemOperand));
     *mem = (MemOperand){.kind = MEM_IX, .base = NULL, .off = 0};
@@ -1796,7 +1814,7 @@ static MemOperand *gen_base_x_off_sub(Node *base, int off, bool test)
       return NULL;
     }
     if (test) return TRUE_MEM;
-    ldx_IMM_STR(addr);
+    ldx_label(addr);
     MemOperand *mem = calloc(1, sizeof(MemOperand));
     *mem = (MemOperand){.kind = MEM_IX, .base = NULL, .off = off};
     return mem;
@@ -2010,6 +2028,7 @@ void ldx_mem(const MemOperand *mem)
 {
   switch (mem->kind) {
   case MEM_EXT:
+  case MEM_IMM:
     if (IX_has(mem)) {
       if (opt('g','3')) {
         println("; optimize ldx %s", make_word_operand(mem));
@@ -2173,8 +2192,14 @@ void gen_addr_to_x(Node *node)
 {
   switch (node->kind) {
   case ND_VAR:
-    if (is_global_var(node)) {
-      ldx_IMM_VAR(node->var->name);
+    if (is_global_var(node) || is_global_array(node)) {
+      Node *addr = new_unary(ND_ADDR, node, node->tok);
+      addr->ty = pointer_to(node->ty);
+      MemOperand mem;
+      if (!get_addr_imm(addr, &mem)) {
+        assert(0);
+      }
+      ldx_mem(&mem);
       return;
     }
     if (is_local_var(node) && 0 <= node->var->offset && node->var->offset <= 8) {
@@ -2319,7 +2344,7 @@ void load_var(Node *node)
       println("\tstx @long");
       IX_invalidate();
     } else {
-      ldx_IMM_STR(make_byte_operand(mem, 0));
+      ldx_label(make_byte_operand(mem, 0));
       println("\tjsr __load32x");
     }
     return;
@@ -2378,7 +2403,7 @@ static void store(Type *ty) {
       return;
     }
     println("; store struct/union from AB to *TOS, size %d in IX",ty->size);
-    println("\tldx #%d",ty->size);
+    ldx_i(ty->size);
     println("\tjsr  __copy_struct");	// remove tos
     depth -= 2;
     IX_invalidate();
@@ -3658,7 +3683,7 @@ static void opeq(Node *node)
         println("\tldx 0,x");
         IX_invalidate();
         load32x(0);
-        ldx_IMM_STR(long_literal_label(val));
+        ldx_label(long_literal_label(val));
         if (rhs->ty->is_unsigned) {
           println("\tjsr __div32x32ux");
         }else{
@@ -3846,7 +3871,7 @@ static void opeq(Node *node)
         println("\tldx 0,x");
         IX_invalidate();
         load32x(0);
-        ldx_IMM_STR(long_literal_label(val));
+        ldx_label(long_literal_label(val));
         if (rhs->ty->is_unsigned) {
           println("\tjsr __rem32x32ux");
         }else{
@@ -4785,7 +4810,7 @@ void gen_expr(Node *node)
       &&  !is_integer_constant(lhs->lhs,&val)) {
         char *offset = new_label("L_%d");
         gen_expr(optimize_expr(new_cast(skip_integral_promotion(lhs->lhs),ty_uchar)));
-        ldx_IMM_VAR(lhs->rhs->var->name);
+        gen_ldx_imm(lhs->rhs);
         println("\tstab %s+1    ; XXX !",offset);
         println("%s:",offset);
         println("\tldab 0,x");
@@ -4798,7 +4823,7 @@ void gen_expr(Node *node)
       &&  !is_integer_constant(lhs->rhs,&val)) {
         char *offset = new_label("L_%d");
         gen_expr(optimize_expr(new_cast(skip_integral_promotion(lhs->rhs),ty_uchar)));
-        ldx_IMM_VAR(lhs->lhs->var->name);
+        gen_ldx_imm(lhs->lhs);
         println("\tstab %s+1    ; XXX !",offset);
         println("%s:",offset);
         println("\tldab 0,x");
@@ -5436,7 +5461,7 @@ void gen_expr(Node *node)
         if (!opt('O','s') && can_direct_long_rsub(node)) {
           gen_direct_long_rsub(node);
         }else{
-          ldx_IMM_STR(long_literal_label(val));
+          ldx_label(long_literal_label(val));
           println("\tjsr __rsub32x");
           IX_invalidate();
         }
@@ -5501,7 +5526,7 @@ void gen_expr(Node *node)
       }
       if (is_long_constant(rhs,&val)) {
         gen_expr(lhs);
-        ldx_IMM_STR(long_literal_label(val));
+        ldx_label(long_literal_label(val));
         println("\tjsr __mul32x32x");
         IX_invalidate();
         return;
@@ -5539,7 +5564,7 @@ void gen_expr(Node *node)
     case ND_DIV:
       if (is_long_constant(rhs,&val)) {
         gen_expr(lhs);
-        ldx_IMM_STR(long_literal_label(val));
+        ldx_label(long_literal_label(val));
         if (node->ty->is_unsigned) {
           println("\tjsr __div32x32ux");
         }else{
@@ -5589,7 +5614,7 @@ void gen_expr(Node *node)
     case ND_MOD:
       if (is_long_constant(rhs,&val)) {
         gen_expr(lhs);
-        ldx_IMM_STR(long_literal_label(val));
+        ldx_label(long_literal_label(val));
         if (node->ty->is_unsigned) {
           println("\tjsr __rem32x32ux");
         }else{
@@ -5679,7 +5704,7 @@ void gen_expr(Node *node)
       }
       if (is_long_constant(rhs,&val)) {
         gen_expr(lhs);
-        ldx_IMM_STR(long_literal_label(val));
+        ldx_label(long_literal_label(val));
         println("\tjsr __%s32%sx",op,sc);
         if (node->kind == ND_EQ || node->kind == ND_NE) {
           IX_invalidate();      // __eq32x and __ne32x load through IX
@@ -6896,14 +6921,14 @@ static void gen_stmt(Node *node)
         break;
       case 4: {
         int c = count();
-        ldx_IMM_STR(long_literal_label(n->begin));
+        ldx_label(long_literal_label(n->begin));
         if (node->cond->ty->is_unsigned) {
           println("\tjsr __ge32ux");
         } else {
           println("\tjsr __ge32sx");
         }
         println("\tjeq L_case_%d",c);
-        ldx_IMM_STR(long_literal_label(n->end));
+        ldx_label(long_literal_label(n->end));
         if (node->cond->ty->is_unsigned) {
           println("\tjsr __le32ux");
         } else {
