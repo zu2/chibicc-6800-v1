@@ -7208,17 +7208,14 @@ static void emit_text(Obj *prog) {
     }
     fn->use_bp = true;
 
-    // only one argument pass via Acc A,B, @long
-    // save passed-by-register arguments to stack
     int reg_param_size = 0;
 
-    // return struct/union
     switch (fn->ty->return_ty->kind){
     case TY_STRUCT:
     case TY_UNION:
-      reg_param_size = 2;
+      reg_param_size = 2;  // implicit return pointer passed by AccA:B
       break;
-    default:
+    default:               // only one argument pass via Acc A,B, @long.
       for (Obj *var = fn->params; var; var = var->next) {
         if (var->reg_param) {
           reg_param_size = var->ty->size;
@@ -7226,86 +7223,83 @@ static void emit_text(Obj *prog) {
         }
       }
     }
+
+    // save passed-by-register arguments to stack
     if (opt('O','s')) {
       println("\tjsr __prologue_%d",reg_param_size);
     } else {
-      if (reg_param_size==2) {
+
+      if (reg_param_size==2) {    // AccAB has first arg.
         println("\tstaa @tmp1");
       }
-      println("\tldaa @bp+1");			// push old @bp
+
+      println("\tldaa @bp+1");    // push old @bp
       println("\tpsha");
       println("\tldaa @bp");
       println("\tpsha");
+
       if (reg_param_size==2) {
         println("\tldaa @tmp1");
       }
 
-      switch (reg_param_size){
-      case 0:
-        break;
-      case 1:
-        push1();
-        break;
-      case 2:
-        push();
-        break;
-      case 4:
-        pushl();
-        break;
+      switch (reg_param_size){    // push register param
+      case 0:          break;
+      case 1: push1(); break;
+      case 2: push();  break;
+      case 4: pushl(); break;
       default:
         assert(0);
       }
     }
+
     // make new base pointer
-    if (fn->stack_size<=5){			// 5 for speed, 13 for size
+    if (fn->stack_size<=5){    // 5 for speed, 13 for size
       des(fn->stack_size);
-      println("\ttsx");	 	      // 4 1
-      println("\tstx @bp");			// 5 2
-    }else if (opt('O','s')) {
-      println("\tsts @bp");
-      if (fn->stack_size-1<=255) {
-        ldab_i(fn->stack_size-1);
-        println("\tjsr __sub_bp_b");
-      }else{
-        ldd_i(fn->stack_size-1);
-        println("\tjsr __sub_bp_d");
-      } 
-      println("\ttxs");
+      println("\ttsx");        // 4 1
+      println("\tstx @bp");    // 5 2
+
     }else{
-      println("\tsts @bp");     // 5 2	total 31cyc,17bytes
-      println("\tldab @bp+1");	// 3 2
-      println("\tldaa @bp");		// 3 2
-      println("\tsubb #<%u",fn->stack_size-1);	// 2 2
-      println("\tsbca #>%u",fn->stack_size-1);	// 2 2
-      println("\tstab @bp+1");	// 4 2
-      println("\tstaa @bp");		// 4 2
-      println("\tldx @bp");			// 4 2
-      println("\ttxs");         // 4 1
+      println("\tsts @bp");
+      if (opt('O','s')) {
+        if (fn->stack_size-1<=255) {
+          ldab_i(fn->stack_size-1);
+          println("\tjsr __sub_bp_b");
+        }else{
+          ldd_i(fn->stack_size-1);
+          println("\tjsr __sub_bp_d");
+        }
+      }else{
+        println("\tldab @bp+1");  // 22cyc / 14bytes
+        println("\tldaa @bp");
+        println("\tsubb #<%u",fn->stack_size-1);
+        println("\tsbca #>%u",fn->stack_size-1);
+        println("\tstab @bp+1");
+        println("\tstaa @bp");
+        println("\tldx @bp");
+      }
+      println("\ttxs");           // 4 1
     }
+
     IX_Dest = IX_BP;
     depth = 0;
-    if (fn->alloca_bottom) {
+    if (fn->alloca_bottom) {      // function has alloca or VLA.
       if (fn->alloca_bottom->offset<256){
-        println("\tstx %d,x	; save sp to __alloca_bottom__",fn->alloca_bottom->offset);
+        println("\tstx %d,x ; save sp to __alloca_bottom__",fn->alloca_bottom->offset);
       }else{
         println("\taddb #<%d",fn->alloca_bottom->offset);
         println("\tadca #>%d",fn->alloca_bottom->offset);
         tfr_dx();
         println("\tldab @bp+1");
         println("\tldaa @bp");
-        println("\tstab 1,x	; save sp to __alloca_bottom__");
+        println("\tstab 1,x ; save sp to __alloca_bottom__");
         println("\tstaa 0,x");
       }
     }
-    // Emit code
 no_params_locals:
-    gen_stmt(fn->body);
-//  assert(depth == 0);
 
-    // [https://www.sigbus.info/n1570#5.1.2.2.3p1] The C spec defines
-    // a special rule for the main function. Reaching the end of the
-    // main function is equivalent to returning 0, even though the
-    // behavior is undefined for the other functions.
+    // Emit code
+    gen_stmt(fn->body);
+
     if (strcmp(fn->name, "main") == 0) {
       switch(fn->ty->return_ty->kind) {
       case TY_VOID:
@@ -7328,7 +7322,7 @@ no_params_locals:
     if (opt('g','2')) {
       println("; function %s epilogue emit_text",fn->name);
       println("; recover sp, fn->stack_size=%d reg_param_size=%d",
-	   	    	fn->stack_size,reg_param_size);
+                 fn->stack_size,reg_param_size);
       println("; fn->ty->return_ty->size = %d", fn->ty->return_ty->size);
       println("; function %s use alloca/vla %d",fn->name,fn->use_alloca);
     }
