@@ -27,7 +27,7 @@ OBJ =	__mul16x16.o __div16x16s.o __div16x16u.o __div16x16.o __mul8x8u.o __mul8x8
 	__setjmp.o \
 	__memswap.o \
 	__func.o __jmp_d.o \
-	__popx_stxbp.o __pulbp_rts.o \
+	__popx_stxbp.o __pulbp_rts.o __pulbp_ldab_rts.o \
 	__div16x8.o __div16by3.o \
 	__puts.o \
 	_isalnum.o _isascii.o _isblank.o _iscntrl.o \

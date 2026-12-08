@@ -2343,8 +2343,8 @@ void load_var(Node *node)
       return;
     }
     if (off) {
-      println("\taddb #<%d", off);
-      println("\tadca #>%d", off);
+      println("\taddb #<%d", (int)off);
+      println("\tadca #>%d", (int)off);
     }
   } else {
     gen_addr(node);
@@ -7339,80 +7339,102 @@ no_params_locals:
       IX_invalidate();
       goto no_params_locals2;
     }
-    if (fn->stack_size + reg_param_size <= 10){
-      if (opt('g','2')) {
-        println("; fn->stack_size %d, reg_param_size %d",fn->stack_size,reg_param_size);
-      }
-      int npops = fn->stack_size + reg_param_size - 1;
-      if (npops>=0) {
-        println("\tlds @bp");
-        for(int i=0; i<npops; i++)
-          println("\tins");
-      }else{
-        println("\tldx @bp");
-        for(int i=0; i<abs(npops)-1; i++)
-          println("\tdex");	// if use des, be corrupted when interrupt.
-        println("\ttxs");
-      }
-    }else {
-      switch (fn->ty->return_ty->kind){
-      case TY_VOID:
-      case TY_LONG:
-      case TY_FLOAT:
-      case TY_DOUBLE:
-      case TY_LDOUBLE:
-        break;
-      default:
-        println("\tpshb");
-      }
-      if (opt('O','s') && fn->stack_size+reg_param_size-1 < 256) {
-        ldab_i(fn->stack_size+reg_param_size-1);
-        println("\tjsr __add_bp_b");
-      }else{
-        println("\tldab @bp+1");					// 3 2 // 18 12
-        println("\taddb #<%u",fn->stack_size+reg_param_size-1);	// 2 2
-        println("\tstab @bp+1");					// 4 2
-        println("\tldab @bp");			      // 3 2
-        println("\tadcb #>%u",fn->stack_size+reg_param_size-1);	// 2 2
-        println("\tstab @bp");					  // 4 2
-      }
-      switch (fn->ty->return_ty->kind){
-      case TY_VOID:
-      case TY_LONG:
-      case TY_FLOAT:
-      case TY_DOUBLE:
-      case TY_LDOUBLE:
-        break;
-      default:
-        println("\tpulb");
-      }
-      println("\tlds @bp");
-    }
+    int can_use_b = 0;  // 0: live, 1: saved in @tmp2, 2: free
     switch (fn->ty->return_ty->kind){
     case TY_VOID:
     case TY_LONG:
     case TY_FLOAT:
     case TY_DOUBLE:
     case TY_LDOUBLE:
-      if (opt('O','s')) {
-        println("\tjmp __pulbp_rts");
+      can_use_b = 2;
+      break;
+    default:
+      break;
+    }
+
+    // @bp -> locals
+    //        saved register argument (if any)
+    //        old @bp
+    //        return address
+    //        stack arguments
+
+    int old_bp_offset = fn->stack_size + reg_param_size;  // &old_bp - bp
+
+    if (old_bp_offset == 0) {         // no locals & no register args
+      println("\tldx @bp");
+      println("\ttxs");
+
+      if (!can_use_b) {
+        if (opt('O','s')) {
+          println("\tjmp __popx_stxbp_x");
+          goto epilogue_end;
+        }
+        println("\tldx 0,x");         // pulx (old @bp → IX)
+        ins(2);
+        println("\tstx @bp");
+        IX_invalidate();
+
+        goto bp_restored;
+      }
+
+    // move sp to &old_bp
+    }else if (old_bp_offset == 1) {
+      println("\tlds @bp");
+
+    }else if (old_bp_offset <= 10) {
+      if (opt('O','s') && can_use_b) {
+        println("\tlds @bp");
+        println("\tjmp __ins%d_pulbp_rts", old_bp_offset - 1);
+        goto epilogue_end;
+      }
+      println("\tlds @bp");
+      ins(old_bp_offset - 1);
+
+    }else {                     // too many locals & register args.
+      if (!can_use_b) {
+        println("\tstab @tmp2");
+        can_use_b = 1;
+      }
+      if (opt('O','s') && old_bp_offset <= 256) {
+        ldab_i(old_bp_offset - 1);
+        println("\tjsr __add_bp_b");
       }else{
-        println("\tpulb");
-        println("\tstab @bp");
-        println("\tpulb");
+        println("\tldab @bp+1"); //18cyc, 12bytes
+        println("\taddb #<%u", (unsigned)(old_bp_offset - 1));
         println("\tstab @bp+1");
-        println("\trts");		// 5 1
-        println(";");
+        println("\tldab @bp");
+        println("\tadcb #>%u", (unsigned)(old_bp_offset - 1));
+        println("\tstab @bp");
+      }
+      println("\tlds @bp");
+    }
+
+    // now, SP points @old_bp.
+    if (!can_use_b) {
+      println("\ttsx");
+      println("\tldx 0,x");         // pulx (old @bp → IX)
+      ins(2);
+      println("\tstx @bp");
+
+    }else if (opt('O','s')) {
+      if (can_use_b == 1) {         // b was already saved in @tmp2
+        println("\tjmp __pulbp_ldab_rts");
+      }else {
+        println("\tjmp __pulbp_rts");
       }
       goto epilogue_end;
-      ;
-    default:
-      popx();
-      println("\tstx @bp");
-      println("\trts");		// 5 1
-      println(";");
-      goto epilogue_end;
+
+    }else {
+      println("\tpulb");            // pop @old_bp
+      println("\tstab @bp");
+      println("\tpulb");
+      println("\tstab @bp+1");
+      if (can_use_b == 1) {
+        println("\tldab @tmp2");
+      }
     }
+
+bp_restored:
 no_params_locals2:
     println("\trts");		// 5 1
     println(";");
