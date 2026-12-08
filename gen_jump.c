@@ -877,7 +877,7 @@ bool gen_jump_if_false(Node *node, char *if_false)
     } else {
       println("\tdec _%s", lhs->var->name);
     }
-    invalidate_EXT(lhs);
+    invalidate_ext(lhs);
     println("\tjeq %s", if_false);
     return true;
   }
@@ -1112,7 +1112,7 @@ bool gen_jump_if_false(Node *node, char *if_false)
          && (node->kind==ND_EQ || node->kind==ND_NE)
          && (test_expr_x(lhs))) {
       gen_expr_x(lhs);
-      cpx_EXT(skip_redundant_ptr_cast(rhs));
+      gen_cpx_ext(skip_redundant_ptr_cast(rhs));
       switch(node->kind) {
       case ND_EQ:
         println("\tjne %s", if_false);
@@ -1808,7 +1808,7 @@ bool gen_jump_if_true(Node *node, char *if_true)
     } else {
       println("\tdec _%s", lhs->var->name);
     }
-    invalidate_EXT(lhs);
+    invalidate_ext(lhs);
     println("\tjne %s", if_true);
     return true;
   }
@@ -2045,7 +2045,7 @@ bool gen_jump_if_true(Node *node, char *if_true)
          && (node->kind==ND_EQ || node->kind==ND_NE)
          && (test_expr_x(lhs))) {
       gen_expr_x(lhs);
-      cpx_EXT(skip_redundant_ptr_cast(rhs));
+      gen_cpx_ext(skip_redundant_ptr_cast(rhs));
       switch(node->kind) {
       case ND_EQ:
         println("\tjeq %s", if_true);

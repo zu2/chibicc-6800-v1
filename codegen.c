@@ -485,50 +485,39 @@ void ldx_bp_nX(int off)
   ldx_nX(off);
 }
 
-void ldx_EXT(Node *node)
+bool can_ldx_ext(Node *node)
 {
-  assert(node->kind == ND_VAR);
-  Obj *var = node->var;
-  assert(!var->is_local);
-
-  MemOperand mem = {.kind = MEM_EXT, .base = format("_%s",var->name), .off = 0};
-
-  if (IX_has(&mem)) {
-    if (opt('g','3')) {
-      println("; optimize ldx _%s",var->name);
-    }
-    return;
-  }
-  println("\tldx _%s",var->name);
-  IX_set(&mem);
+  return test_addr_ext(node);
 }
 
-void cpx_EXT(Node *node)
+void gen_ldx_ext(Node *node)
 {
-  assert(node->kind == ND_VAR);
-  Obj *var = node->var;
-  assert(!var->is_local);
-
-  println("\tcpx _%s",var->name);
+  ldx_mem(gen_addr_ext(node));
 }
 
-void stx_EXT(Node *node)
+bool can_cpx_ext(Node *node)
 {
-  assert(node->kind == ND_VAR);
-  Obj *var = node->var;
-  assert(!var->is_local);
-
-  println("\tstx _%s",var->name);
-  IX_add(&(MemOperand){.kind = MEM_EXT, .base = format("_%s",var->name), .off = 0});
+  return test_addr_ext(node);
 }
 
-void invalidate_EXT(Node *node)
+void gen_cpx_ext(Node *node)
 {
-  assert(node->kind == ND_VAR);
-  Obj *var = node->var;
-  assert(!var->is_local);
+  cpx_mem(gen_addr_ext(node));
+}
 
-  IX_invalidate_mem(&(MemOperand){.kind = MEM_EXT, .base = format("_%s",var->name), .off = 0});
+bool can_stx_ext(Node *node)
+{
+  return test_addr_ext(node);
+}
+
+void gen_stx_ext(Node *node)
+{
+  stx_mem(gen_addr_ext(node));
+}
+
+void invalidate_ext(Node *node)
+{
+  IX_invalidate_mem(gen_addr_ext(node));
 }
 
 void ldx_IMM_STR(char *s)
@@ -1525,7 +1514,7 @@ static bool gen_expr_x_sub(Node *node,bool test)
     if (is_int16_or_ptr(node->ty)) {
       if (is_global_var(node)) {
         if (test) return true;
-        ldx_EXT(node);
+        gen_ldx_ext(node);
         return true;
       }
       if (is_local_var(node)) {
@@ -1544,11 +1533,9 @@ static bool gen_expr_x_sub(Node *node,bool test)
     return false;
   case ND_MEMBER:
   case ND_DEREF: {
-    if (test_addr_ext(node)) {
+    if (can_ldx_ext(node)) {
       if (test) return true;
-      MemOperand *mem = gen_addr_ext(node);
-      println("\tldx %s", make_byte_operand(mem, 0));
-      IX_invalidate();
+      gen_ldx_ext(node);
       return true;
     }
     if (node->kind == ND_DEREF && (addr = is_addr_constant(lhs))) {
@@ -1579,9 +1566,9 @@ static bool gen_expr_x_sub(Node *node,bool test)
     if (is_global_var(lhs)
     &&  abs(val)<=2) {
       if (test) return true;
-      ldx_EXT(lhs);
+      gen_ldx_ext(lhs);
       inx_dex(val);
-      stx_EXT(lhs);
+      gen_stx_ext(lhs);
     } else if (abs(val)==1
     &&  test_addr_x_off(lhs)) {
       if (test) return true;
@@ -2017,6 +2004,37 @@ static char *make_word_operand(const MemOperand *mem)
     return format("%s%s", prefix, mem->base);
   }
   return format("%s%s%+lld", prefix, mem->base, (long long)mem->off);
+}
+
+void ldx_mem(const MemOperand *mem)
+{
+  switch (mem->kind) {
+  case MEM_EXT:
+    if (IX_has(mem)) {
+      if (opt('g','3')) {
+        println("; optimize ldx %s", make_word_operand(mem));
+      }
+      return;
+    }
+    println("\tldx %s", make_word_operand(mem));
+    IX_set(mem);
+    return;
+  default:
+    assert(0);
+  }
+}
+
+void stx_mem(const MemOperand *mem)
+{
+  assert(mem->kind == MEM_EXT);
+  println("\tstx %s", make_word_operand(mem));
+  IX_add(mem);
+}
+
+void cpx_mem(const MemOperand *mem)
+{
+  assert(mem->kind == MEM_EXT || mem->kind == MEM_IMM);
+  println("\tcpx %s", make_word_operand(mem));
 }
 
 void op_mem(const MemOperand *mem, Type *ty, char *opb, char *opa)
@@ -4404,7 +4422,7 @@ void gen_expr(Node *node)
             println("\tsubb #%d",val);
           break;
         }
-        invalidate_EXT(node->lhs);
+        invalidate_ext(node->lhs);
         break;
         // TY_BOOL, TY_CHAR
       case TY_SHORT:
@@ -4413,22 +4431,22 @@ void gen_expr(Node *node)
       case TY_PTR:
         if (node->retval_unused && val==1) {
           if (opt('O','s')) {
-            ldx_EXT(node->lhs);
+            gen_ldx_ext(node->lhs);
             println("\tinx");
-            stx_EXT(node->lhs);
+            gen_stx_ext(node->lhs);
           }else{
             char *label = new_jump_label();
             println("\tinc _%s+1",var);
             println("\tbne %s",label);
             println("\tinc _%s",var);
             println("%s:",label);
-            invalidate_EXT(node->lhs);
+            invalidate_ext(node->lhs);
           }
         }else if (node->retval_unused && val==2) {
-          ldx_EXT(node->lhs);
+          gen_ldx_ext(node->lhs);
           println("\tinx");
           println("\tinx");
-          stx_EXT(node->lhs);
+          gen_stx_ext(node->lhs);
         }else if (val>0) {
           println("\tldab _%s+1",var);
           println("\tldaa _%s",var);
@@ -4440,16 +4458,16 @@ void gen_expr(Node *node)
             println("\tsubb #<%d",val);
             println("\tsbca #>%d",val);
           }
-          invalidate_EXT(node->lhs);
+          invalidate_ext(node->lhs);
         } else if (node->retval_unused && val==-1) {
-          ldx_EXT(node->lhs);
+          gen_ldx_ext(node->lhs);
           println("\tdex");
-          stx_EXT(node->lhs);
+          gen_stx_ext(node->lhs);
         } else if (node->retval_unused && val==-2) {
-          ldx_EXT(node->lhs);
+          gen_ldx_ext(node->lhs);
           println("\tdex");
           println("\tdex");
-          stx_EXT(node->lhs);
+          gen_stx_ext(node->lhs);
         } else { // val<0
           val = abs(val);
           println("\tldab _%s+1",var);
@@ -4462,13 +4480,13 @@ void gen_expr(Node *node)
             println("\taddb #<%d",val);
             println("\tadca #>%d",val);
           }
-          invalidate_EXT(node->lhs);
+          invalidate_ext(node->lhs);
         }
         break;
       case TY_LONG:
         assert(val==1 || val==-1);
         ldx_IMM_VAR(var);
-        invalidate_EXT(node->lhs);
+        invalidate_ext(node->lhs);
         if (!node->retval_unused) {
           load32x(0);
         }
@@ -4588,7 +4606,7 @@ void gen_expr(Node *node)
           println("\tstab _%s",var);
           break;
         }
-        invalidate_EXT(node->lhs);
+        invalidate_ext(node->lhs);
         break;
         // TY_BOOL, TY_CHAR
       case TY_SHORT:
@@ -4597,22 +4615,22 @@ void gen_expr(Node *node)
       case TY_PTR:
         if (node->retval_unused && val==1) {
           if (opt('O','s')) {
-            ldx_EXT(node->lhs);
+            gen_ldx_ext(node->lhs);
             println("\tinx");
-            stx_EXT(node->lhs);
+            gen_stx_ext(node->lhs);
           }else{
             char *label = new_jump_label();
             println("\tinc _%s+1",var);
             println("\tbne %s",label);
             println("\tinc _%s",var);
             println("%s:",label);
-            invalidate_EXT(node->lhs);
+            invalidate_ext(node->lhs);
           }
         }else if (node->retval_unused && val==2) {
-          ldx_EXT(node->lhs);
+          gen_ldx_ext(node->lhs);
           println("\tinx");
           println("\tinx");
-          stx_EXT(node->lhs);
+          gen_stx_ext(node->lhs);
         }else if (val>0) {
           println("\tldab _%s+1",var);
           println("\tldaa _%s",var);
@@ -4620,16 +4638,16 @@ void gen_expr(Node *node)
           println("\tadca #>%d",val);
           println("\tstab _%s+1",var);
           println("\tstaa _%s",var);
-          invalidate_EXT(node->lhs);
+          invalidate_ext(node->lhs);
         } else if (node->retval_unused && val==-1) {
-          ldx_EXT(node->lhs);
+          gen_ldx_ext(node->lhs);
           println("\tdex");
-          stx_EXT(node->lhs);
+          gen_stx_ext(node->lhs);
         } else if (node->retval_unused && val==-2) {
-          ldx_EXT(node->lhs);
+          gen_ldx_ext(node->lhs);
           println("\tdex");
           println("\tdex");
-          stx_EXT(node->lhs);
+          gen_stx_ext(node->lhs);
         } else { // val<0
           val = abs(val);
           println("\tldab _%s+1",var);
@@ -4638,13 +4656,13 @@ void gen_expr(Node *node)
           println("\tsbca #>%d",val);
           println("\tstab _%s+1",var);
           println("\tstaa _%s",var);
-          invalidate_EXT(node->lhs);
+          invalidate_ext(node->lhs);
         }
         break;
        case TY_LONG:
          assert(val==1 || val==-1);
          ldx_IMM_VAR(var);
-         invalidate_EXT(node->lhs);
+         invalidate_ext(node->lhs);
          if (val==1) {
            println("\tjsr __inc32x");
          }else{
@@ -4794,7 +4812,7 @@ void gen_expr(Node *node)
     &&  node->lhs->lhs->ty->kind == TY_PTR
     &&  is_integer_constant(node->lhs->rhs,&val)) {
       if (is_global_var(node->lhs->lhs) && abs(val)<=2) {
-        ldx_EXT(node->lhs->lhs);
+        gen_ldx_ext(node->lhs->lhs);
         if (is_int8(node->ty)) {
           println("\tldab 0,x");
         }else if (is_int16_or_ptr(node->ty)) {
@@ -4812,7 +4830,7 @@ void gen_expr(Node *node)
                  break;
         default: assert(0);
         }
-        stx_EXT(node->lhs->lhs);
+        gen_stx_ext(node->lhs->lhs);
         return;
       }
     }
@@ -4856,7 +4874,7 @@ void gen_expr(Node *node)
       if (is_global_var(lhs->lhs)
       &&  test_expr_x(lhs->rhs)) {
         gen_expr_x(lhs->rhs);
-        stx_EXT(lhs->lhs);
+        gen_stx_ext(lhs->lhs);
       } else {
         gen_expr(lhs);
         gen_expr_x(lhs->lhs);
@@ -4953,7 +4971,7 @@ void gen_expr(Node *node)
             println("\tstab %d,x", off+nth);
           }
           if (is_global_var(node->lhs)) {
-            invalidate_EXT(node->lhs);
+            invalidate_ext(node->lhs);
           }
           return;
         }
@@ -4983,7 +5001,7 @@ void gen_expr(Node *node)
         off = gen_addr_x_off(node->lhs);
         store32x(off);
         if (is_global_var(node->lhs)) {
-          invalidate_EXT(node->lhs);
+          invalidate_ext(node->lhs);
         }
         return;
       }
@@ -4998,15 +5016,9 @@ void gen_expr(Node *node)
     &&  is_int16_or_ptr(lhs->ty)
     &&  is_int16_or_ptr(rhs->ty)
     &&  test_expr_x(rhs)
-    &&  test_addr_ext(lhs)) {
+    &&  can_stx_ext(lhs)) {
       gen_expr_x(rhs);
-      if (is_global_var(lhs)) {
-        stx_EXT(lhs);
-      } else {
-        MemOperand *mem = gen_addr_ext(lhs);
-        println("\tstx %s", make_byte_operand(mem, 0));
-        IX_invalidate_mem(mem);
-      }
+      gen_stx_ext(lhs);
       return;
     }
     if (lhs->kind == ND_DEREF
@@ -5019,15 +5031,15 @@ void gen_expr(Node *node)
       if (node->retval_unused
       &&  is_integer_constant(rhs,&val)
       &&  val==0) {
-        ldx_EXT(ptr);
+        gen_ldx_ext(ptr);
         clr_x(node->ty,0);
       } else {
         gen_expr(rhs);
-        ldx_EXT(ptr);
+        gen_ldx_ext(ptr);
         store_x(node->ty,0);
       }
       inx_dex(lhs->lhs->rhs->val);
-      stx_EXT(ptr);
+      gen_stx_ext(ptr);
       return;
     }
     if (is_int8(lhs->ty)) {
@@ -6362,7 +6374,7 @@ void gen_expr(Node *node)
       gen_expr_x(node->lhs);
       println("\tclra");
       println("\tclrb");
-      println("\tcpx %s", make_word_operand(&mem));
+      cpx_mem(&mem);
       println("\t%s %s", node->kind == ND_EQ ? "bne" : "beq", skip);
       println("\tincb");
       println("%s:", skip);
