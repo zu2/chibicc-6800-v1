@@ -1464,26 +1464,27 @@ void op16_x(int off, char *opb, char *opa)
   println("\t%s %d,x",opa,off);
 }
 
-void incdec16_x(int off, int val)
+static char *make_byte_operand(const MemOperand *mem, int k);
+
+void incdec16_mem(const MemOperand *mem, int val)
 {
   assert(abs(val)<=1);
   if (val==1) {
     char *label = new_jump_label();
-    println("\tinc %d,x",off+1);
+    println("\tinc %s",make_byte_operand(mem,1));
     println("\tbne %s",label);
-    println("\tinc %d,x",off);
+    println("\tinc %s",make_byte_operand(mem,0));
     println("%s:",label);
   } else if (val==-1) {
     char *label = new_jump_label();
-    println("\ttst %d,x",off+1);
+    println("\ttst %s",make_byte_operand(mem,1));
     println("\tbne %s",label);
-    println("\tdec %d,x",off);
+    println("\tdec %s",make_byte_operand(mem,0));
     println("%s:",label);
-    println("\tdec %d,x",off+1);
+    println("\tdec %s",make_byte_operand(mem,1));
   }
+  IX_invalidate_mem(mem);
 }
-
-static char *make_byte_operand(const MemOperand *mem, int k);
 
 static bool gen_expr_x_sub(Node *node,bool test)
 {
@@ -1590,9 +1591,9 @@ static bool gen_expr_x_sub(Node *node,bool test)
     } else if (abs(val)==1
     &&  test_addr_x_off(lhs)) {
       if (test) return true;
-      off = gen_addr_x_off(lhs);
-      incdec16_x(off,val);
-      ldx_nX(off);
+      MemOperand *mem = gen_addr_ix(lhs);
+      incdec16_mem(mem,val);
+      ldx_nX(mem->off);
     } else {
       return false;
     }
@@ -4421,114 +4422,15 @@ void gen_expr(Node *node)
       assert(0);
     }
     int val = node->rhs->val;
-    int off;
 
-    if (is_global_var(node->lhs)) {
-      char *var = node->lhs->var->name;
-      switch (node->lhs->ty->kind) {
-      case TY_BOOL:
-      case TY_CHAR:
-        switch(val){
-        case 1:
-          if (!node->retval_unused)
-            println("\tldab _%s",var);
-          println("\tinc _%s",var);
-          break;
-        case -1:
-          if (!node->retval_unused)
-            println("\tldab _%s",var);
-          println("\tdec _%s",var);
-          break;
-        default:
-          println("\tldab _%s",var);
-          println("\taddb #%d",val);
-          println("\tstab _%s",var);
-          if (!node->retval_unused)
-            println("\tsubb #%d",val);
-          break;
-        }
-        invalidate_ext(node->lhs);
-        break;
-        // TY_BOOL, TY_CHAR
-      case TY_SHORT:
-      case TY_INT:
-      case TY_ENUM:
-      case TY_PTR:
-        if (node->retval_unused && val==1) {
-          if (opt('O','s')) {
-            gen_ldx_ext(node->lhs);
-            println("\tinx");
-            gen_stx_ext(node->lhs);
-          }else{
-            char *label = new_jump_label();
-            println("\tinc _%s+1",var);
-            println("\tbne %s",label);
-            println("\tinc _%s",var);
-            println("%s:",label);
-            invalidate_ext(node->lhs);
-          }
-        }else if (node->retval_unused && val==2) {
-          gen_ldx_ext(node->lhs);
-          println("\tinx");
-          println("\tinx");
-          gen_stx_ext(node->lhs);
-        }else if (val>0) {
-          println("\tldab _%s+1",var);
-          println("\tldaa _%s",var);
-          println("\taddb #<%d",val);
-          println("\tadca #>%d",val);
-          println("\tstab _%s+1",var);
-          println("\tstaa _%s",var);
-          if (!node->retval_unused) {
-            println("\tsubb #<%d",val);
-            println("\tsbca #>%d",val);
-          }
-          invalidate_ext(node->lhs);
-        } else if (node->retval_unused && val==-1) {
-          gen_ldx_ext(node->lhs);
-          println("\tdex");
-          gen_stx_ext(node->lhs);
-        } else if (node->retval_unused && val==-2) {
-          gen_ldx_ext(node->lhs);
-          println("\tdex");
-          println("\tdex");
-          gen_stx_ext(node->lhs);
-        } else { // val<0
-          val = abs(val);
-          println("\tldab _%s+1",var);
-          println("\tldaa _%s",var);
-          println("\tsubb #<%d",val);
-          println("\tsbca #>%d",val);
-          println("\tstab _%s+1",var);
-          println("\tstaa _%s",var);
-          if (!node->retval_unused) {
-            println("\taddb #<%d",val);
-            println("\tadca #>%d",val);
-          }
-          invalidate_ext(node->lhs);
-        }
-        break;
-      case TY_LONG:
-        assert(val==1 || val==-1);
-        ldx_IMM_VAR(var);
-        invalidate_ext(node->lhs);
-        if (!node->retval_unused) {
-          load32x(0);
-        }
-        if (val==1) {
-          println("\tjsr __inc32x");
-        }else{
-          println("\tjsr __dec32x");
-        }
-        return;
-      default:
-        assert(0);
-      }
-      return;
-    } // ND_POST_INCDEC → is_global_var
     if (node->lhs->ty->kind == TY_LONG) {
       assert(val==1 || val==-1);
-      gen_addr_to_x(node->lhs);
+      if (is_global_var(node->lhs)) {
+        ldx_IMM_VAR(node->lhs->var->name);
+        invalidate_ext(node->lhs);
+      } else {
+        gen_addr_to_x(node->lhs);
+      }
       if (!node->retval_unused) {
         load32x(0);
       }
@@ -4539,29 +4441,34 @@ void gen_expr(Node *node)
       }
       return;
     }
-    if (test_addr_x_off(node->lhs)){
-      off = gen_addr_x_off(node->lhs);
-    }else{
-      off = gen_addr_to_x_off(node->lhs);
+    if (is_int16_or_ptr(node->lhs->ty)
+    &&  node->retval_unused
+    &&  can_ldx_ext(node->lhs)
+    &&  (abs(val)==2 || val==-1 || (val==1 && opt('O','s')))) {
+      gen_ldx_ext(node->lhs);
+      inx_dex(val);
+      gen_stx_ext(node->lhs);
+      return;
     }
+    MemOperand *mem = gen_addr_to_ext_ix(node->lhs);
     switch (node->lhs->ty->kind) {
     case TY_BOOL:
     case TY_CHAR:
       switch(val){
         case 1:
           if (!node->retval_unused)
-            println("\tldab %d,x",off);
-          println("\tinc %d,x",off);
+            op_mem(mem, node->lhs->ty, "ldab", NULL);
+          op_store_mem(mem, node->lhs->ty, "inc", NULL);
           break;
         case -1:
           if (!node->retval_unused)
-            println("\tldab %d,x",off);
-          println("\tdec %d,x",off);
+            op_mem(mem, node->lhs->ty, "ldab", NULL);
+          op_store_mem(mem, node->lhs->ty, "dec", NULL);
           break;
         default:
-          println("\tldab %d,x",off);
+          op_mem(mem, node->lhs->ty, "ldab", NULL);
           println("\taddb #%d",val);
-          println("\tstab %d,x",off);
+          op_store_mem(mem, node->lhs->ty, "stab", NULL);
           if (!node->retval_unused)
             println("\tsubb #%d",val);
           break;
@@ -4573,24 +4480,24 @@ void gen_expr(Node *node)
     case TY_ENUM:
     case TY_PTR:
       if (node->retval_unused && val==1) {
-        incdec16_x(off,val);
+        incdec16_mem(mem,val);
       }else if (val>0) {
-        op16_x(off,"ldab","ldaa");
+        op_mem(mem, node->lhs->ty, "ldab", "ldaa");
         println("\taddb #<%d",val);
         println("\tadca #>%d",val);
-        op16_x(off,"stab","staa");
+        op_store_mem(mem, node->lhs->ty, "stab", "staa");
         if (!node->retval_unused) {
           println("\tsubb #<%d",val);
           println("\tsbca #>%d",val);
         }
       }else if (node->retval_unused && val==-1) {
-        incdec16_x(off,val);
+        incdec16_mem(mem,val);
       } else { // val<0
         val = abs(val);
-        op16_x(off,"ldab","ldaa");
+        op_mem(mem, node->lhs->ty, "ldab", "ldaa");
         println("\tsubb #<%d",val);   // 2 2
         println("\tsbca #>%d",val);   // 2 2
-        op16_x(off,"stab","staa");
+        op_store_mem(mem, node->lhs->ty, "stab", "staa");
         if (!node->retval_unused) {
           println("\taddb #<%d",val);
           println("\tadca #>%d",val);
@@ -4607,104 +4514,15 @@ void gen_expr(Node *node)
       assert(0);
     }
     int val = node->rhs->val;
-    int off;
 
-    if (is_global_var(node->lhs)) {
-      char *var = node->lhs->var->name;
-      switch (node->lhs->ty->kind) {
-      case TY_BOOL:
-      case TY_CHAR:
-        switch(val){
-        case 1:
-          println("\tinc _%s",var);
-          if (!node->retval_unused)
-            println("\tldab _%s",var);
-          break;
-        case -1:
-          println("\tdec _%s",var);
-          if (!node->retval_unused)
-            println("\tldab _%s",var);
-          break;
-        default:
-          println("\tldab _%s",var);
-          println("\taddb #%d",val);
-          println("\tstab _%s",var);
-          break;
-        }
-        invalidate_ext(node->lhs);
-        break;
-        // TY_BOOL, TY_CHAR
-      case TY_SHORT:
-      case TY_INT:
-      case TY_ENUM:
-      case TY_PTR:
-        if (node->retval_unused && val==1) {
-          if (opt('O','s')) {
-            gen_ldx_ext(node->lhs);
-            println("\tinx");
-            gen_stx_ext(node->lhs);
-          }else{
-            char *label = new_jump_label();
-            println("\tinc _%s+1",var);
-            println("\tbne %s",label);
-            println("\tinc _%s",var);
-            println("%s:",label);
-            invalidate_ext(node->lhs);
-          }
-        }else if (node->retval_unused && val==2) {
-          gen_ldx_ext(node->lhs);
-          println("\tinx");
-          println("\tinx");
-          gen_stx_ext(node->lhs);
-        }else if (val>0) {
-          println("\tldab _%s+1",var);
-          println("\tldaa _%s",var);
-          println("\taddb #<%d",val);
-          println("\tadca #>%d",val);
-          println("\tstab _%s+1",var);
-          println("\tstaa _%s",var);
-          invalidate_ext(node->lhs);
-        } else if (node->retval_unused && val==-1) {
-          gen_ldx_ext(node->lhs);
-          println("\tdex");
-          gen_stx_ext(node->lhs);
-        } else if (node->retval_unused && val==-2) {
-          gen_ldx_ext(node->lhs);
-          println("\tdex");
-          println("\tdex");
-          gen_stx_ext(node->lhs);
-        } else { // val<0
-          val = abs(val);
-          println("\tldab _%s+1",var);
-          println("\tldaa _%s",var);
-          println("\tsubb #<%d",val);
-          println("\tsbca #>%d",val);
-          println("\tstab _%s+1",var);
-          println("\tstaa _%s",var);
-          invalidate_ext(node->lhs);
-        }
-        break;
-       case TY_LONG:
-         assert(val==1 || val==-1);
-         ldx_IMM_VAR(var);
-         invalidate_ext(node->lhs);
-         if (val==1) {
-           println("\tjsr __inc32x");
-         }else{
-           println("\tjsr __dec32x");
-         }
-         if (!node->retval_unused) {
-           load32x(0);
-         }
-         return;
-      default:
-        assert(0);
-      }
-      return;
-    }
     if (node->lhs->ty->kind == TY_LONG) {
       assert(val==1 || val==-1);
-      gen_addr_to_x(node->lhs);
+      if (is_global_var(node->lhs)) {
+        ldx_IMM_VAR(node->lhs->var->name);
+        invalidate_ext(node->lhs);
+      } else {
+        gen_addr_to_x(node->lhs);
+      }
       if (val==1) {
         println("\tjsr __inc32x");
       } else {
@@ -4715,29 +4533,34 @@ void gen_expr(Node *node)
       }
       return;
     }
-    if (test_addr_x_off(node->lhs)){
-      off = gen_addr_x_off(node->lhs);
-    }else{
-      off = gen_addr_to_x_off(node->lhs);
+    if (is_int16_or_ptr(node->lhs->ty)
+    &&  node->retval_unused
+    &&  can_ldx_ext(node->lhs)
+    &&  (abs(val)==2 || val==-1 || (val==1 && opt('O','s')))) {
+      gen_ldx_ext(node->lhs);
+      inx_dex(val);
+      gen_stx_ext(node->lhs);
+      return;
     }
+    MemOperand *mem = gen_addr_to_ext_ix(node->lhs);
     switch (node->lhs->ty->kind) {
     case TY_BOOL:
     case TY_CHAR:
       switch(val){
       case 1:
-        println("\tinc %d,x",off);
+        op_store_mem(mem, node->lhs->ty, "inc", NULL);
         if (!node->retval_unused)
-          println("\tldab %d,x",off);
+          op_mem(mem, node->lhs->ty, "ldab", NULL);
         break;
       case -1:
-        println("\tdec %d,x",off);
+        op_store_mem(mem, node->lhs->ty, "dec", NULL);
         if (!node->retval_unused)
-          println("\tldab %d,x",off);
+          op_mem(mem, node->lhs->ty, "ldab", NULL);
         break;
       default:
-        println("\tldab %d,x",off);
+        op_mem(mem, node->lhs->ty, "ldab", NULL);
         println("\taddb #%d",val);
-        println("\tstab %d,x",off);
+        op_store_mem(mem, node->lhs->ty, "stab", NULL);
         break;
       }
       break;
@@ -4746,20 +4569,20 @@ void gen_expr(Node *node)
     case TY_ENUM:
     case TY_PTR:
       if (node->retval_unused && val==1) {
-        incdec16_x(off,val);
+        incdec16_mem(mem,val);
       }else if (val>0) {
-        op16_x(off,"ldab","ldaa");
+        op_mem(mem, node->lhs->ty, "ldab", "ldaa");
         println("\taddb #<%d",val);
         println("\tadca #>%d",val);
-        op16_x(off,"stab","staa");
+        op_store_mem(mem, node->lhs->ty, "stab", "staa");
       }else if (node->retval_unused && val==-1) {
-        incdec16_x(off,val);
+        incdec16_mem(mem,val);
       }else{ // val<0
         val = abs(val);
-        op16_x(off,"ldab","ldaa");
+        op_mem(mem, node->lhs->ty, "ldab", "ldaa");
         println("\tsubb #<%d",val);
         println("\tsbca #>%d",val);
-        op16_x(off,"stab","staa");
+        op_store_mem(mem, node->lhs->ty, "stab", "staa");
       }
       break;
     default:
@@ -4867,9 +4690,10 @@ void gen_expr(Node *node)
     &&  test_addr_x_off(lhs->lhs)
     &&  is_integer_constant(lhs->rhs,&val)
     &&  abs(val)<=2) {
-      int off = gen_addr_x_off(lhs->lhs);
+      MemOperand *mem = gen_addr_ix(lhs->lhs);
+      int off = mem->off;
       if (abs(val)==1) {
-        incdec16_x(off,val);
+        incdec16_mem(mem,val);
       } else if (val>0) {
         op16_x(off,"ldab","ldaa");
         println("\taddb #<%ld",val);
