@@ -68,7 +68,6 @@ void cmpf32x(int off)
 void gen_expr_float(Node *node)
 {
   double fval;
-  char *addr;
 
   switch (node->kind) {
   case ND_NEG:
@@ -81,12 +80,6 @@ void gen_expr_float(Node *node)
     if (is_flonum_constant(node->rhs, &fval)) {
       gen_expr(node->lhs);
       ldx_label(float_literal_label(fval));
-      println("\tjsr __addf32x");
-      IX_invalidate();
-      return;
-    }else if ((addr = is_var_addr_constant(node->rhs))) {
-      gen_expr(node->lhs);
-      ldx_label(addr);
       println("\tjsr __addf32x");
       IX_invalidate();
       return;
@@ -117,12 +110,6 @@ void gen_expr_float(Node *node)
     if (is_flonum_constant(node->rhs, &fval)) {
       gen_expr(node->lhs);
       ldx_label(float_literal_label(fval));
-      println("\tjsr __subf32x");
-      IX_invalidate();
-      return;
-    }else if ((addr = is_var_addr_constant(node->rhs))) {
-      gen_expr(node->lhs);
-      ldx_label(addr);
       println("\tjsr __subf32x");
       IX_invalidate();
       return;
@@ -177,13 +164,7 @@ void gen_expr_float(Node *node)
       IX_invalidate();
       return;
     }
-    if ((addr = is_var_addr_constant(node->rhs))) {
-      gen_expr(node->lhs);
-      ldx_label(addr);
-      println("\tjsr __mulf32x");
-      IX_invalidate();
-      return;
-    }else if (test_addr_x_off(node->rhs)) {
+    if (test_addr_x_off(node->rhs)) {
       gen_expr(node->lhs);
       int off = gen_addr_x_off(node->rhs);
       if (off==0) {
@@ -234,13 +215,7 @@ void gen_expr_float(Node *node)
       IX_invalidate();
       return;
     }
-    if ((addr = is_var_addr_constant(node->rhs))) {
-      gen_expr(node->lhs);
-      ldx_label(addr);
-      println("\tjsr __divf32x");
-      IX_invalidate();
-      return;
-    }else if (test_addr_x_off(node->rhs)) {
+    if (test_addr_x_off(node->rhs)) {
       gen_expr(node->lhs);
       int off = gen_addr_x_off(node->rhs);
       if (off==0) {
@@ -288,10 +263,6 @@ void gen_expr_float(Node *node)
     if (is_flonum_constant(node->rhs, &fval)) {
       gen_expr(node->lhs);
       ldx_label(float_literal_label(fval));
-      println("\tjsr __cmpf32x");
-    }else if ((addr = is_var_addr_constant(node->rhs))) {
-      gen_expr(node->lhs);
-      ldx_label(addr);
       println("\tjsr __cmpf32x");
     }else if (test_addr_x_off(node->rhs)) {
       gen_expr(node->lhs);

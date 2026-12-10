@@ -15,6 +15,7 @@ void IX_invalidate(void)
 void IX_set(const MemOperand *mem)
 {
   assert(mem->kind != MEM_IX || mem->base != NULL);
+  assert(mem->base == NULL || strpbrk(mem->base, "+-") == NULL);
   IX_valid = true;
   IX_mem = *mem;
 }

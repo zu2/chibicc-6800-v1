@@ -661,7 +661,6 @@ static bool gen_jump_if_false_float(Node *node, char *if_false)
 
   if (is_compare(node) && is_flonum(node->lhs->ty)) {
     double  fval;
-    char   *addr;
 
     if (is_flonum_constant(node->rhs, &fval)) {
       gen_expr(node->lhs);
@@ -676,10 +675,6 @@ static bool gen_jump_if_false_float(Node *node, char *if_false)
         return true;
       }
       ldx_label(float_literal_label(fval));
-      println("\tjsr __cmpf32x");
-    }else if ((addr = is_var_addr_constant(node->rhs))) {
-      gen_expr(node->lhs);
-      ldx_label(addr);
       println("\tjsr __cmpf32x");
     }else if (test_addr_x_off(node->rhs)) {
       gen_expr(node->lhs);
@@ -1593,7 +1588,6 @@ static bool gen_jump_if_true_float(Node *node, char *if_true)
 
   if (is_compare(node) && is_flonum(node->lhs->ty)) {
     double  fval;
-    char   *addr;
 
     if (is_flonum_constant(node->rhs, &fval)) {
       gen_expr(node->lhs);
@@ -1608,10 +1602,6 @@ static bool gen_jump_if_true_float(Node *node, char *if_true)
         return true;
       }
       ldx_label(float_literal_label(fval));
-      println("\tjsr __cmpf32x");
-    }else if ((addr = is_var_addr_constant(node->rhs))) {
-      gen_expr(node->lhs);
-      ldx_label(addr);
       println("\tjsr __cmpf32x");
     }else if (test_addr_x_off(node->rhs)) {
       gen_expr(node->lhs);

@@ -247,13 +247,8 @@ void gen_direct_long(Node *node)
   default: assert(0);
   }
 
-  if (R == 3) {
+  if (R == 3 && !opt('O','s')) {
     raddr = is_var_addr_constant(rhs);
-    if (opt('O','s')) {
-      ldx_label(raddr);
-      op32x(op, 0);
-      return;
-    }
     println("\tldab @long+3");
     println("\t%s %s+3", opb, raddr);
     println("\tstab @long+3");

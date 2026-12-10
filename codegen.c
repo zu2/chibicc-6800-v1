@@ -1322,7 +1322,7 @@ Node *find_addr_var(Node *node, int *off)
   Node *base = find_addr_off(node, &addr_off, &index);
   *off = addr_off;
 
-  if (index || base == NULL) {
+  if (index || base == NULL || addr_off < 0) {
     return NULL;
   }
 
@@ -1501,9 +1501,10 @@ static bool gen_expr_x_sub(Node *node,bool test)
   if (!is_int16_or_ptr(node->ty)) {
     return false;
   }
-  if ((addr=is_addr_constant(node))) {
+  MemOperand imm;
+  if (get_addr_imm(node, &imm)) {
     if (test) return true;
-    ldx_label(addr);
+    ldx_mem(&imm);
     return true;
   }
   switch(node->kind) {
@@ -1770,19 +1771,14 @@ static void gen_expr_to_x(Node *node)
 
 static MemOperand *gen_base_x_off_sub(Node *base, int off, bool test)
 {
-  char *addr;
-
   if (off < 0) {
     return NULL;
   }
-  if (base->kind == ND_ADDR
-  &&  (is_global_var(base->lhs) || is_global_array(base->lhs))) {
+  MemOperand imm;
+  if (get_addr_imm(base, &imm)) {
     if (test) return TRUE_MEM;
-    if (off == 0) {
-      ldx_IMM_VAR(base->lhs->var->name);
-    } else {
-      ldx_label(format("_%s%+d",base->lhs->var->name,off));
-    }
+    imm.off += off;
+    ldx_mem(&imm);
     MemOperand *mem = calloc(1, sizeof(MemOperand));
     *mem = (MemOperand){.kind = MEM_IX, .base = NULL, .off = 0};
     return mem;
@@ -1806,16 +1802,6 @@ static MemOperand *gen_base_x_off_sub(Node *base, int off, bool test)
     }
     if (test) return TRUE_MEM;
     ldx_bp_nX(base->lhs->var->offset);
-    MemOperand *mem = calloc(1, sizeof(MemOperand));
-    *mem = (MemOperand){.kind = MEM_IX, .base = NULL, .off = off};
-    return mem;
-  }
-  if ((addr=is_addr_constant(base))) {
-    if (off > 252) {
-      return NULL;
-    }
-    if (test) return TRUE_MEM;
-    ldx_label(addr);
     MemOperand *mem = calloc(1, sizeof(MemOperand));
     *mem = (MemOperand){.kind = MEM_IX, .base = NULL, .off = off};
     return mem;
@@ -2345,7 +2331,8 @@ void load_var(Node *node)
       println("\tstx @long");
       IX_invalidate();
     } else {
-      ldx_label(make_byte_operand(mem, 0));
+      MemOperand imm = {.kind = MEM_IMM, .base = mem->base, .off = mem->off};
+      ldx_mem(&imm);
       println("\tjsr __load32x");
     }
     return;
