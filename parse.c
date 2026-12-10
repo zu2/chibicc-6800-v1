@@ -2513,13 +2513,11 @@ static bool is_bitfield_member(Node *node)
 //
 static bool is_simple_var(Node *node)
 {
-  int off;
-
   if (is_local_var(node)
   ||  is_global_var(node)
   ||  is_local_array_with_constant(node)
   ||  is_global_array_with_constant(node)
-  ||  find_addr_var(node,&off)) {
+  ||  test_addr_ext(node)) {
     return true;
   }
 
