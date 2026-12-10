@@ -463,35 +463,16 @@ static bool gen_jump_if_false_float(Node *node, char *if_false)
         }
         return true;
       }
-      Node   *base;
-      int off;
-
-      if ((base = find_addr_var(arg,&off))) {
-        if (off == 0) {
-          println("\tldaa _%s", base->var->name);
-        } else {
-          println("\tldaa _%s+%d", base->var->name, off);
-        }
-        println("\tldab _%s+%d", base->var->name, off+1);
+      if (test_addr_ext_ix(arg)) {
+        MemOperand *mem = gen_addr_ext_ix(arg);
+        println("\tldaa %s", make_byte_operand(mem, 0));
+        println("\tldab %s", make_byte_operand(mem, 1));
         println("\taslb");
         println("\trola");
         println("\tinca");
         println("\tjne %s", if_false);
-        println("\torab _%s+%d", base->var->name, off+2);
-        println("\torab _%s+%d", base->var->name, off+3);
-        println("\tjeq %s", if_false);
-        return true;
-      }
-      if (test_addr_x_off(arg)) {
-        int off = gen_addr_x_off(arg);
-        println("\tldaa %d,x", off);
-        println("\tldab %d,x", off + 1);
-        println("\taslb");
-        println("\trola");
-        println("\tinca");
-        println("\tjne %s", if_false);
-        println("\torab %d,x", off + 2);
-        println("\torab %d,x", off + 3);
+        println("\torab %s", make_byte_operand(mem, 2));
+        println("\torab %s", make_byte_operand(mem, 3));
         println("\tjeq %s", if_false);
         return true;
       }
@@ -523,35 +504,16 @@ static bool gen_jump_if_false_float(Node *node, char *if_false)
         }
         return true;
       }
-      Node   *base;
-      int off;
-
-      if ((base = find_addr_var(arg,&off))) {
-        if (off == 0) {
-          println("\tldaa _%s", base->var->name);
-        } else {
-          println("\tldaa _%s+%d", base->var->name, off);
-        }
-        println("\tldab _%s+%d", base->var->name, off+1);
+      if (test_addr_ext_ix(arg)) {
+        MemOperand *mem = gen_addr_ext_ix(arg);
+        println("\tldaa %s", make_byte_operand(mem, 0));
+        println("\tldab %s", make_byte_operand(mem, 1));
         println("\taslb");
         println("\trola");
         println("\tinca");
         println("\tjne %s", if_false);
-        println("\torab _%s+%d", base->var->name, off+2);
-        println("\torab _%s+%d", base->var->name, off+3);
-        println("\tjne %s", if_false);
-        return true;
-      }
-      if (test_addr_x_off(arg)) {
-        int off = gen_addr_x_off(arg);
-        println("\tldaa %d,x", off);
-        println("\tldab %d,x", off + 1);
-        println("\taslb");
-        println("\trola");
-        println("\tinca");
-        println("\tjne %s", if_false);
-        println("\torab %d,x", off + 2);
-        println("\torab %d,x", off + 3);
+        println("\torab %s", make_byte_operand(mem, 2));
+        println("\torab %s", make_byte_operand(mem, 3));
         println("\tjne %s", if_false);
         return true;
       }
@@ -583,26 +545,10 @@ static bool gen_jump_if_false_float(Node *node, char *if_false)
         }
         return true;
       }
-      Node   *base;
-      int off;
-
-      if ((base = find_addr_var(arg,&off))) {
-        if (off == 0) {
-          println("\tldaa _%s", base->var->name);
-        } else {
-          println("\tldaa _%s+%d", base->var->name, off);
-        }
-        println("\tldab _%s+%d", base->var->name, off+1);
-        println("\taslb");
-        println("\trola");
-        println("\tinca");
-        println("\tjeq %s", if_false);
-        return true;
-      }
-      if (test_addr_x_off(arg)) {
-        int off = gen_addr_x_off(arg);
-        println("\tldaa %d,x", off);
-        println("\tldab %d,x", off + 1);
+      if (test_addr_ext_ix(arg)) {
+        MemOperand *mem = gen_addr_ext_ix(arg);
+        println("\tldaa %s", make_byte_operand(mem, 0));
+        println("\tldab %s", make_byte_operand(mem, 1));
         println("\taslb");
         println("\trola");
         println("\tinca");
@@ -634,21 +580,9 @@ static bool gen_jump_if_false_float(Node *node, char *if_false)
         }
         return true;
       }
-      Node   *base;
-      int off;
-
-      if ((base = find_addr_var(arg,&off))) {
-        if (off == 0) {
-          println("\tldab _%s", base->var->name);
-        } else {
-          println("\tldab _%s+%d", base->var->name, off);
-        }
-        println("\tjpl %s", if_false);
-        return true;
-      }
-      if (test_addr_x_off(arg)) {
-        int off = gen_addr_x_off(arg);
-        println("\tldab %d,x", off);
+      if (test_addr_ext_ix(arg)) {
+        MemOperand *mem = gen_addr_ext_ix(arg);
+        println("\tldab %s", make_byte_operand(mem, 0));
         println("\tjpl %s", if_false);
         return true;
       }
@@ -1378,38 +1312,17 @@ static bool gen_jump_if_true_float(Node *node, char *if_true)
         }
         return true;
       }
-      Node   *base;
-      int off;
-
-      if ((base = find_addr_var(arg,&off))) {
+      if (test_addr_ext_ix(arg)) {
+        MemOperand *mem = gen_addr_ext_ix(arg);
         char *thru = new_label("L_thru_%d");
-        if (off == 0) {
-          println("\tldaa _%s", base->var->name);
-        } else {
-          println("\tldaa _%s+%d", base->var->name, off);
-        }
-        println("\tldab _%s+%d", base->var->name, off+1);
+        println("\tldaa %s", make_byte_operand(mem, 0));
+        println("\tldab %s", make_byte_operand(mem, 1));
         println("\taslb");
         println("\trola");
         println("\tinca");
         println("\tbne %s", thru);
-        println("\torab _%s+%d", base->var->name, off+2);
-        println("\torab _%s+%d", base->var->name, off+3);
-        println("\tjne %s", if_true);
-        println("%s:", thru);
-        return true;
-      }
-      if (test_addr_x_off(arg)) {
-        int off = gen_addr_x_off(arg);
-        char *thru = new_label("L_thru_%d");
-        println("\tldaa %d,x", off);
-        println("\tldab %d,x", off + 1);
-        println("\taslb");
-        println("\trola");
-        println("\tinca");
-        println("\tbne %s", thru);
-        println("\torab %d,x", off + 2);
-        println("\torab %d,x", off + 3);
+        println("\torab %s", make_byte_operand(mem, 2));
+        println("\torab %s", make_byte_operand(mem, 3));
         println("\tjne %s", if_true);
         println("%s:", thru);
         return true;
@@ -1444,38 +1357,17 @@ static bool gen_jump_if_true_float(Node *node, char *if_true)
         }
         return true;
       }
-      Node   *base;
-      int off;
-
-      if ((base = find_addr_var(arg,&off))) {
+      if (test_addr_ext_ix(arg)) {
+        MemOperand *mem = gen_addr_ext_ix(arg);
         char *thru = new_label("L_thru_%d");
-        if (off == 0) {
-          println("\tldaa _%s", base->var->name);
-        } else {
-          println("\tldaa _%s+%d", base->var->name, off);
-        }
-        println("\tldab _%s+%d", base->var->name, off+1);
+        println("\tldaa %s", make_byte_operand(mem, 0));
+        println("\tldab %s", make_byte_operand(mem, 1));
         println("\taslb");
         println("\trola");
         println("\tinca");
         println("\tbne %s", thru);
-        println("\torab _%s+%d", base->var->name, off+2);
-        println("\torab _%s+%d", base->var->name, off+3);
-        println("\tjeq %s", if_true);
-        println("%s:", thru);
-        return true;
-      }
-      if (test_addr_x_off(arg)) {
-        int off = gen_addr_x_off(arg);
-        char *thru = new_label("L_thru_%d");
-        println("\tldaa %d,x", off);
-        println("\tldab %d,x", off + 1);
-        println("\taslb");
-        println("\trola");
-        println("\tinca");
-        println("\tbne %s", thru);
-        println("\torab %d,x", off + 2);
-        println("\torab %d,x", off + 3);
+        println("\torab %s", make_byte_operand(mem, 2));
+        println("\torab %s", make_byte_operand(mem, 3));
         println("\tjeq %s", if_true);
         println("%s:", thru);
         return true;
@@ -1510,26 +1402,10 @@ static bool gen_jump_if_true_float(Node *node, char *if_true)
         }
         return true;
       }
-      Node   *base;
-      int off;
-
-      if ((base = find_addr_var(arg,&off))) {
-        if (off == 0) {
-          println("\tldaa _%s", base->var->name);
-        } else {
-          println("\tldaa _%s+%d", base->var->name, off);
-        }
-        println("\tldab _%s+%d", base->var->name, off+1);
-        println("\taslb");
-        println("\trola");
-        println("\tinca");
-        println("\tjne %s", if_true);
-        return true;
-      }
-      if (test_addr_x_off(arg)) {
-        int off = gen_addr_x_off(arg);
-        println("\tldaa %d,x", off);
-        println("\tldab %d,x", off + 1);
+      if (test_addr_ext_ix(arg)) {
+        MemOperand *mem = gen_addr_ext_ix(arg);
+        println("\tldaa %s", make_byte_operand(mem, 0));
+        println("\tldab %s", make_byte_operand(mem, 1));
         println("\taslb");
         println("\trola");
         println("\tinca");
@@ -1561,21 +1437,9 @@ static bool gen_jump_if_true_float(Node *node, char *if_true)
         }
         return true;
       }
-      Node   *base;
-      int off;
-
-      if ((base = find_addr_var(arg,&off))) {
-        if (off == 0) {
-          println("\tldab _%s", base->var->name);
-        } else {
-          println("\tldab _%s+%d", base->var->name, off);
-        }
-        println("\tjmi %s", if_true);
-        return true;
-      }
-      if (test_addr_x_off(arg)) {
-        int off = gen_addr_x_off(arg);
-        println("\tldab %d,x", off);
+      if (test_addr_ext_ix(arg)) {
+        MemOperand *mem = gen_addr_ext_ix(arg);
+        println("\tldab %s", make_byte_operand(mem, 0));
         println("\tjmi %s", if_true);
         return true;
       }

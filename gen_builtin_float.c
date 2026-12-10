@@ -20,23 +20,10 @@ bool builtin_signbit(Node *node)
       ldab_i(signbit(fval) != 0);
       return true;
     }
-    Node   *base;
-    int off;
-
-    if ((base = find_addr_var(node->args,&off))) {
+    if (test_addr_ext_ix(node->args)) {
+      MemOperand *mem = gen_addr_ext_ix(node->args);
       println("\tclra");
-      if (off == 0) {
-        println("\tldab _%s",base->var->name);
-      } else {
-        println("\tldab _%s+%d",base->var->name,off);
-      }
-      println("\tandb #$80");
-      return true;
-    }
-    if (test_addr_x_off(node->args)) {
-      int off = gen_addr_x_off(node->args);
-      println("\tclra");
-      println("\tldab %d,x",off);
+      println("\tldab %s", make_byte_operand(mem, 0));
       println("\tandb #$80");
       return true;
     }
@@ -68,41 +55,17 @@ bool builtin_isnan(Node *node)
       ldab_i(isnan(fval) != 0);
       return true;
     }
-    Node   *base;
-    int off;
-
-    if ((base = find_addr_var(node->args,&off))) {
-      println("\tldab _%s+%d", base->var->name, off+1);
-      if (off == 0) {
-        println("\tldaa _%s", base->var->name);
-      } else {
-        println("\tldaa _%s+%d", base->var->name, off);
-      }
+    if (test_addr_ext_ix(node->args)) {
+      MemOperand *mem = gen_addr_ext_ix(node->args);
+      println("\tldab %s", make_byte_operand(mem, 1));
+      println("\tldaa %s", make_byte_operand(mem, 0));
       println("\taslb");
       println("\trola");
       println("\tadda #1");
       char *thru = new_label("L_thru_%d");
       println("\tbne %s", thru);
-      println("\torab _%s+%d", base->var->name, off+2);
-      println("\torab _%s+%d", base->var->name, off+3);
-      println("\tnegb");
-      println("%s:", thru);
-      println("\tldab #0");
-      println("\trolb");
-      println("\tclra");
-      return true;
-    }
-    if (test_addr_x_off(node->args)) {
-      int off = gen_addr_x_off(node->args);
-      println("\tldab %d,x", off + 1);
-      println("\tldaa %d,x", off);
-      println("\taslb");
-      println("\trola");
-      println("\tadda #1");
-      char *thru = new_label("L_thru_%d");
-      println("\tbne %s", thru);
-      println("\torab %d,x", off + 2);
-      println("\torab %d,x", off + 3);
+      println("\torab %s", make_byte_operand(mem, 2));
+      println("\torab %s", make_byte_operand(mem, 3));
       println("\tnegb");
       println("%s:", thru);
       println("\tldab #0");
@@ -149,41 +112,17 @@ bool builtin_isinf(Node *node)
       ldab_i(isinf(fval) != 0);
       return true;
     }
-    Node   *base;
-    int off;
-
-    if ((base = find_addr_var(node->args,&off))) {
-      println("\tldab _%s+%d", base->var->name, off+1);
-      if (off == 0) {
-        println("\tldaa _%s", base->var->name);
-      } else {
-        println("\tldaa _%s+%d", base->var->name, off);
-      }
+    if (test_addr_ext_ix(node->args)) {
+      MemOperand *mem = gen_addr_ext_ix(node->args);
+      println("\tldab %s", make_byte_operand(mem, 1));
+      println("\tldaa %s", make_byte_operand(mem, 0));
       println("\taslb");
       println("\trola");
       println("\tadda #1");
       char *thru = new_label("L_thru_%d");
       println("\tbne %s", thru);
-      println("\torab _%s+%d", base->var->name, off+2);
-      println("\torab _%s+%d", base->var->name, off+3);
-      println("\tsubb #1");
-      println("%s:", thru);
-      println("\tldab #0");
-      println("\trolb");
-      println("\tclra");
-      return true;
-    }
-    if (test_addr_x_off(node->args)) {
-      int off = gen_addr_x_off(node->args);
-      println("\tldab %d,x", off + 1);
-      println("\tldaa %d,x", off);
-      println("\taslb");
-      println("\trola");
-      println("\tadda #1");
-      char *thru = new_label("L_thru_%d");
-      println("\tbne %s", thru);
-      println("\torab %d,x", off + 2);
-      println("\torab %d,x", off + 3);
+      println("\torab %s", make_byte_operand(mem, 2));
+      println("\torab %s", make_byte_operand(mem, 3));
       println("\tsubb #1");
       println("%s:", thru);
       println("\tldab #0");
@@ -230,28 +169,10 @@ bool builtin_isfinite(Node *node)
       ldab_i(isfinite(fval) != 0);
       return true;
     }
-    Node   *base;
-    int off;
-
-    if ((base = find_addr_var(node->args,&off))) {
-      println("\tldab _%s+%d", base->var->name, off+1);
-      if (off == 0) {
-        println("\tldaa _%s", base->var->name);
-      } else {
-        println("\tldaa _%s+%d", base->var->name, off);
-      }
-      println("\taslb");
-      println("\trola");
-      println("\tcmpa #$FF");
-      println("\tldab #0");
-      println("\trolb");
-      println("\tclra");
-      return true;
-    }
-    if (test_addr_x_off(node->args)) {
-      int off = gen_addr_x_off(node->args);
-      println("\tldab %d,x", off + 1);
-      println("\tldaa %d,x", off);
+    if (test_addr_ext_ix(node->args)) {
+      MemOperand *mem = gen_addr_ext_ix(node->args);
+      println("\tldab %s", make_byte_operand(mem, 1));
+      println("\tldaa %s", make_byte_operand(mem, 0));
       println("\taslb");
       println("\trola");
       println("\tcmpa #$FF");
@@ -310,27 +231,10 @@ bool builtin_copysignf(Node *node)
     if (!is_flonum(node->args->next->ty)) {
       return false;
     }
-    Node   *base;
-    int off;
-
-    if ((base = find_addr_var(node->args->next,&off))) {
+    if (test_addr_ext_ix(node->args->next)) {
       gen_expr(node->args);
-      if (off == 0) {
-        println("\tldab _%s", base->var->name);
-      } else {
-        println("\tldab _%s+%d", base->var->name, off);
-      }
-      println("\tldaa @long");
-      println("\tasla");
-      println("\taslb");
-      println("\trora");
-      println("\tstaa @long");
-      return true;
-    }
-    if (test_addr_x_off(node->args->next)) {
-      gen_expr(node->args);
-      int off = gen_addr_x_off(node->args->next);
-      println("\tldab %d,x", off);
+      MemOperand *mem = gen_addr_ext_ix(node->args->next);
+      println("\tldab %s", make_byte_operand(mem, 0));
       println("\tldaa @long");
       println("\tasla");
       println("\taslb");

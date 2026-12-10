@@ -597,6 +597,7 @@ void stx_mem(const MemOperand *mem);
 void cpx_mem(const MemOperand *mem);
 void op_mem(const MemOperand *mem, Type *ty, char *opb, char *opa);
 void op_store_mem(const MemOperand *mem, Type *ty, char *opb, char *opa);
+char *make_byte_operand(const MemOperand *mem, int k);
 MemOperand *gen_addr_to_ext_ix(Node *node);
 void gen_addr_to_x(Node *node);
 void load(Type *ty);

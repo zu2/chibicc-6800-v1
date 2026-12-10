@@ -1467,8 +1467,6 @@ void op16_x(int off, char *opb, char *opa)
   println("\t%s %d,x",opa,off);
 }
 
-static char *make_byte_operand(const MemOperand *mem, int k);
-
 void incdec16_mem(const MemOperand *mem, int val)
 {
   assert(abs(val)<=1);
@@ -1978,7 +1976,7 @@ bool test_addr_ext_ix(Node *node)
   return test_addr_ext(node) || test_addr_ix(node);
 }
 
-static char *make_byte_operand(const MemOperand *mem, int k)
+char *make_byte_operand(const MemOperand *mem, int k)
 {
   if (mem->kind == MEM_IX) {
     return format("%lld,x", (long long)(mem->off + k));
