@@ -530,13 +530,6 @@ void ldx_label(char *s)
   ldx_mem(&(MemOperand){.kind = MEM_IMM, .base = s, .off = 0});
 }
 
-void ldx_IMM_VAR(char *s)
-{
-  char *p = calloc(1,strlen(s)+2);
-  strcat(strcpy(p,"_"),s);
-  ldx_label(p);
-}
-
 void tfr_dx()
 {
   println("\tjsr __tfr_dx");
@@ -4412,12 +4405,7 @@ void gen_expr(Node *node)
 
     if (node->lhs->ty->kind == TY_LONG) {
       assert(val==1 || val==-1);
-      if (is_global_var(node->lhs)) {
-        ldx_IMM_VAR(node->lhs->var->name);
-        invalidate_ext(node->lhs);
-      } else {
-        gen_addr_to_x(node->lhs);
-      }
+      gen_addr_to_x(node->lhs);
       if (!node->retval_unused) {
         load32x(0);
       }
@@ -4504,12 +4492,7 @@ void gen_expr(Node *node)
 
     if (node->lhs->ty->kind == TY_LONG) {
       assert(val==1 || val==-1);
-      if (is_global_var(node->lhs)) {
-        ldx_IMM_VAR(node->lhs->var->name);
-        invalidate_ext(node->lhs);
-      } else {
-        gen_addr_to_x(node->lhs);
-      }
+      gen_addr_to_x(node->lhs);
       if (val==1) {
         println("\tjsr __inc32x");
       } else {
