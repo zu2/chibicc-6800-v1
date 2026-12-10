@@ -284,20 +284,13 @@ gen_mul8s(Node *node)
 bool
 gen_mul16(Node *node)
 {
-  int off;
   Node *lhs = node->lhs;
   Node *rhs = node->rhs;
 
-  Node   *base;
-  int boff;
-
-  if ((base = find_addr_var(lhs,&boff))) {
-    println("\tldab _%s+%d",base->var->name,boff+1);
-    if (boff == 0) {
-      println("\tldaa _%s",base->var->name);
-    } else {
-      println("\tldaa _%s+%d",base->var->name,boff);
-    }
+  if (test_addr_ext_ix(lhs)) {
+    MemOperand *mem = gen_addr_ext_ix(lhs);
+    println("\tldab %s", make_byte_operand(mem, 1));
+    println("\tldaa %s", make_byte_operand(mem, 0));
     switch(rhs->kind){
     case ND_NUM:
       switch (rhs->ty->kind) {
@@ -329,12 +322,8 @@ gen_mul16(Node *node)
         case 3:
           println("\taslb");
           println("\trola");
-          println("\taddb _%s+%d",base->var->name,boff+1);
-          if (boff == 0) {
-            println("\tadca _%s",base->var->name);
-          } else {
-            println("\tadca _%s+%d",base->var->name,boff);
-          }
+          println("\taddb %s", make_byte_operand(mem, 1));
+          println("\tadca %s", make_byte_operand(mem, 0));
           return true;
         case 4:
           println("\taslb");
@@ -347,22 +336,14 @@ gen_mul16(Node *node)
           println("\trola");
           println("\taslb");
           println("\trola");
-          println("\taddb _%s+%d",base->var->name,boff+1);
-          if (boff == 0) {
-            println("\tadca _%s",base->var->name);
-          } else {
-            println("\tadca _%s+%d",base->var->name,boff);
-          }
+          println("\taddb %s", make_byte_operand(mem, 1));
+          println("\tadca %s", make_byte_operand(mem, 0));
           return true;
         case 6:
           println("\taslb");
           println("\trola");
-          println("\taddb _%s+%d",base->var->name,boff+1);
-          if (boff == 0) {
-            println("\tadca _%s",base->var->name);
-          } else {
-            println("\tadca _%s+%d",base->var->name,boff);
-          }
+          println("\taddb %s", make_byte_operand(mem, 1));
+          println("\tadca %s", make_byte_operand(mem, 0));
           println("\taslb");
           println("\trola");
           return true;
@@ -373,12 +354,8 @@ gen_mul16(Node *node)
           println("\trola");
           println("\taslb");
           println("\trola");
-          println("\tsubb _%s+%d",base->var->name,boff+1);
-          if (boff == 0) {
-            println("\tsbca _%s",base->var->name);
-          } else {
-            println("\tsbca _%s+%d",base->var->name,boff);
-          }
+          println("\tsubb %s", make_byte_operand(mem, 1));
+          println("\tsbca %s", make_byte_operand(mem, 0));
           return true;
         case 8:
           println("\taslb");
@@ -393,149 +370,8 @@ gen_mul16(Node *node)
           println("\trola");
           println("\taslb");
           println("\trola");
-          println("\taddb _%s+%d",base->var->name,boff+1);
-          if (boff == 0) {
-            println("\tadca _%s",base->var->name);
-          } else {
-            println("\tadca _%s+%d",base->var->name,boff);
-          }
-          println("\taslb");
-          println("\trola");
-          return true;
-        case 16:
-          println("\taslb");
-          println("\trola");
-          println("\taslb");
-          println("\trola");
-          println("\taslb");
-          println("\trola");
-          println("\taslb");
-          println("\trola");
-          return true;
-        case 32:
-          println("\taslb");
-          println("\trola");
-          println("\taslb");
-          println("\trola");
-          println("\taslb");
-          println("\trola");
-          println("\taslb");
-          println("\trola");
-          println("\taslb");
-          println("\trola");
-          return true;
-        case 64:
-          println("\taslb");
-          println("\trola");
-          println("\taslb");
-          println("\trola");
-          println("\taslb");
-          println("\trola");
-          println("\taslb");
-          println("\trola");
-          println("\taslb");
-          println("\trola");
-          println("\taslb");
-          println("\trola");
-          return true;
-        case 100:
-          println("\tjsr __mul100");
-          return true;
-        }
-      }
-      if (rhs->val>0 && rhs->val<256) {
-        ldx_i(rhs->val);
-        println("\tjsr __mul16x8x");
-        IX_invalidate();
-        return true;
-      }
-    }
-    push();
-    gen_expr(rhs);
-    println("\tjsr __mul16x16");
-    IX_invalidate();
-    ins(2);
-    return true;
-  }
-  if (test_addr_x_off(lhs)) {
-    off = gen_addr_x_off(lhs);
-    op16_x(off,"ldab","ldaa");
-    switch(rhs->kind){
-    case ND_NUM:
-      switch (rhs->ty->kind) {
-      case TY_INT:
-      case TY_SHORT:
-      case TY_ENUM:
-        switch(rhs->val){
-        case -4:
-          println("\taslb");
-          println("\trola");
-          // thru
-        case -2:
-          println("\taslb");
-          println("\trola");
-          // thru
-        case -1:
-          negd();
-          return true;
-        case 0:
-          println("\tclrb");
-          println("\tclra");
-          return true;
-        case 1:
-          return true;
-        case 2:
-          println("\taslb");
-          println("\trola");
-          return true;
-        case 3:
-          println("\taslb");
-          println("\trola");
-          op16_x(off,"addb","adca");
-          return true;
-        case 4:
-          println("\taslb");
-          println("\trola");
-          println("\taslb");
-          println("\trola");
-          return true;
-        case 5:
-          println("\taslb");
-          println("\trola");
-          println("\taslb");
-          println("\trola");
-          op16_x(off,"addb","adca");
-          return true;
-        case 6:
-          println("\taslb");
-          println("\trola");
-          op16_x(off,"addb","adca");
-          println("\taslb");
-          println("\trola");
-          return true;
-        case 7:
-          println("\taslb");
-          println("\trola");
-          println("\taslb");
-          println("\trola");
-          println("\taslb");
-          println("\trola");
-          op16_x(off,"subb","sbca");
-          return true;
-        case 8:
-          println("\taslb");
-          println("\trola");
-          println("\taslb");
-          println("\trola");
-          println("\taslb");
-          println("\trola");
-          return true;
-        case 10:
-          println("\taslb");
-          println("\trola");
-          println("\taslb");
-          println("\trola");
-          op16_x(off,"addb","adca");
+          println("\taddb %s", make_byte_operand(mem, 1));
+          println("\tadca %s", make_byte_operand(mem, 0));
           println("\taslb");
           println("\trola");
           return true;
