@@ -43,7 +43,11 @@ then rm -f out out.bin out.map out.s
      exit 1
 fi
 
-emu6800 6800 ./out.bin ./out.map
+if command -v sim6800z >/dev/null 2>&1; then
+  sim6800z --emu6800 ./out.bin
+else
+  emu6800 6800 ./out.bin ./out.map
+fi
 ret=$?
 
 rm -f out out.bin out.map out.s

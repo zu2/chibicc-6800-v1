@@ -11,7 +11,11 @@ benchmark: all
 all: whetstone.c
 	chibicc ${OPT} -c whetstone.c
 	chibicc ${OPT} -o whet.bin whetstone.o -lm
-	emu6800 6800 whet.bin whet.map
+	if command -v sim6800z >/dev/null 2>&1; then \
+		sim6800z --emu6800 whet.bin; \
+	else \
+		emu6800 6800 whet.bin whet.map; \
+	fi
 
 setup:	whetstone.c
 

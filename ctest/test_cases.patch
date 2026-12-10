@@ -24,7 +24,7 @@ diff --git a/test_cases.sh b/test_cases.sh
 index 7b6c2af..5547c50 100755
 --- a/test_cases.sh
 +++ b/test_cases.sh
-@@ -1,36 +1,27 @@
+@@ -1,36 +1,31 @@
  #!/bin/bash
  
 -run_test_with_supplement0() {
@@ -39,7 +39,11 @@ index 7b6c2af..5547c50 100755
 +		echo -e "\033[31mFAIL\033[m, at test case" $1: $2
 +		exit 1
 +	fi
-+	err=`emu6800 6800 out/task$1.bin out/task$1.map 2>&1 >/dev/null`
++	if command -v sim6800z >/dev/null 2>&1; then
++		err=$(sim6800z --emu6800 "out/task$1.bin" 2>&1 >/dev/null)
++	else
++		err=$(emu6800 6800 "out/task$1.bin" "out/task$1.map" 2>&1 >/dev/null)
++	fi
 +	res=`echo "$err" | sed -n 's/^\*\*\*FAIL \([0-9]*\)$/\1/p'`
 +	if [ -z "$res" ]; then res=0; fi
  	if [ $res -ne $3 ]; then { echo "got:" $res; echo "expected:" $3; echo -e "\033[31mFAIL\033[m, at test case" $1: $2; exit 1; }; else echo -e "\033[32mPASS\033[m"; fi

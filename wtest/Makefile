@@ -21,7 +21,11 @@ regen-err:
 		../chibicc -o out $$i 2> $$f; \
 		if [ -s $$f ]; then continue; fi; \
 		rm -f $$f; \
-		emu6800 6800 out.bin out.map > out.$$i; \
+		if command -v sim6800z >/dev/null 2>&1; then \
+			sim6800z --emu6800 out.bin > out.$$i; \
+		else \
+			emu6800 6800 out.bin out.map > out.$$i; \
+		fi; \
 	done
 	rm -f out out.bin out.map out.s
 

@@ -14,7 +14,7 @@ all: check chibicc lib crt0.o dummyfloat.o crt0_mikbug.o crt0_bm.o crt0_jr100.o 
 
 # lorder6800 runs nm6809
 FUZIXBIN = as6800 ld6800 nm6809
-FUZIXCC  = lorder6800 emu6800 /opt/fcc/lib/copt
+FUZIXCC  = lorder6800 /opt/fcc/lib/copt
 
 .PHONY: check
 check:
@@ -25,6 +25,9 @@ check:
 	for t in $(FUZIXCC); do \
 	  command -v $$t >/dev/null 2>&1 || { echo "Fuzix-Compiler-Kit: $$t not found"; fail=1; }; \
 	done; \
+	if ! command -v sim6800z >/dev/null 2>&1 && ! command -v emu6800 >/dev/null 2>&1; then \
+	  echo "sim6800z or emu6800 not found"; fail=1; \
+	fi; \
 	test -z "$$fail"
 
 lib: chibicc
