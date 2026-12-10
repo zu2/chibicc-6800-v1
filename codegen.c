@@ -4356,7 +4356,6 @@ void gen_expr(Node *node)
   Node *rhs = node->rhs;
   int off;
   int64_t val;
-  char *addr;
 
   switch (node->kind) {
   case ND_ADD: case ND_SUB: case ND_MUL: case ND_DIV:
@@ -4766,11 +4765,12 @@ void gen_expr(Node *node)
       if (node->retval_unused
       &&  node->ty->kind == TY_LONG
       &&  is_long_constant(node->rhs,&val)) {
-        if ((addr = is_var_addr_constant(node->lhs))) {
+        if (test_addr_ext(node->lhs)) {
+          MemOperand *mem = gen_addr_ext(node->lhs);
           uint16_t hi = (uint16_t)(val>>16);
           uint16_t lo = (uint16_t)val;
           println("\tldx #%u",lo);
-          println("\tstx %s+2",addr);
+          println("\tstx %s", make_byte_operand(mem, 2));
           if (lo+1 == hi) {
             println("\tinx");
           } else if (lo-1 == hi) {
@@ -4778,7 +4778,7 @@ void gen_expr(Node *node)
           } else if (hi != lo) {
             println("\tldx #%u",hi);
           }
-          println("\tstx %s",addr);
+          println("\tstx %s", make_byte_operand(mem, 0));
           IX_invalidate();
           return;
         }
@@ -4803,23 +4803,23 @@ void gen_expr(Node *node)
           return;
         }
       }
-      if ((addr = is_var_addr_constant(node->lhs))) {
-        if (node->retval_unused) {
-          char *src = is_var_addr_constant(skip_empty_cast(node->rhs));
-          if (src) {
-            println("\tldx %s+2",src);
-            println("\tstx %s+2",addr);
-            println("\tldx %s",src);
-            println("\tstx %s",addr);
-            IX_invalidate();
-            return;
-          }
+      if (test_addr_ext(node->lhs)) {
+        MemOperand *mem = gen_addr_ext(node->lhs);
+        if (node->retval_unused
+        &&  test_addr_ext(skip_empty_cast(node->rhs))) {
+          MemOperand *src = gen_addr_ext(skip_empty_cast(node->rhs));
+          println("\tldx %s", make_byte_operand(src, 2));
+          println("\tstx %s", make_byte_operand(mem, 2));
+          println("\tldx %s", make_byte_operand(src, 0));
+          println("\tstx %s", make_byte_operand(mem, 0));
+          IX_invalidate();
+          return;
         }
         gen_expr(node->rhs);
         println("\tldx @long+2");
-        println("\tstx %s+2",addr);
+        println("\tstx %s", make_byte_operand(mem, 2));
         println("\tldx @long");
-        println("\tstx %s",addr);
+        println("\tstx %s", make_byte_operand(mem, 0));
         IX_invalidate();
         return;
       }
