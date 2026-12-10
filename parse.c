@@ -1558,7 +1558,7 @@ static Node *lvar_initializer(Token **rest, Token *tok, Obj *var) {
   case TY_STRUCT:
   case TY_UNION:
     lhs = new_node(ND_MEMZERO, tok);
-    lhs->var = var;
+    lhs->lhs = new_var_node(var, tok);
 
     return new_binary(ND_COMMA, lhs, rhs, tok);
   }

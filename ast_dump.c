@@ -351,7 +351,7 @@ static void ast_dump(Node *node)
     return;
 //46   ND_MEMZERO,   // Zero-clear a stack variable
   case ND_MEMZERO:
-    printout("(ND_MEMZERO %s %d)",node->var->name,node->var->ty->size);
+    printout("(ND_MEMZERO %s %d)",node->lhs->var->name,node->lhs->var->ty->size);
     return;
   case ND_ASM:
     printout("(ND_ASM \"%s\")\n; ",node->asm_str);

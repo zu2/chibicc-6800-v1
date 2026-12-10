@@ -5005,89 +5005,63 @@ void gen_expr(Node *node)
     return;
   case ND_MEMZERO:
     // `rep stosb` is equivalent to `memset(%rdi, %al, %rcx)`.
-    if (node->var->ty->size == 0)
+    if (node->lhs->var->ty->size == 0)
       return;
-    if (node->var->name) {
+    if (node->lhs->var->name) {
       println("; ND_MEMZERO %s size=%d, offset=%d,  %s %s %d",
-                 node->var->name, node->var->ty->size, node->var->offset,
+                 node->lhs->var->name, node->lhs->var->ty->size, node->lhs->var->offset,
                  __func__, __FILE__, __LINE__);
     }else{
-      println("; ND_MEMZERO %s (noname) size=%d, offset=%d,  %s %s %d",
-                 node->var->name, node->var->ty->size, node->var->offset,
+      println("; ND_MEMZERO (noname) size=%d, offset=%d,  %s %s %d",
+                 node->lhs->var->ty->size, node->lhs->var->offset,
                  __func__, __FILE__, __LINE__);
     }
-    if (!node->var->is_local) {
-      ldx_IMM_VAR(node->var->name);
+    if (!node->lhs->var->is_local) {
+      MemOperand *mem = gen_addr_ext(node->lhs);
+      MemOperand imm = {.kind = MEM_IMM, .base = mem->base, .off = mem->off};
+      ldx_mem(&imm);
       println("\tclrb");
       int c = count();
       println("L_memzero_%d:", c);
       println("\tstab 0,x");
       println("\tinx");
-      println("\tcpx #_%s+%d",node->var->name,node->var->ty->size);
+      imm.off += node->lhs->var->ty->size;
+      cpx_mem(&imm);
       println("\tbne L_memzero_%d", c);
       IX_invalidate();
-    }else if (node->var->ty->size <= 6
-    && node->var->ty->size + node->var->offset < 256) {
-      ldx_bp();
+    }else if (node->lhs->var->ty->size <= 6
+    && node->lhs->var->ty->size + node->lhs->var->offset < 256) {
+      MemOperand *mem = gen_addr_to_ext_ix(node->lhs);
       println("\tclrb");
-      for (int i=0; i<node->var->ty->size; i++){
-        println("\tstab %d,x",node->var->offset+i);
+      for (int i=0; i<node->lhs->var->ty->size; i++){
+        println("\tstab %lld,x",(long long)(mem->off+i));
       }
-    } else if (node->var->ty->size/2 > 255) {
+    } else if (node->lhs->var->ty->size/2 > 255) {
       // decb cannot count more than 255 rounds
-      ldd_i(node->var->ty->size);
+      ldd_i(node->lhs->var->ty->size);
       push();
       ldd_i(0);
       push();
-      println("\tldab @bp+1");
-      println("\tldaa @bp");
-      if (node->var->offset) {
-        println("\taddb #<%d",node->var->offset);
-        println("\tadca #>%d",node->var->offset);
-      }
+      gen_addr(node->lhs);
       println("\tjsr _memset");
       IX_invalidate();
       remove_args(4);
-    } else if (node->var->offset < 255) {
-      ldx_bp();
-      println("\tclra");
-      if (node->var->ty->size>=2) {
-        ldab_i(node->var->ty->size/2);
-        int c = count();
-        println("L_memzero_%d:", c);
-        println("\tstaa %d,x",node->var->offset);
-        println("\tstaa %d,x",node->var->offset+1);
-        println("\tinx");
-        println("\tinx");
-        println("\tdecb");
-        println("\tbne L_memzero_%d", c);
-      }
-      if (node->var->ty->size % 2) {
-        println("\tstaa %d,x",node->var->offset);
-      }
-      IX_invalidate();
     } else {
-      println("\tldab @bp+1");
-      println("\tldaa @bp");
-      if (node->var->offset) {
-        println("\taddb #<%d",node->var->offset);
-        println("\tadca #>%d",node->var->offset);
-      }
-      tfr_dx();
+      MemOperand *mem = gen_addr_to_ext_ix(node->lhs);
       println("\tclra");
-      if (node->var->ty->size>=2) {
-        ldab_i(node->var->ty->size/2);
+      if (node->lhs->var->ty->size>=2) {
+        ldab_i(node->lhs->var->ty->size/2);
         int c = count();
         println("L_memzero_%d:", c);
-        println("\tstaa 0,x");
-        println("\tstaa 1,x");
+        println("\tstaa %lld,x",(long long)mem->off);
+        println("\tstaa %lld,x",(long long)(mem->off+1));
         println("\tinx");
         println("\tinx");
         println("\tdecb");
         println("\tbne L_memzero_%d", c);
       }
-      if (node->var->ty->size % 2) {
-        println("\tstaa 0,x");
+      if (node->lhs->var->ty->size % 2) {
+        println("\tstaa %lld,x",(long long)mem->off);
       }
       IX_invalidate();
     }
