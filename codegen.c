@@ -1369,13 +1369,22 @@ static bool get_addr_ext(Node *node, MemOperand *mem)
   }
   if (base->kind == ND_ADDR
   &&  (is_global_var(base->lhs) || is_global_array(base->lhs))) {
-    *mem = (MemOperand){.kind = MEM_EXT, .base = format("_%s", base->lhs->var->name), .off = off};
+
+    if (off < 0) return false;
+
+    *mem = (MemOperand){.kind = MEM_EXT, 
+                        .base = format("_%s", base->lhs->var->name),
+                         .off = off};
     return true;
   }
+
   if (base->kind == ND_NUM) {
-    *mem = (MemOperand){.kind = MEM_EXT, .base = NULL, .off = (uint16_t)(base->val + off)};
+    *mem = (MemOperand){.kind = MEM_EXT,
+                        .base = NULL,
+                        .off = (uint16_t)(base->val + off)};
     return true;
   }
+
   return false;
 }
 
@@ -1401,6 +1410,7 @@ static bool get_addr_imm(Node *node, MemOperand *mem)
   &&  !(base->lhs->kind == ND_VAR && base->lhs->ty->kind == TY_FUNC)) {
     return false;
   }
+  if (off < 0) return false;
 
   *mem = (MemOperand){.kind = MEM_IMM, .base = format("_%s", base->lhs->var->name), .off = off};
   return true;
