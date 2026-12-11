@@ -842,13 +842,6 @@ bool gen_jump_if_false(Node *node, char *if_false)
       println("\tjeq %s", if_false);
       return true;
     }
-    if (test_addr_x_off(node)) {
-      int off = gen_addr_x_off(node);
-      ldx_nX(off);
-      println("\tcpx #0");
-      println("\tjeq %s", if_false);
-      return true;
-    }
   }
 
   if (gen_range_jump_16bit(node, if_false, false))
@@ -1009,22 +1002,6 @@ bool gen_jump_if_false(Node *node, char *if_false)
          && (node->kind==ND_EQ || node->kind==ND_NE)
          && (test_expr_x(lhs))) {
       gen_expr_x(lhs);
-      println("\tcpx #%ld",val);
-      switch(node->kind) {
-      case ND_EQ:
-        println("\tjne %s", if_false);
-        return true;
-      case ND_NE:
-        println("\tjeq %s", if_false);
-        return true;
-      default: ;
-        assert(0);    // It's strange to fail
-      }
-  } else if (is_integer_constant(rhs,&val)
-         && (node->kind==ND_EQ || node->kind==ND_NE)
-         && (test_addr_x_off(lhs))) {
-      int off = gen_addr_x_off(lhs);
-      ldx_nX(off);
       println("\tcpx #%ld",val);
       switch(node->kind) {
       case ND_EQ:
@@ -1698,13 +1675,6 @@ bool gen_jump_if_true(Node *node, char *if_true)
       println("\tjne %s", if_true);
       return true;
     }
-    if (test_addr_x_off(node)) {
-      int off = gen_addr_x_off(node);
-      ldx_nX(off);
-      println("\tcpx #0");
-      println("\tjne %s", if_true);
-      return true;
-    }
   }
 
   if (gen_range_jump_16bit(node, if_true, true))
@@ -1866,22 +1836,6 @@ bool gen_jump_if_true(Node *node, char *if_true)
          && (node->kind==ND_EQ || node->kind==ND_NE)
          && (test_expr_x(lhs))) {
       gen_expr_x(lhs);
-      println("\tcpx #%ld",val);
-      switch(node->kind) {
-      case ND_EQ:
-        println("\tjeq %s", if_true);
-        return true;
-      case ND_NE:
-        println("\tjne %s", if_true);
-        return true;
-      default: ;
-        assert(0);    // It's strange to fail
-      }
-  } else if (is_integer_constant(rhs,&val)
-         && (node->kind==ND_EQ || node->kind==ND_NE)
-         && (test_addr_x_off(lhs))) {
-      int off = gen_addr_x_off(lhs);
-      ldx_nX(off);
       println("\tcpx #%ld",val);
       switch(node->kind) {
       case ND_EQ:

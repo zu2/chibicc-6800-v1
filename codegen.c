@@ -4735,9 +4735,6 @@ void gen_expr(Node *node)
             }
             println("\tstab %d,x", off+nth);
           }
-          if (is_global_var(node->lhs)) {
-            invalidate_ext(node->lhs);
-          }
           return;
         }
       }
@@ -4765,9 +4762,6 @@ void gen_expr(Node *node)
         gen_expr(node->rhs);
         off = gen_addr_x_off(node->lhs);
         store32x(off);
-        if (is_global_var(node->lhs)) {
-          invalidate_ext(node->lhs);
-        }
         return;
       }
       gen_addr(node->lhs);
