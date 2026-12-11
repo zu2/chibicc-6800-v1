@@ -1489,9 +1489,9 @@ static bool gen_expr_x_sub(Node *node,bool test)
         return true;
       }
     }
-    if (test_addr_x_off(node)) {
+    if (test_addr_ix(node)) {
       if (test) return true;
-      ldx_nX(gen_addr_x_off(node));
+      ldx_nX(gen_addr_ix(node)->off);
       return true;
     }
     return false;
@@ -1502,9 +1502,9 @@ static bool gen_expr_x_sub(Node *node,bool test)
       gen_ldx_ext(node);
       return true;
     }
-    if (test_addr_x_off(node)) {
+    if (test_addr_ix(node)) {
       if (test) return true;
-      ldx_nX(gen_addr_x_off(node));
+      ldx_nX(gen_addr_ix(node)->off);
       return true;
     }
     if (node->kind == ND_DEREF && test_expr_x(lhs)) {
@@ -1528,7 +1528,7 @@ static bool gen_expr_x_sub(Node *node,bool test)
       inx_dex(val);
       gen_stx_ext(lhs);
     } else if (abs(val)==1
-    &&  test_addr_x_off(lhs)) {
+    &&  test_addr_ix(lhs)) {
       if (test) return true;
       MemOperand *mem = gen_addr_ix(lhs);
       incdec16_mem(mem,val);
@@ -1572,11 +1572,11 @@ static bool gen_expr_x_sub(Node *node,bool test)
     return false;
   case ND_SHLEQ:
     if (is_int16_or_ptr(node->ty)
-    &&  test_addr_x_off(node->lhs)
+    &&  test_addr_ix(node->lhs)
     &&  is_integer_constant(node->rhs,&val)
     &&  val==1) {
       if (test) return true;
-      int off = gen_addr_x_off(node->lhs);
+      int off = gen_addr_ix(node->lhs)->off;
       op16_x(off,"asl","rol");
       ldx_nX(off);
       return true;
@@ -1585,11 +1585,11 @@ static bool gen_expr_x_sub(Node *node,bool test)
 //  (>>= ty_ushort (ND_VAR ty_ushort t +4 ) (ND_NUM TY_CHAR(2) 1))
   case ND_SHREQ:
     if (is_int16_or_ptr(node->ty)
-    &&  test_addr_x_off(node->lhs)
+    &&  test_addr_ix(node->lhs)
     &&  is_integer_constant(node->rhs,&val)
     &&  val==1) {
       if (test) return true;
-      int off = gen_addr_x_off(node->lhs);
+      int off = gen_addr_ix(node->lhs)->off;
       if (node->lhs->ty->is_unsigned) {
         println("\tlsr %d,x",off);
         println("\tror %d,x",off+1);
@@ -1818,7 +1818,7 @@ void gen_expr_d(Node *node)
 }
 
 
-static MemOperand *gen_addr_x_off_sub(Node *node,bool test)
+static MemOperand *gen_addr_ix_sub(Node *node,bool test)
 {
 //Node *rhs = node->rhs;
 
@@ -1858,17 +1858,7 @@ static MemOperand *gen_addr_x_off_sub(Node *node,bool test)
     return NULL;
   }
   if (test) return NULL;
-  error_tok(node->tok, "not an lvalue at gen_addr_x_off, node->kind %d",node->kind);
-}
-
-int gen_addr_x_off(Node *node)
-{
-  return gen_addr_x_off_sub(node,false)->off;
-}
-
-bool test_addr_x_off(Node *node)
-{
-  return gen_addr_x_off_sub(node,true) != NULL;
+  error_tok(node->tok, "not an lvalue at gen_addr_ix, node->kind %d",node->kind);
 }
 
 MemOperand *gen_addr_ext(Node *node)
@@ -1893,12 +1883,12 @@ bool test_addr_imm(Node *node)
 
 MemOperand *gen_addr_ix(Node *node)
 {
-  return gen_addr_x_off_sub(node,false);
+  return gen_addr_ix_sub(node,false);
 }
 
 bool test_addr_ix(Node *node)
 {
-  return test_addr_x_off(node);
+  return gen_addr_ix_sub(node,true) != NULL;
 }
 
 MemOperand *gen_addr_ext_ix(Node *node)
@@ -2074,7 +2064,7 @@ static void gen_shr_mem(const MemOperand *mem, Type *ty, int val)
 
 static MemOperand *gen_addr_to_ix(Node *node)
 {
-  if (test_addr_x_off(node)) {
+  if (test_addr_ix(node)) {
     return gen_addr_ix(node);
   }
 
@@ -2277,8 +2267,8 @@ void load_var(Node *node)
     return;
   }
 
-  if (test_addr_x_off(node)) {
-    int off = gen_addr_x_off(node);
+  if (test_addr_ix(node)) {
+    int off = gen_addr_ix(node)->off;
     load_x(node->ty, off);
     return;
   }
@@ -2787,8 +2777,8 @@ static void push_args2(Node *args,Type *param_ty,bool is_variadic)
       gen_direct_pushl(u.u32);
     }else if (args->pass_by_stack
           &&  args->ty->kind == TY_FLOAT
-          &&  test_addr_x_off(args)){
-      int off = gen_addr_x_off(args);
+          &&  test_addr_ix(args)){
+      int off = gen_addr_ix(args)->off;
       pushlx(off);
     }else{
       gen_expr(args);
@@ -2805,8 +2795,8 @@ static void push_args2(Node *args,Type *param_ty,bool is_variadic)
     int64_t val;
     if (is_long_constant(args,&val)) {
       gen_direct_pushl(val);
-    }else if (test_addr_x_off(skip_empty_cast(args))){
-      int off = gen_addr_x_off(skip_empty_cast(args));
+    }else if (test_addr_ix(skip_empty_cast(args))){
+      int off = gen_addr_ix(skip_empty_cast(args))->off;
       pushlx(off);
     }else{
       gen_expr(args);
@@ -3056,9 +3046,9 @@ static void gen_opeq32(Node *node)
   default: assert(0);
   }
 
-  if (test_addr_x_off(node->lhs)) {
+  if (test_addr_ix(node->lhs)) {
     gen_expr(node->rhs);
-    int off = gen_addr_x_off(node->lhs);
+    int off = gen_addr_ix(node->lhs)->off;
     if (off == 0) {
       println("\tjsr __%s32x_store32x", op);
     } else if (off <= 255) {
@@ -3358,17 +3348,17 @@ static void opeq(Node *node)
   case ND_ADDEQ: {
     switch(node->ty->kind) {
     case TY_LONG:
-      if (test_addr_x_off(lhs)) {
+      if (test_addr_ix(lhs)) {
         int64_t v;
 
         if (node->retval_unused
         &&  is_long_constant(rhs,&v)) {
           if (v==1 || v==-1) {
-            op32x(v==1 ? "inc" : "dec", gen_addr_x_off(lhs));
+            op32x(v==1 ? "inc" : "dec", gen_addr_ix(lhs)->off);
             return;
           }
           if (!opt('O','s')) {
-            gen_opeq32_addsub(node, gen_addr_x_off(lhs), v);
+            gen_opeq32_addsub(node, gen_addr_ix(lhs)->off, v);
             return;
           }
         }
@@ -3441,17 +3431,17 @@ static void opeq(Node *node)
   case ND_SUBEQ: {
     switch(node->ty->kind) {
     case TY_LONG:
-      if (test_addr_x_off(lhs)) {
+      if (test_addr_ix(lhs)) {
         int64_t v;
 
         if (node->retval_unused
         && is_long_constant(rhs,&v)) {
           if (v==1 || v==-1) {
-            op32x(v==1 ? "dec" : "inc", gen_addr_x_off(lhs));
+            op32x(v==1 ? "dec" : "inc", gen_addr_ix(lhs)->off);
             return;
           }
           if (!opt('O','s')) {
-            gen_opeq32_addsub(node, gen_addr_x_off(lhs), v);
+            gen_opeq32_addsub(node, gen_addr_ix(lhs)->off, v);
             return;
           }
         }
@@ -3622,14 +3612,14 @@ static void opeq(Node *node)
         store(node->ty);
         return;
       }
-      if (test_addr_x_off(rhs)) {
+      if (test_addr_ix(rhs)) {
         gen_addr(lhs);
         push();
         println("\ttsx");
         println("\tldx 0,x");
         IX_invalidate();
         load32x(0);
-        int off = gen_addr_x_off(rhs);
+        int off = gen_addr_ix(rhs)->off;
         if (off == 0) {
           if (rhs->ty->is_unsigned) {
             println("\tjsr __div32x32ux");
@@ -3810,14 +3800,14 @@ static void opeq(Node *node)
         store(node->ty);
         return;
       }
-      if (test_addr_x_off(rhs)) {
+      if (test_addr_ix(rhs)) {
         gen_addr(lhs);
         push();
         println("\ttsx");
         println("\tldx 0,x");
         IX_invalidate();
         load32x(0);
-        int off = gen_addr_x_off(rhs);
+        int off = gen_addr_ix(rhs)->off;
         if (off == 0) {
           if (rhs->ty->is_unsigned) {
             println("\tjsr __rem32x32ux");
@@ -3943,12 +3933,12 @@ static void opeq(Node *node)
   case ND_XOREQ: {
     switch(node->ty->kind) {
     case TY_LONG: // long op= rhs
-      if (test_addr_x_off(lhs)) {
+      if (test_addr_ix(lhs)) {
         int64_t v;
         if (!opt('O','s')
         &&  node->retval_unused
         &&  is_long_constant(rhs,&v)) {
-          gen_opeq32_bitop(node->kind, gen_addr_x_off(lhs), v);
+          gen_opeq32_bitop(node->kind, gen_addr_ix(lhs)->off, v);
           return;
         }
       }
@@ -4571,7 +4561,7 @@ void gen_expr(Node *node)
     // (ND_DEREF ty_uchar (ND_POST_INCDEC (ND_VAR TY_PTR(10) src +8 ) 1)))
     if (node->lhs->kind == ND_POST_INCDEC
     &&  (is_int8(node->ty) || is_int16_or_ptr(node->ty))
-    &&  test_addr_x_off(node->lhs->lhs)
+    &&  test_addr_ix(node->lhs->lhs)
     &&  node->lhs->lhs->ty->kind == TY_PTR
     &&  is_integer_constant(node->lhs->rhs,&val)) {
       if (is_global_var(node->lhs->lhs) && abs(val)<=2) {
@@ -4602,7 +4592,7 @@ void gen_expr(Node *node)
     &&  (is_int8(node->ty) || is_int16_or_ptr(node->ty))
     &&  lhs->lhs->ty->kind == TY_PTR
     && !is_global_var(lhs->lhs)
-    &&  test_addr_x_off(lhs->lhs)
+    &&  test_addr_ix(lhs->lhs)
     &&  is_integer_constant(lhs->rhs,&val)
     &&  abs(val)<=2) {
       MemOperand *mem = gen_addr_ix(lhs->lhs);
@@ -4659,12 +4649,12 @@ void gen_expr(Node *node)
     Node *rhs = node->rhs;
 
     if (node->lhs->ty->kind == TY_STRUCT || node->lhs->ty->kind == TY_UNION) {
-      if (test_addr_x_off(node->lhs)) {
+      if (test_addr_ix(node->lhs)) {
         gen_addr(node->rhs);
         if (!node->retval_unused) {
           push();
         }
-        int off = gen_addr_x_off(node->lhs);
+        int off = gen_addr_ix(node->lhs)->off;
         store_x(node->ty, off);
         if (!node->retval_unused) {
           pop();
@@ -4720,9 +4710,9 @@ void gen_expr(Node *node)
           IX_invalidate();
           return;
         }
-        if (test_addr_x_off(node->lhs)) {
+        if (test_addr_ix(node->lhs)) {
           int b_imm_val = -1;
-          off = gen_addr_x_off(node->lhs);
+          off = gen_addr_ix(node->lhs)->off;
           for (int nth = 3; nth >= 0; nth--) {
             uint8_t imm = (val >> ((3-nth)*8)) & 0xFF;
             if (imm == 0) {
@@ -4758,9 +4748,9 @@ void gen_expr(Node *node)
         IX_invalidate();
         return;
       }
-      if (test_addr_x_off(node->lhs)) {
+      if (test_addr_ix(node->lhs)) {
         gen_expr(node->rhs);
-        off = gen_addr_x_off(node->lhs);
+        off = gen_addr_ix(node->lhs)->off;
         store32x(off);
         return;
       }
@@ -5175,12 +5165,12 @@ void gen_expr(Node *node)
         }
         return;
       }
-      if (test_addr_x_off(lhs)) {
+      if (test_addr_ix(lhs)) {
         gen_expr(rhs);
         if (opt('O','2') && can_direct_long_rsub(node)) {
           gen_direct_long_rsub(node);
         }else{
-          op32x("rsub", gen_addr_x_off(lhs));
+          op32x("rsub", gen_addr_ix(lhs)->off);
         }
         return;
       }
@@ -5239,9 +5229,9 @@ void gen_expr(Node *node)
         IX_invalidate();
         return;
       }
-      if (test_addr_x_off(rhs)) {
+      if (test_addr_ix(rhs)) {
         gen_expr(lhs);
-        int off = gen_addr_x_off(rhs);
+        int off = gen_addr_ix(rhs)->off;
         if (off == 0) {
           println("\tjsr __mul32x32x");
         }else if (off <= 255) {
@@ -5256,8 +5246,8 @@ void gen_expr(Node *node)
       }
       if (node->lhs->kind == ND_NUM) {
         gen_direct_pushl(node->lhs->val);
-      }else if (test_addr_x_off(node->lhs)){
-        int off = gen_addr_x_off(node->lhs);
+      }else if (test_addr_ix(node->lhs)){
+        int off = gen_addr_ix(node->lhs)->off;
         pushlx(off);
       }else{
         gen_expr(node->lhs);
@@ -5281,9 +5271,9 @@ void gen_expr(Node *node)
         IX_invalidate();
         return;
       }
-      if (test_addr_x_off(rhs)) {
+      if (test_addr_ix(rhs)) {
         gen_expr(lhs);
-        int off = gen_addr_x_off(rhs);
+        int off = gen_addr_ix(rhs)->off;
         if (off == 0) {
           if (node->ty->is_unsigned) {
             println("\tjsr __div32x32ux");
@@ -5331,9 +5321,9 @@ void gen_expr(Node *node)
         IX_invalidate();
         return;
       }
-      if (test_addr_x_off(rhs)) {
+      if (test_addr_ix(rhs)) {
         gen_expr(lhs);
-        int off = gen_addr_x_off(rhs);
+        int off = gen_addr_ix(rhs)->off;
         if (off == 0) {
           if (node->ty->is_unsigned) {
             println("\tjsr __rem32x32ux");
@@ -5419,9 +5409,9 @@ void gen_expr(Node *node)
         }
         return;
       }
-      if (test_addr_x_off(rhs)) {
+      if (test_addr_ix(rhs)) {
         gen_expr(lhs);
-        int off = gen_addr_x_off(rhs);
+        int off = gen_addr_ix(rhs)->off;
         if (off == 0) {
           println("\tjsr __%s32%sx",op,sc);
           if (node->kind == ND_EQ || node->kind == ND_NE) {
@@ -5567,9 +5557,9 @@ void gen_expr(Node *node)
 //  &&  !node->rhs->ty->is_unsigned
     &&  is_int8(node->rhs->lhs->ty)
     &&  !node->rhs->lhs->ty->is_unsigned
-    &&  test_addr_x_off(node->rhs->lhs)) {
+    &&  test_addr_ix(node->rhs->lhs)) {
       gen_expr(node->lhs);
-      off = gen_addr_x_off(node->rhs->lhs);
+      off = gen_addr_ix(node->rhs->lhs)->off;
       char *label = new_jump_label();
       println("\ttst %d,x",off);
       println("\tbpl %s",label);
@@ -5584,9 +5574,9 @@ void gen_expr(Node *node)
     &&  is_integer_constant(node->lhs->rhs, &val)
     &&  val==2
     &&  is_int16(node->lhs->lhs->ty)
-    &&  test_addr_x_off(node->lhs->lhs)) {
+    &&  test_addr_ix(node->lhs->lhs)) {
       gen_expr(node->rhs);
-      off = gen_addr_x_off(node->lhs->lhs);
+      off = gen_addr_ix(node->lhs->lhs)->off;
       op16_x(off,"addb","adca");
       op16_x(off,"addb","adca");
       return;
@@ -5599,9 +5589,9 @@ void gen_expr(Node *node)
     &&  val==2
     &&  is_int8(node->lhs->lhs->lhs->ty)
     &&  node->lhs->lhs->lhs->ty->is_unsigned
-    &&  test_addr_x_off(node->lhs->lhs->lhs)) {
+    &&  test_addr_ix(node->lhs->lhs->lhs)) {
       gen_expr(node->rhs);
-      off = gen_addr_x_off(node->lhs->lhs->lhs);
+      off = gen_addr_ix(node->lhs->lhs->lhs)->off;
       println("\taddb %d,x",off);
       println("\tadca #0");
       println("\taddb %d,x",off);
@@ -5795,9 +5785,9 @@ void gen_expr(Node *node)
     &&  is_integer_constant(node->rhs->rhs, &val)
     &&  val==2
     &&  is_int16(node->rhs->lhs->ty)
-    &&  test_addr_x_off(node->rhs->lhs)) {
+    &&  test_addr_ix(node->rhs->lhs)) {
       gen_expr(node->lhs);
-      off = gen_addr_x_off(node->rhs->lhs);
+      off = gen_addr_ix(node->rhs->lhs)->off;
       op16_x(off,"subb","sbca");
       op16_x(off,"subb","sbca");
       return;
@@ -5807,9 +5797,9 @@ void gen_expr(Node *node)
 //  &&  !node->rhs->ty->is_unsigned
     &&  is_int8(node->rhs->lhs->ty)
     &&  !node->rhs->lhs->ty->is_unsigned
-    &&  test_addr_x_off(node->rhs->lhs)) {
+    &&  test_addr_ix(node->rhs->lhs)) {
       gen_expr(node->lhs);
-      off = gen_addr_x_off(node->rhs->lhs);
+      off = gen_addr_ix(node->rhs->lhs)->off;
       char *label = new_jump_label();
       println("\ttst %d,x",off);
       println("\tbpl %s",label);
@@ -5824,9 +5814,9 @@ void gen_expr(Node *node)
 //  &&  !node->lhs->ty->is_unsigned
     &&  is_int8(node->lhs->lhs->ty)
     &&  !node->lhs->lhs->ty->is_unsigned
-    &&  test_addr_x_off(node->lhs->lhs)) {
+    &&  test_addr_ix(node->lhs->lhs)) {
       gen_expr(node->rhs);
-      off = gen_addr_x_off(node->lhs->lhs);
+      off = gen_addr_ix(node->lhs->lhs)->off;
       char *label = new_jump_label();
       println("\ttst %d,x",off);
       println("\tbpl %s",label);

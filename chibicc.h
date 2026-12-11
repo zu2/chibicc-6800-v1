@@ -582,8 +582,6 @@ bool test_expr_x_off(Node *node);
 bool test_expr_x(Node *node);
 bool test_expr_d(Node *node);
 void gen_expr_d(Node *node);
-int gen_addr_x_off(Node *node);
-bool test_addr_x_off(Node *node);
 MemOperand *gen_addr_ext(Node *node);
 bool test_addr_ext(Node *node);
 MemOperand *gen_addr_imm(Node *node);

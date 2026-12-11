@@ -83,9 +83,9 @@ void gen_expr_float(Node *node)
       println("\tjsr __addf32x");
       IX_invalidate();
       return;
-    }else if (test_addr_x_off(node->rhs)) {
+    }else if (test_addr_ix(node->rhs)) {
       gen_expr(node->lhs);
-      int off = gen_addr_x_off(node->rhs);
+      int off = gen_addr_ix(node->rhs)->off;
       if (off==0) {
         println("\tjsr __addf32x");
       }else if (1<=off && off<=255) {
@@ -113,9 +113,9 @@ void gen_expr_float(Node *node)
       println("\tjsr __subf32x");
       IX_invalidate();
       return;
-    }else if (test_addr_x_off(node->rhs)) {
+    }else if (test_addr_ix(node->rhs)) {
       gen_expr(node->lhs);
-      int off = gen_addr_x_off(node->rhs);
+      int off = gen_addr_ix(node->rhs)->off;
       if (off==0) {
         println("\tjsr __subf32x");
       }else if (1<=off && off<=255) {
@@ -164,9 +164,9 @@ void gen_expr_float(Node *node)
       IX_invalidate();
       return;
     }
-    if (test_addr_x_off(node->rhs)) {
+    if (test_addr_ix(node->rhs)) {
       gen_expr(node->lhs);
-      int off = gen_addr_x_off(node->rhs);
+      int off = gen_addr_ix(node->rhs)->off;
       if (off==0) {
         println("\tjsr __mulf32x");
       }else if (1<=off && off<=255) {
@@ -215,9 +215,9 @@ void gen_expr_float(Node *node)
       IX_invalidate();
       return;
     }
-    if (test_addr_x_off(node->rhs)) {
+    if (test_addr_ix(node->rhs)) {
       gen_expr(node->lhs);
-      int off = gen_addr_x_off(node->rhs);
+      int off = gen_addr_ix(node->rhs)->off;
       if (off==0) {
         println("\tjsr __divf32x");
       }else if (1<=off && off<=255) {
@@ -264,9 +264,9 @@ void gen_expr_float(Node *node)
       gen_expr(node->lhs);
       ldx_label(float_literal_label(fval));
       println("\tjsr __cmpf32x");
-    }else if (test_addr_x_off(node->rhs)) {
+    }else if (test_addr_ix(node->rhs)) {
       gen_expr(node->lhs);
-      cmpf32x(gen_addr_x_off(node->rhs));
+      cmpf32x(gen_addr_ix(node->rhs)->off);
     }else{
       gen_expr(node->rhs);	// xmm1
       pushf();

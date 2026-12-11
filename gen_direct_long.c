@@ -18,7 +18,7 @@ static int long_location_type(Node *node)
   if (node->kind == ND_VAR) {
     if (node->var->ty->kind == TY_VLA)
       return 0;
-    if (node->var->is_local && test_addr_x_off(node))
+    if (node->var->is_local && test_addr_ix(node))
       return 2;
   }
   if (test_addr_ext(node)) {
@@ -256,7 +256,7 @@ void gen_direct_long(Node *node)
     return;
   }
 
-  roff = gen_addr_x_off(rhs);
+  roff = gen_addr_ix(rhs)->off;
   if (opt('O','s')) {
     op32x(op, roff);
     return;
@@ -302,8 +302,8 @@ bool gen_direct_long2(Node *node)
   if (L == 1) is_long_constant(lhs,&lv);
   if (R == 1) is_long_constant(rhs,&rv);
 
-  if (L==2 || L==4) loff = gen_addr_x_off(lhs);
-  if (R==2 || R==4) roff = gen_addr_x_off(rhs);
+  if (L==2 || L==4) loff = gen_addr_ix(lhs)->off;
+  if (R==2 || R==4) roff = gen_addr_ix(rhs)->off;
   if (L==3)         lmem = gen_addr_ext(lhs);
   if (R==3)         rmem = gen_addr_ext(rhs);
 
@@ -361,7 +361,7 @@ void gen_direct_long_rsub(Node *node)
   assert(node->kind == ND_SUB);
 
   if (L == 1) is_long_constant(lhs,&lv);
-  if (L==2 || L==4) loff = gen_addr_x_off(lhs);
+  if (L==2 || L==4) loff = gen_addr_ix(lhs)->off;
   if (L==3)         lmem = gen_addr_ext(lhs);
 
   for (int i = 3; i >= 0; i--) {

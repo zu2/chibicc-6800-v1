@@ -610,9 +610,9 @@ static bool gen_jump_if_false_float(Node *node, char *if_false)
       }
       ldx_label(float_literal_label(fval));
       println("\tjsr __cmpf32x");
-    }else if (test_addr_x_off(node->rhs)) {
+    }else if (test_addr_ix(node->rhs)) {
       gen_expr(node->lhs);
-      cmpf32x(gen_addr_x_off(node->rhs));
+      cmpf32x(gen_addr_ix(node->rhs)->off);
     }else{
       gen_expr(node->rhs);
       pushf();
@@ -690,8 +690,8 @@ static bool gen_jump_if_false_long(Node *node, char *if_false)
       }
       break;
     }
-    if ((kind == ND_LT || kind == ND_GE) && test_addr_x_off(v)) {
-      println("\tldab %d,x", gen_addr_x_off(v));
+    if ((kind == ND_LT || kind == ND_GE) && test_addr_ix(v)) {
+      println("\tldab %d,x", (int)gen_addr_ix(v)->off);
       println("\t%s %s", (kind == ND_LT)? "jpl": "jmi", if_false);
       return true;
     }
@@ -746,9 +746,9 @@ static bool gen_jump_if_false_long(Node *node, char *if_false)
     if (node->kind == ND_EQ || node->kind == ND_NE) {
       IX_invalidate();
     }
-  }else if (test_addr_x_off(rhs)) {
+  }else if (test_addr_ix(rhs)) {
     gen_expr(lhs);
-    int off = gen_addr_x_off(rhs);
+    int off = gen_addr_ix(rhs)->off;
     if (off == 0) {
       println("\tjsr __%s32%sx",op,sc);
       if (node->kind == ND_EQ || node->kind == ND_NE) {
@@ -811,9 +811,9 @@ bool gen_jump_if_false(Node *node, char *if_false)
   }
   if (node->kind == ND_PRE_INCDEC
   &&  lhs->ty->kind == TY_CHAR
-  &&  test_addr_x_off(lhs)) {
+  &&  test_addr_ix(lhs)) {
     assert(rhs->val == 1 || rhs->val == -1);
-    int off = gen_addr_x_off(lhs);
+    int off = gen_addr_ix(lhs)->off;
     if (rhs->val == 1) {
       println("\tinc %d,x", off);
     } else {
@@ -1443,9 +1443,9 @@ static bool gen_jump_if_true_float(Node *node, char *if_true)
       }
       ldx_label(float_literal_label(fval));
       println("\tjsr __cmpf32x");
-    }else if (test_addr_x_off(node->rhs)) {
+    }else if (test_addr_ix(node->rhs)) {
       gen_expr(node->lhs);
-      cmpf32x(gen_addr_x_off(node->rhs));
+      cmpf32x(gen_addr_ix(node->rhs)->off);
     }else{
       gen_expr(node->rhs);
       pushf();
@@ -1523,8 +1523,8 @@ static bool gen_jump_if_true_long(Node *node, char *if_true)
       }
       break;
     }
-    if ((kind == ND_LT || kind == ND_GE) && test_addr_x_off(v)) {
-      println("\tldab %d,x", gen_addr_x_off(v));
+    if ((kind == ND_LT || kind == ND_GE) && test_addr_ix(v)) {
+      println("\tldab %d,x", (int)gen_addr_ix(v)->off);
       println("\t%s %s", (kind == ND_LT)? "jmi": "jpl", if_true);
       return true;
     }
@@ -1579,9 +1579,9 @@ static bool gen_jump_if_true_long(Node *node, char *if_true)
     if (node->kind == ND_EQ || node->kind == ND_NE) {
       IX_invalidate();
     }
-  }else if (test_addr_x_off(rhs)) {
+  }else if (test_addr_ix(rhs)) {
     gen_expr(lhs);
-    int off = gen_addr_x_off(rhs);
+    int off = gen_addr_ix(rhs)->off;
     if (off == 0) {
       println("\tjsr __%s32%sx",op,sc);
       if (node->kind == ND_EQ || node->kind == ND_NE) {
@@ -1643,9 +1643,9 @@ bool gen_jump_if_true(Node *node, char *if_true)
   }
   if (node->kind == ND_PRE_INCDEC
   &&  lhs->ty->kind == TY_CHAR
-  &&  test_addr_x_off(lhs)) {
+  &&  test_addr_ix(lhs)) {
     assert(rhs->val == 1 || rhs->val == -1);
-    int off = gen_addr_x_off(lhs);
+    int off = gen_addr_ix(lhs)->off;
     if (rhs->val == 1) {
       println("\tinc %d,x", off);
     } else {
