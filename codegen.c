@@ -453,8 +453,8 @@ void ldx_bp()
     }else{
       println("\tldx @bp");	// can't use tsx for VLA/alloca
     }
+    IX_set(&bp_mem);
   }
-  IX_set(&bp_mem);
 }
 
 void ldx_nX(int off)
