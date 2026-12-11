@@ -230,7 +230,7 @@ void gen_direct_long(Node *node)
   Node *rhs = skip_empty_cast(node->rhs);
   char *opb, *opa, *op;
   int R = long_location_type(rhs);
-  int roff = 0;
+  MemOperand *rmem = NULL;
 
   assert(R == 2 || R == 3 || R == 4);
 
@@ -244,29 +244,20 @@ void gen_direct_long(Node *node)
   }
 
   if (R == 3 && !opt('O','s')) {
-    MemOperand *rmem = gen_addr_ext(rhs);
-    println("\tldab @long+3");
-    println("\t%s %s", opb, make_byte_operand(rmem, 3));
-    println("\tstab @long+3");
-    for (int nth = 2; nth >= 0; nth--) {
-      println("\tldaa @long+%d", nth);
-      println("\t%s %s", opa, make_byte_operand(rmem, nth));
-      println("\tstaa @long+%d", nth);
-    }
-    return;
+    rmem = gen_addr_ext(rhs);
+  } else {
+    rmem = gen_addr_ix(rhs);
   }
-
-  roff = gen_addr_ix(rhs)->off;
   if (opt('O','s')) {
-    op32x(op, roff);
+    op32x(op, rmem->off);
     return;
   }
   println("\tldab @long+3");
-  println("\t%s %d,x", opb, roff+3);
+  println("\t%s %s", opb, make_byte_operand(rmem, 3));
   println("\tstab @long+3");
   for (int nth = 2; nth >= 0; nth--) {
     println("\tldaa @long+%d", nth);
-    println("\t%s %d,x", opa, roff+nth);
+    println("\t%s %s", opa, make_byte_operand(rmem, nth));
     println("\tstaa @long+%d", nth);
   }
 }
@@ -283,8 +274,6 @@ bool gen_direct_long2(Node *node)
   char *opb, *opa;
   int L = long_location_type(lhs);
   int R = long_location_type(rhs);
-  int loff = 0;
-  int roff = 0;
   MemOperand *lmem = NULL;
   MemOperand *rmem = NULL;
   int64_t lv = 0;
@@ -302,8 +291,8 @@ bool gen_direct_long2(Node *node)
   if (L == 1) is_long_constant(lhs,&lv);
   if (R == 1) is_long_constant(rhs,&rv);
 
-  if (L==2 || L==4) loff = gen_addr_ix(lhs)->off;
-  if (R==2 || R==4) roff = gen_addr_ix(rhs)->off;
+  if (L==2 || L==4) lmem = gen_addr_ix(lhs);
+  if (R==2 || R==4) rmem = gen_addr_ix(rhs);
   if (L==3)         lmem = gen_addr_ext(lhs);
   if (R==3)         rmem = gen_addr_ext(rhs);
 
@@ -316,16 +305,16 @@ bool gen_direct_long2(Node *node)
     switch (L) {
     case 1: println("\t%s #%d",    ld, (int)((lv >> sh) & 0xFF));   break;
     case 2: // THRU
-    case 4: println("\t%s %d,x",   ld, loff+i);                     break;
-    case 3: println("\t%s %s",     ld, make_byte_operand(lmem, i)); break;
+    case 3: // THRU
+    case 4: println("\t%s %s",     ld, make_byte_operand(lmem, i)); break;
     default: assert(0);
     }
 
     switch (R) {
     case 1: println("\t%s #%d",    op, (int)((rv >> sh) & 0xFF));   break;
     case 2: // THRU
-    case 4: println("\t%s %d,x",   op, roff+i);                     break;
-    case 3: println("\t%s %s",     op, make_byte_operand(rmem, i)); break;
+    case 3: // THRU
+    case 4: println("\t%s %s",     op, make_byte_operand(rmem, i)); break;
     default: assert(0);
     }
 
@@ -354,14 +343,13 @@ void gen_direct_long_rsub(Node *node)
 {
   Node *lhs = skip_empty_cast(node->lhs);
   int L = long_location_type(lhs);
-  int loff = 0;
   MemOperand *lmem = NULL;
   int64_t lv = 0;
 
   assert(node->kind == ND_SUB);
 
   if (L == 1) is_long_constant(lhs,&lv);
-  if (L==2 || L==4) loff = gen_addr_ix(lhs)->off;
+  if (L==2 || L==4) lmem = gen_addr_ix(lhs);
   if (L==3)         lmem = gen_addr_ext(lhs);
 
   for (int i = 3; i >= 0; i--) {
@@ -373,8 +361,8 @@ void gen_direct_long_rsub(Node *node)
     switch (L) {
     case 1: println("\t%s #%d",    ld, (int)((lv >> sh) & 0xFF));   break;
     case 2: // THRU
-    case 4: println("\t%s %d,x",   ld, loff+i);                     break;
-    case 3: println("\t%s %s",     ld, make_byte_operand(lmem, i)); break;
+    case 3: // THRU
+    case 4: println("\t%s %s",     ld, make_byte_operand(lmem, i)); break;
     default: assert(0);
     }
     println("\t%s @long+%d", op, i);
