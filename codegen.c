@@ -1540,11 +1540,6 @@ static bool gen_expr_x_sub(Node *node,bool test)
         return true;
       }
     }
-    if (test_addr_ix(node)) {
-      if (test) return true;
-      ldx_nX_mem(gen_addr_ix(node));
-      return true;
-    }
     return false;
   case ND_MEMBER:
   case ND_DEREF: {
