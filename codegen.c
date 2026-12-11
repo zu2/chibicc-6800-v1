@@ -1716,7 +1716,7 @@ static MemOperand *gen_base_x_off_sub(Node *base, int off, bool test)
     imm->off += off;
     ldx_mem(imm);
     MemOperand *mem = calloc(1, sizeof(MemOperand));
-    *mem = (MemOperand){.kind = MEM_IX, .base = NULL, .off = 0};
+    *mem = (MemOperand){.kind = MEM_IX, .base = NULL, .off = 0, .gen = IX_generation()};
     return mem;
   }
   if (base->kind == ND_ADDR
@@ -1727,7 +1727,7 @@ static MemOperand *gen_base_x_off_sub(Node *base, int off, bool test)
     if (test) return TRUE_MEM;
     ldx_bp();
     MemOperand *mem = calloc(1, sizeof(MemOperand));
-    *mem = (MemOperand){.kind = MEM_IX, .base = "@bp", .off = base->lhs->var->offset + off};
+    *mem = (MemOperand){.kind = MEM_IX, .base = "@bp", .off = base->lhs->var->offset + off, .gen = IX_generation()};
     return mem;
   }
   if (base->kind == ND_ADDR
@@ -1739,7 +1739,7 @@ static MemOperand *gen_base_x_off_sub(Node *base, int off, bool test)
     if (test) return TRUE_MEM;
     ldx_bp_nX(base->lhs->var->offset);
     MemOperand *mem = calloc(1, sizeof(MemOperand));
-    *mem = (MemOperand){.kind = MEM_IX, .base = NULL, .off = off};
+    *mem = (MemOperand){.kind = MEM_IX, .base = NULL, .off = off, .gen = IX_generation()};
     return mem;
   }
   if (is_int16_or_ptr(base->ty)
@@ -1751,7 +1751,7 @@ static MemOperand *gen_base_x_off_sub(Node *base, int off, bool test)
     if (test) return TRUE_MEM;
     gen_expr_x(base);
     MemOperand *mem = calloc(1, sizeof(MemOperand));
-    *mem = (MemOperand){.kind = MEM_IX, .base = NULL, .off = off};
+    *mem = (MemOperand){.kind = MEM_IX, .base = NULL, .off = off, .gen = IX_generation()};
     return mem;
   }
   return NULL;
@@ -1786,7 +1786,7 @@ static MemOperand *gen_expr_x_off_sub(Node *node,bool test)
   if (test) return TRUE_MEM;
   gen_expr_x(node);
   MemOperand *mem = calloc(1, sizeof(MemOperand));
-  *mem = (MemOperand){.kind = MEM_IX, .base = NULL, .off = 0};
+  *mem = (MemOperand){.kind = MEM_IX, .base = NULL, .off = 0, .gen = IX_generation()};
   return mem;
 }
 
@@ -1907,6 +1907,7 @@ bool test_addr_ext_ix(Node *node)
 char *make_byte_operand(const MemOperand *mem, int k)
 {
   if (mem->kind == MEM_IX) {
+    IX_check(mem);
     return format("%lld,x", (long long)(mem->off + k));
   }
   if (mem->kind == MEM_IMM) {
@@ -2078,7 +2079,7 @@ static MemOperand *gen_addr_to_ix(Node *node)
   &&  (base->kind == ND_DEREF || base->kind == ND_VAR || base->kind == ND_MEMBER)) {
     ldx_nX(gen_addr_to_ix(base)->off);
     MemOperand *mem = calloc(1, sizeof(MemOperand));
-    *mem = (MemOperand){.kind = MEM_IX, .base = NULL, .off = addr_off};
+    *mem = (MemOperand){.kind = MEM_IX, .base = NULL, .off = addr_off, .gen = IX_generation()};
     return mem;
   }
 
@@ -2091,7 +2092,7 @@ static MemOperand *gen_addr_to_ix(Node *node)
   }
   tfr_dx();
   MemOperand *mem = calloc(1, sizeof(MemOperand));
-  *mem = (MemOperand){.kind = MEM_IX, .base = NULL, .off = off};
+  *mem = (MemOperand){.kind = MEM_IX, .base = NULL, .off = off, .gen = IX_generation()};
   return mem;
 }
 

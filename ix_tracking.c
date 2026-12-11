@@ -6,14 +6,27 @@
 
 static bool IX_valid = false;
 static MemOperand IX_mem;
+static unsigned IX_gen;
 
 void IX_invalidate(void)
 {
   IX_valid = false;
+  IX_gen++;
+}
+
+unsigned IX_generation(void)
+{
+  return IX_gen;
+}
+
+void IX_check(const MemOperand *mem)
+{
+  assert(mem->kind != MEM_IX || mem->gen == IX_gen);
 }
 
 void IX_set(const MemOperand *mem)
 {
+  IX_gen++;
   assert(mem->kind != MEM_IX || mem->base != NULL);
   assert(mem->base == NULL || strpbrk(mem->base, "+-") == NULL);
   IX_valid = true;
@@ -22,7 +35,9 @@ void IX_set(const MemOperand *mem)
 
 void IX_add(const MemOperand *mem)
 {
+  unsigned gen = IX_gen;
   IX_set(mem);
+  IX_gen = gen;
 }
 
 bool IX_has(const MemOperand *mem)

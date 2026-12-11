@@ -509,6 +509,7 @@ typedef struct {
   enum { MEM_EXT, MEM_IX, MEM_IMM } kind;
   char *base;
   int64_t off;
+  unsigned gen;
 } MemOperand;
 
 __attribute__((format(printf, 1, 2)))
@@ -666,6 +667,8 @@ extern int depth;
 // ix_tracking.c
 //
 void IX_invalidate(void);
+unsigned IX_generation(void);
+void IX_check(const MemOperand *mem);
 void IX_set(const MemOperand *mem);
 void IX_add(const MemOperand *mem);
 bool IX_has(const MemOperand *mem);
