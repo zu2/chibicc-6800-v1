@@ -784,7 +784,6 @@ bool gen_jump_if_false(Node *node, char *if_false)
   node = skip_integral_promotion(node);
   Node *lhs = node->lhs;
   Node *rhs = node->rhs;
-  char *addr;
   char *if_thru = new_label("L_thru_%d");
 
   if (is_integer_constant(node,&val)) {
@@ -1053,11 +1052,11 @@ bool gen_jump_if_false(Node *node, char *if_false)
         assert(0);    // It's strange to fail
       }
     // ↑ rhs==const/var && EQ or NE
-  } else if ((addr=is_addr_constant(rhs))
+  } else if (test_addr_imm(rhs)
          && (node->kind==ND_EQ || node->kind==ND_NE)
          && (test_expr_x(lhs))) {
       gen_expr_x(lhs);
-      println("\tcpx #%s",addr);
+      cpx_mem(gen_addr_imm(rhs));
       switch(node->kind) {
       case ND_EQ:
         println("\tjne %s", if_false);
@@ -1641,7 +1640,6 @@ bool gen_jump_if_true(Node *node, char *if_true)
   node = skip_integral_promotion(node);
   Node *lhs = node->lhs;
   Node *rhs = node->rhs;
-  char *addr;
   char *if_thru = new_label("L_thru_%d");
 
   if (is_integer_constant(node,&val)) {
@@ -1911,11 +1909,11 @@ bool gen_jump_if_true(Node *node, char *if_true)
         assert(0);    // It's strange to fail
       }
     // ↑ rhs==const && EQ or NE
-  } else if ((addr=is_addr_constant(rhs))    // rhs == addr const
+  } else if (test_addr_imm(rhs)    // rhs == addr const
          && (node->kind==ND_EQ || node->kind==ND_NE)
          && (test_expr_x(lhs))) {
       gen_expr_x(lhs);
-      println("\tcpx #%s",addr);
+      cpx_mem(gen_addr_imm(rhs));
       switch(node->kind) {
       case ND_EQ:
         println("\tjeq %s", if_true);

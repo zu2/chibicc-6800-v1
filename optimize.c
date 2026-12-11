@@ -285,11 +285,11 @@ static int node_cost(Node *node)
     return 2;
   }else if (is_pointer_constant(node,NULL)) {
     return 5;
-  }else if (is_addr_constant(node)) {
+  }else if (test_addr_imm(node)) {
     return 5;
   }else if (is_global_var(node)) {
     return 150+sign;
-  }else if (is_var_addr_constant(node)) {
+  }else if (test_addr_ext(node)) {
     return 160+sign;
   }else if (can_direct_imm_ext(node)) {
     return 180+sign;
@@ -1377,7 +1377,7 @@ Node *optimize_expr(Node *node)
       if (node->lhs->ty->kind != TY_CHAR
       && ( node_cost(node->lhs) == node_cost(node->rhs)
       ||   test_addr_x_off(node->lhs)
-      || (is_addr_constant(node->lhs)!=NULL))) {
+      || test_addr_imm(node->lhs))) {
         node = swap_lr_condition(swap_lr(node));
       }
     }

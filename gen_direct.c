@@ -366,13 +366,11 @@ int gen_direct_lr_8bit(Node *node, char *opb)
 
 static bool gen_direct_imm_sub(Node *node,char *opb, char *opa, bool test)
 {
-  char *addr;
-
   if (is_store(opb)) {
     assert(0);
   }
 
-  if ((addr=is_addr_constant(node))) {
+  if (test_addr_imm(node)) {
     switch (node->ty->kind) {
     case TY_SHORT:
     case TY_INT:
@@ -380,9 +378,10 @@ static bool gen_direct_imm_sub(Node *node,char *opb, char *opa, bool test)
     case TY_PTR:
     case TY_ARRAY:
       if (test) return true;
-      println("\t%s #<%s", opb, addr);
+      MemOperand *mem = gen_addr_imm(node);
+      println("\t%s %s", opb, make_byte_operand(mem, 1));
       if (opa) {
-        println("\t%s #>%s",   opa, addr);
+        println("\t%s %s", opa, make_byte_operand(mem, 0));
       }
       return true;
     }
