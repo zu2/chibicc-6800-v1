@@ -28,19 +28,13 @@ static void extract_bitfield(Member *mem)
 
 void load_bitfield(Node *node)
 {
-  int off;
   Member *mem = node->member;
 
   if (!mem->is_bitfield) {
     assert(0);
   }
-  if (can_load_x(node->ty) && test_addr_ix(node)) {
-    off = gen_addr_ix(node)->off;
-    load_x(ty_uint, off);
-  } else {
-    gen_addr(node);
-    load(ty_uint);
-  }
+  gen_addr(node);
+  load(ty_uint);
   println("; bitfield mem->bit_width=%d, mem->bit_offset=%d, %s, %s %d",
           mem->bit_width, mem->bit_offset, (mem->ty->is_unsigned ? "u" : "i"),
           __FILE__, __LINE__);
