@@ -1460,7 +1460,7 @@ static Node *init_desg_expr(InitDesg *desg, Token *tok) {
   return new_unary(ND_DEREF, new_add(lhs, rhs, tok), tok);
 }
 
-static Node *create_lvar_init(Initializer *init, Type *ty, InitDesg *desg, Token *tok) {
+static Node *create_lvar_init(Initializer *init, Type *ty, InitDesg *desg, Token *tok, bool skip_zero) {
 
   // ND_BULKINIT copies to bp + var->offset, so it cannot reach a subobject.
   if (ty->kind == TY_ARRAY && init->is_bulk_init && desg->var) {
@@ -1476,7 +1476,7 @@ static Node *create_lvar_init(Initializer *init, Type *ty, InitDesg *desg, Token
     Node *node = new_node(ND_NULL_EXPR, tok);
     for (int i = 0; i < ty->array_len; i++) {
       InitDesg desg2 = {desg, i};
-      Node *rhs = create_lvar_init(init->children[i], ty->base, &desg2, tok);
+      Node *rhs = create_lvar_init(init->children[i], ty->base, &desg2, tok, skip_zero);
       node = new_binary(ND_COMMA, node, rhs, tok);
     }
     return node;
@@ -1487,7 +1487,7 @@ static Node *create_lvar_init(Initializer *init, Type *ty, InitDesg *desg, Token
 
     for (Member *mem = ty->members; mem; mem = mem->next) {
       InitDesg desg2 = {desg, 0, mem};
-      Node *rhs = create_lvar_init(init->children[mem->idx], mem->ty, &desg2, tok);
+      Node *rhs = create_lvar_init(init->children[mem->idx], mem->ty, &desg2, tok, skip_zero);
       node = new_binary(ND_COMMA, node, rhs, tok);
     }
     return node;
@@ -1496,38 +1496,64 @@ static Node *create_lvar_init(Initializer *init, Type *ty, InitDesg *desg, Token
   if (ty->kind == TY_UNION && !init->expr) {
     Member *mem = init->mem ? init->mem : ty->members;
     InitDesg desg2 = {desg, 0, mem};
-    return create_lvar_init(init->children[mem->idx], mem->ty, &desg2, tok);
+    return create_lvar_init(init->children[mem->idx], mem->ty, &desg2, tok, skip_zero);
   }
 
   if (!init->expr)
+    return new_node(ND_NULL_EXPR, tok);
+
+  if (skip_zero && is_integer_or_ptr(ty) && is_const_expr(init->expr)
+  &&  !is_flonum(init->expr->ty) && eval(init->expr) == 0)
     return new_node(ND_NULL_EXPR, tok);
 
   Node *lhs = init_desg_expr(desg, tok);
   return new_binary(ND_ASSIGN, lhs, init->expr, tok);
 }
 
-static int count_initialized_elements(Initializer *init, Type *ty) {
-  if (ty->kind != TY_ARRAY)
-    return 1;
-
-  if (init->is_bulk_init)
-    return ty->array_len;
-
-  int count = 0;
-  for (int i = 0; i < ty->array_len; i++) {
-    if (init->children[i]->expr == NULL)
-      break;
-    count++;
-  }
-  return count;
-}
-
-static bool is_array_fully_initialized(Initializer *init, Type *ty)
-{
-  if (ty->kind != TY_ARRAY)
+static bool is_fully_initialized(Initializer *init, Type *ty) {
+  if (init->expr)
     return true;
 
-  return count_initialized_elements(init, ty) == ty->array_len;
+  switch (ty->kind) {
+  case TY_ARRAY:
+    for (int i = 0; i < ty->array_len; i++)
+      if (!is_fully_initialized(init->children[i], ty->base))
+        return false;
+    return true;
+  case TY_STRUCT:
+    for (Member *mem = ty->members; mem; mem = mem->next)
+      if (!is_fully_initialized(init->children[mem->idx], mem->ty))
+        return false;
+    return true;
+  case TY_UNION: {
+    Member *mem = init->mem ? init->mem : ty->members;
+    return is_fully_initialized(init->children[mem->idx], mem->ty);
+  }
+  }
+  return false;
+}
+
+static bool has_side_effect_init(Initializer *init, Type *ty) {
+  if (init->expr)
+    return has_side_effect(init->expr);
+
+  switch (ty->kind) {
+  case TY_ARRAY:
+    for (int i = 0; i < ty->array_len; i++)
+      if (has_side_effect_init(init->children[i], ty->base))
+        return true;
+    return false;
+  case TY_STRUCT:
+    for (Member *mem = ty->members; mem; mem = mem->next)
+      if (has_side_effect_init(init->children[mem->idx], mem->ty))
+        return true;
+    return false;
+  case TY_UNION: {
+    Member *mem = init->mem ? init->mem : ty->members;
+    return has_side_effect_init(init->children[mem->idx], mem->ty);
+  }
+  }
+  return false;
 }
 
 // A variable definition with an initializer is a shorthand notation
@@ -1544,25 +1570,27 @@ static Node *lvar_initializer(Token **rest, Token *tok, Obj *var) {
   Initializer *init = initializer(rest, tok, var->ty, &var->ty);
   InitDesg desg = {NULL, 0, NULL, var};
 
-  // If a partial initializer list is given, the standard requires
-  // that unspecified elements are set to 0. Here, we simply
-  // zero-initialize the entire memory region of a variable before
-  // initializing it with user-supplied values.
-  Node *lhs, *rhs = create_lvar_init(init, var->ty, &desg, tok);
+  // Clear the whole object when an omitted initializer needs a zero value.
+  bool cleared = false;
   switch(var->ty->kind){
   case TY_ARRAY:
-    if (is_array_fully_initialized(init, var->ty)) {
-      return rhs;
-    }
-    /* FALLTHROUGH */
+    cleared = !init->is_bulk_init && !is_fully_initialized(init, var->ty);
+    break;
   case TY_STRUCT:
   case TY_UNION:
-    lhs = new_node(ND_MEMZERO, tok);
-    lhs->lhs = new_var_node(var, tok);
-
-    return new_binary(ND_COMMA, lhs, rhs, tok);
+    cleared = !is_fully_initialized(init, var->ty);
+    break;
   }
-  return rhs;
+
+  bool skip_zero = cleared && !has_side_effect_init(init, var->ty);
+  Node *rhs = create_lvar_init(init, var->ty, &desg, tok, skip_zero);
+  if (!cleared)
+    return rhs;
+
+  Node *lhs = new_node(ND_MEMZERO, tok);
+  lhs->lhs = new_var_node(var, tok);
+
+  return new_binary(ND_COMMA, lhs, rhs, tok);
 }
 
 static uint64_t read_buf(char *buf, int sz) {
