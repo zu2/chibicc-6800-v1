@@ -592,6 +592,7 @@ bool test_addr_ix(Node *node);
 MemOperand *gen_addr_ext_ix(Node *node);
 bool test_addr_ext_ix(Node *node);
 void ldx_mem(const MemOperand *mem);
+MemOperand *ldx_nX_mem(const MemOperand *mem);
 void stx_mem(const MemOperand *mem);
 void cpx_mem(const MemOperand *mem);
 void op_mem(const MemOperand *mem, Type *ty, char *opb, char *opa);

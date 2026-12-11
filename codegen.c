@@ -467,6 +467,15 @@ void ldx_nX(int off)
   IX_set(&(MemOperand){.kind = MEM_IX, .base = "@bp", .off = off});
 }
 
+MemOperand *ldx_nX_mem(const MemOperand *mem)
+{
+  IX_check(mem);
+  ldx_nX(mem->off);
+  MemOperand *new_mem = calloc(1, sizeof(MemOperand));
+  *new_mem = (MemOperand){.kind = MEM_IX, .base = NULL, .off = 0, .gen = IX_generation()};
+  return new_mem;
+}
+
 bool is_decay_type(Type *ty)
 {
   switch (ty->kind) {
@@ -1432,6 +1441,48 @@ void incdec16_mem(const MemOperand *mem, int val)
   IX_invalidate_mem(mem);
 }
 
+static void gen_shl_mem(const MemOperand *mem, Type *ty, int val)
+{
+  assert(val > 0);
+  switch (ty->size) {
+  case 1:
+    for (int i=0; i<val; i++) {
+      println("\tasl %s", make_byte_operand(mem, 0));
+    }
+    break;
+  case 2:
+    for (int i=0; i<val; i++) {
+      println("\tasl %s", make_byte_operand(mem, 1));
+      println("\trol %s", make_byte_operand(mem, 0));
+    }
+    break;
+  default:
+    assert(0);
+  }
+  IX_invalidate_mem(mem);
+}
+
+static void gen_shr_mem(const MemOperand *mem, Type *ty, int val)
+{
+  assert(val > 0);
+  switch (ty->size) {
+  case 1:
+    for (int i=0; i<val; i++) {
+      println("\t%s %s", ty->is_unsigned ? "lsr" : "asr", make_byte_operand(mem, 0));
+    }
+    break;
+  case 2:
+    for (int i=0; i<val; i++) {
+      println("\t%s %s", ty->is_unsigned ? "lsr" : "asr", make_byte_operand(mem, 0));
+      println("\tror %s", make_byte_operand(mem, 1));
+    }
+    break;
+  default:
+    assert(0);
+  }
+  IX_invalidate_mem(mem);
+}
+
 static bool gen_expr_x_sub(Node *node,bool test)
 {
   Node *lhs = node->lhs;
@@ -1491,7 +1542,7 @@ static bool gen_expr_x_sub(Node *node,bool test)
     }
     if (test_addr_ix(node)) {
       if (test) return true;
-      ldx_nX(gen_addr_ix(node)->off);
+      ldx_nX_mem(gen_addr_ix(node));
       return true;
     }
     return false;
@@ -1504,7 +1555,7 @@ static bool gen_expr_x_sub(Node *node,bool test)
     }
     if (test_addr_ix(node)) {
       if (test) return true;
-      ldx_nX(gen_addr_ix(node)->off);
+      ldx_nX_mem(gen_addr_ix(node));
       return true;
     }
     if (node->kind == ND_DEREF && test_expr_x(lhs)) {
@@ -1532,7 +1583,7 @@ static bool gen_expr_x_sub(Node *node,bool test)
       if (test) return true;
       MemOperand *mem = gen_addr_ix(lhs);
       incdec16_mem(mem,val);
-      ldx_nX(mem->off);
+      mem = ldx_nX_mem(mem);
     } else {
       return false;
     }
@@ -1576,9 +1627,9 @@ static bool gen_expr_x_sub(Node *node,bool test)
     &&  is_integer_constant(node->rhs,&val)
     &&  val==1) {
       if (test) return true;
-      int off = gen_addr_ix(node->lhs)->off;
-      op16_x(off,"asl","rol");
-      ldx_nX(off);
+      MemOperand *mem = gen_addr_ix(node->lhs);
+      gen_shl_mem(mem, node->lhs->ty, 1);
+      mem = ldx_nX_mem(mem);
       return true;
     }
     return false;
@@ -1589,15 +1640,9 @@ static bool gen_expr_x_sub(Node *node,bool test)
     &&  is_integer_constant(node->rhs,&val)
     &&  val==1) {
       if (test) return true;
-      int off = gen_addr_ix(node->lhs)->off;
-      if (node->lhs->ty->is_unsigned) {
-        println("\tlsr %d,x",off);
-        println("\tror %d,x",off+1);
-      }else{
-        println("\tasr %d,x",off);
-        println("\tror %d,x",off+1);
-      }
-      ldx_nX(off);
+      MemOperand *mem = gen_addr_ix(node->lhs);
+      gen_shr_mem(mem, node->lhs->ty, 1);
+      mem = ldx_nX_mem(mem);
       return true;
     }
     return false;
@@ -2021,48 +2066,6 @@ void op_store_mem(const MemOperand *mem, Type *ty, char *opb, char *opa)
   IX_invalidate_mem(mem);
 }
 
-static void gen_shl_mem(const MemOperand *mem, Type *ty, int val)
-{
-  assert(val > 0);
-  switch (ty->size) {
-  case 1:
-    for (int i=0; i<val; i++) {
-      println("\tasl %s", make_byte_operand(mem, 0));
-    }
-    break;
-  case 2:
-    for (int i=0; i<val; i++) {
-      println("\tasl %s", make_byte_operand(mem, 1));
-      println("\trol %s", make_byte_operand(mem, 0));
-    }
-    break;
-  default:
-    assert(0);
-  }
-  IX_invalidate_mem(mem);
-}
-
-static void gen_shr_mem(const MemOperand *mem, Type *ty, int val)
-{
-  assert(val > 0);
-  switch (ty->size) {
-  case 1:
-    for (int i=0; i<val; i++) {
-      println("\t%s %s", ty->is_unsigned ? "lsr" : "asr", make_byte_operand(mem, 0));
-    }
-    break;
-  case 2:
-    for (int i=0; i<val; i++) {
-      println("\t%s %s", ty->is_unsigned ? "lsr" : "asr", make_byte_operand(mem, 0));
-      println("\tror %s", make_byte_operand(mem, 1));
-    }
-    break;
-  default:
-    assert(0);
-  }
-  IX_invalidate_mem(mem);
-}
-
 static MemOperand *gen_addr_to_ix(Node *node)
 {
   if (test_addr_ix(node)) {
@@ -2077,9 +2080,8 @@ static MemOperand *gen_addr_to_ix(Node *node)
   &&  0 <= addr_off && addr_off <= 252
   &&  base->ty->kind == TY_PTR
   &&  (base->kind == ND_DEREF || base->kind == ND_VAR || base->kind == ND_MEMBER)) {
-    ldx_nX(gen_addr_to_ix(base)->off);
-    MemOperand *mem = calloc(1, sizeof(MemOperand));
-    *mem = (MemOperand){.kind = MEM_IX, .base = NULL, .off = addr_off, .gen = IX_generation()};
+    MemOperand *mem = ldx_nX_mem(gen_addr_to_ix(base));
+    mem->off = addr_off;
     return mem;
   }
 
@@ -2282,7 +2284,7 @@ void load_var(Node *node)
   &&  base->ty->kind == TY_PTR
   &&  (base->kind == ND_DEREF || base->kind == ND_VAR || base->kind == ND_MEMBER)
   &&  0 <= off && off <= 252) {
-    ldx_nX(gen_addr_to_x_off(base));
+    ldx_nX_mem(gen_addr_to_ix(base));
     load_x(node->ty, off);
     return;
   }
@@ -4596,21 +4598,20 @@ void gen_expr(Node *node)
     &&  is_integer_constant(lhs->rhs,&val)
     &&  abs(val)<=2) {
       MemOperand *mem = gen_addr_ix(lhs->lhs);
-      int off = mem->off;
       if (abs(val)==1) {
         incdec16_mem(mem,val);
       } else if (val>0) {
-        op16_x(off,"ldab","ldaa");
+        op_mem(mem,lhs->lhs->ty,"ldab","ldaa");
         println("\taddb #<%ld",val);
         println("\tadca #>%ld",val);
-        op16_x(off,"stab","staa");
+        op_store_mem(mem,lhs->lhs->ty,"stab","staa");
       } else {
-        op16_x(off,"ldab","ldaa");
+        op_mem(mem,lhs->lhs->ty,"ldab","ldaa");
         println("\tsubb #<%ld",-val);
         println("\tsbca #>%ld",-val);
-        op16_x(off,"stab","staa");
+        op_store_mem(mem,lhs->lhs->ty,"stab","staa");
       }
-      ldx_nX(off);
+      mem = ldx_nX_mem(mem);
       if (lhs->kind == ND_PRE_INCDEC) {         // *++p, *--p
         load_x(node->ty,0);
       } else if (val<0) {                       // *p--
