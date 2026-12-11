@@ -4561,7 +4561,6 @@ void gen_expr(Node *node)
     // (ND_DEREF ty_uchar (ND_POST_INCDEC (ND_VAR TY_PTR(10) src +8 ) 1)))
     if (node->lhs->kind == ND_POST_INCDEC
     &&  (is_int8(node->ty) || is_int16_or_ptr(node->ty))
-    &&  test_addr_ix(node->lhs->lhs)
     &&  node->lhs->lhs->ty->kind == TY_PTR
     &&  is_integer_constant(node->lhs->rhs,&val)) {
       if (is_global_var(node->lhs->lhs) && abs(val)<=2) {
