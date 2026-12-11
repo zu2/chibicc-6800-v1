@@ -136,6 +136,7 @@ int64_t eval(Node *node);
 int64_t fit_to_type(int64_t val, Type *ty);
 int64_t eval2(Node *node, char ***label);
 bool is_const_expr(Node *node);
+bool has_side_effect(Node *node);
 double eval_double(Node *node);
 
 // Variable or function

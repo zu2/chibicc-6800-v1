@@ -2347,6 +2347,51 @@ bool is_const_expr(Node *node) {
   return false;
 }
 
+bool has_side_effect(Node *node) {
+  if (!node)
+    return false;
+
+  switch (node->kind) {
+  case ND_ADD:
+  case ND_SUB:
+  case ND_MUL:
+  case ND_DIV:
+  case ND_MOD:
+  case ND_BITAND:
+  case ND_BITOR:
+  case ND_BITXOR:
+  case ND_SHL:
+  case ND_SHR:
+  case ND_EQ:
+  case ND_NE:
+  case ND_LT:
+  case ND_LE:
+  case ND_GT:
+  case ND_GE:
+  case ND_LOGAND:
+  case ND_LOGOR:
+  case ND_COMMA:
+    return has_side_effect(node->lhs) || has_side_effect(node->rhs);
+  case ND_COND:
+    return has_side_effect(node->cond)
+        || has_side_effect(node->then)
+        || has_side_effect(node->els);
+  case ND_NEG:
+  case ND_NOT:
+  case ND_BITNOT:
+  case ND_CAST:
+  case ND_MEMBER:
+  case ND_ADDR:
+  case ND_DEREF:
+    return has_side_effect(node->lhs);
+  case ND_NUM:
+  case ND_VAR:
+    return false;
+  }
+
+  return true;
+}
+
 int64_t const_expr(Token **rest, Token *tok) {
   Node *node = conditional(rest, tok);
   return eval(node);

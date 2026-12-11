@@ -673,7 +673,7 @@ static bool gen_jump_if_false_long(Node *node, char *if_false)
     case ND_LT:
       if (v->ty->is_unsigned) {
         println("; ulong < 0 is always false");
-        if (!test_addr_x_off(v)) {
+        if (has_side_effect(v)) {
           gen_expr(v);
         }
         println("\tjmp %s", if_false);
@@ -683,7 +683,7 @@ static bool gen_jump_if_false_long(Node *node, char *if_false)
     case ND_GE:
       if (v->ty->is_unsigned) {
         println("; ulong >= 0 is always true");
-        if (!test_addr_x_off(v)) {
+        if (has_side_effect(v)) {
           gen_expr(v);
         }
         return true;
@@ -1529,7 +1529,7 @@ static bool gen_jump_if_true_long(Node *node, char *if_true)
     case ND_LT:
       if (v->ty->is_unsigned) {
         println("; ulong < 0 is always false");
-        if (!test_addr_x_off(v)) {
+        if (has_side_effect(v)) {
           gen_expr(v);
         }
         return true;
@@ -1538,7 +1538,7 @@ static bool gen_jump_if_true_long(Node *node, char *if_true)
     case ND_GE:
       if (v->ty->is_unsigned) {
         println("; ulong >= 0 is always true");
-        if (!test_addr_x_off(v)) {
+        if (has_side_effect(v)) {
           gen_expr(v);
         }
         println("\tjmp %s", if_true);
