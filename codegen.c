@@ -3359,6 +3359,53 @@ static void opeq(Node *node)
       gen_opeq32(node);
       return;
 
+    case TY_BOOL:
+      if (rhs->ty->kind == TY_LONG) {
+        char *L_end = new_jump_label();
+        if (test_addr_ext_ix(lhs)) {
+          gen_expr(rhs);
+          MemOperand *mem = gen_addr_ext_ix(lhs);
+          op_mem(mem, lhs->ty, "ldab", NULL);
+          println("\tbeq %s", L_end);
+          println("\tjsr __inc32");
+          println("%s:", L_end);
+          cast(rhs->ty,ty_bool);
+          op_store_mem(mem, lhs->ty, "stab", NULL);
+          return;
+        }
+        gen_addr(lhs);
+        push();
+        gen_expr(rhs);
+        popx();
+        println("\tldab 0,x");
+        println("\tbeq %s", L_end);
+        println("\tjsr __inc32");
+        println("%s:", L_end);
+        cast(rhs->ty,ty_bool);
+        println("\tstab 0,x");
+        return;
+      }
+      if (test_addr_ext_ix(lhs)) {
+        gen_expr(rhs);
+        cast(rhs->ty,ty_int);
+        MemOperand *mem = gen_addr_ext_ix(lhs);
+        op_mem(mem, lhs->ty, "addb", NULL);
+        println("\tadca #0");
+        cast(ty_int,ty_bool);
+        op_store_mem(mem, lhs->ty, "stab", NULL);
+        return;
+      }
+      gen_addr(lhs);
+      push();
+      gen_expr(rhs);
+      cast(rhs->ty,ty_int);
+      popx();
+      println("\taddb 0,x");
+      println("\tadca #0");
+      cast(ty_int,ty_bool);
+      println("\tstab 0,x");
+      return;
+
     case TY_CHAR: {
       Node *new = new_cast(new_copy(rhs), lhs->ty);
       if (can_direct_8bit_imm_ext(new)) {
@@ -3440,6 +3487,54 @@ static void opeq(Node *node)
         }
       }
       gen_opeq32(node);
+      return;
+
+    case TY_BOOL:
+      if (test_addr_ext_ix(lhs)) {
+        gen_expr(rhs);
+        MemOperand *mem = gen_addr_ext_ix(lhs);
+        switch(rhs->ty->kind) {
+        case TY_BOOL:
+        case TY_CHAR:
+        case TY_SHORT:
+        case TY_INT:
+        case TY_ENUM:
+          op_mem(mem, lhs->ty, "eorb", NULL);
+          break;
+        case TY_LONG:
+          println("\tldab @long+3");
+          op_mem(mem, lhs->ty, "eorb", NULL);
+          println("\tstab @long+3");
+          break;
+        default:
+          assert(0);
+        }
+        cast(rhs->ty,ty_bool);
+        op_store_mem(mem, lhs->ty, "stab", NULL);
+        return;
+      }
+      gen_addr(lhs);
+      push();
+      gen_expr(rhs);
+      popx();
+      switch(rhs->ty->kind) {
+      case TY_BOOL:
+      case TY_CHAR:
+      case TY_SHORT:
+      case TY_INT:
+      case TY_ENUM:
+        println("\teorb 0,x");
+        break;
+      case TY_LONG:
+        println("\tldab @long+3");
+        println("\teorb 0,x");
+        println("\tstab @long+3");
+        break;
+      default:
+        assert(0);
+      }
+      cast(rhs->ty,ty_bool);
+      println("\tstab 0,x");
       return;
 
     case TY_CHAR: {
@@ -3648,6 +3743,7 @@ static void opeq(Node *node)
       }
       opeq_cleanup_operands(node);
       break;
+    case TY_BOOL:
     case TY_CHAR: 
       switch (rhs->ty->kind) {
       case TY_BOOL:
@@ -3836,6 +3932,7 @@ static void opeq(Node *node)
       }
       opeq_cleanup_operands(node);
       break;
+    case TY_BOOL:
     case TY_CHAR: 
       switch (rhs->ty->kind) {
       case TY_BOOL:
@@ -4170,6 +4267,34 @@ static void opeq(Node *node)
       store32x(0);
       return;
     case TY_BOOL:
+      if (node->kind == ND_SHLEQ) {
+        if (!is_integer_constant(rhs, &val)) {
+          gen_expr(rhs);
+        }
+        MemOperand *mem = gen_addr_to_ext_ix(lhs);
+        if (!node->retval_unused) {
+          op_mem(mem, lhs->ty, "ldab", NULL);
+        }
+        return;
+      }
+      if (test_addr_ext_ix(lhs)) {
+        gen_expr(rhs);
+        cast(rhs->ty, ty_bool);
+        println("\teorb #1");
+        MemOperand *mem = gen_addr_ext_ix(lhs);
+        op_mem(mem, lhs->ty, "andb", NULL);
+        op_store_mem(mem, lhs->ty, "stab", NULL);
+        return;
+      }
+      gen_addr(lhs);
+      push();
+      gen_expr(rhs);
+      cast(rhs->ty, ty_bool);
+      popx();
+      println("\teorb #1");
+      println("\tandb 0,x");
+      println("\tstab 0,x");
+      return;
     case TY_CHAR: {
       if (is_integer_constant(rhs, &val)) {
         MemOperand *mem = gen_addr_to_ext_ix(lhs);

@@ -2604,6 +2604,7 @@ static bool opeq_ok(Type *lty,Type *rty)
     return false;
   }
   switch(lty->kind) {
+  case TY_BOOL:
   case TY_CHAR:
   case TY_SHORT:
   case TY_INT:
@@ -2779,8 +2780,7 @@ static Node *assign(Token **rest, Token *tok) {
   if (equal(tok, "<<=")) {
     add_type(node);
     Node *rhs = assign(rest, tok->next);
-    if (node->ty->kind == TY_BOOL
-    ||  is_bitfield_member(node)) {
+    if (is_bitfield_member(node)) {
       return to_assign(new_binary(ND_SHL, node, rhs, tok));
     }
     if (node->ty->kind == TY_LONG && is_simple_var(node)) {
@@ -2792,8 +2792,7 @@ static Node *assign(Token **rest, Token *tok) {
   if (equal(tok, ">>=")) {
     add_type(node);
     Node *rhs = assign(rest, tok->next);
-    if (node->ty->kind == TY_BOOL
-    ||  is_bitfield_member(node)) {
+    if (is_bitfield_member(node)) {
       return to_assign(new_binary(ND_SHR, node, rhs, tok));
     }
     if (node->ty->kind == TY_LONG && is_simple_var(node)) {

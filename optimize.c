@@ -1466,7 +1466,8 @@ Node *optimize_expr(Node *node)
     if (is_integer_constant(node->rhs,&val)) {
       if (val==0) {
         return node->lhs;
-      } else if (val >= (node->ty->size)*8) {
+      } else if (val >= (node->ty->size)*8
+             &&  node->ty->kind != TY_BOOL) {
 //      warn_tok(node->tok,"shift count negative/too big, undefined behavior");
         Node *new = new_num(0,node->tok);
         new->ty   = node->ty;
@@ -1483,8 +1484,9 @@ Node *optimize_expr(Node *node)
     if (is_integer_constant(node->rhs,&val)) {
       if (val==0) {
         return node->lhs;
-      } else if (val >= (node->ty->size)*8
-      &&  (node->ty->is_unsigned || val >= ty_int->size*8)) {
+      } else if ((node->ty->kind == TY_BOOL && val > 0)
+             ||  (val >= (node->ty->size)*8
+             &&  (node->ty->is_unsigned || val >= ty_int->size*8))) {
 //      warn_tok(node->tok,"shift count negative/too big, undefined behavior");
         Node *new = new_num(0,node->tok);
         new->ty   = node->ty;
