@@ -691,7 +691,7 @@ static bool gen_jump_if_false_long(Node *node, char *if_false)
       break;
     }
     if ((kind == ND_LT || kind == ND_GE) && test_addr_ix(v)) {
-      println("\tldab %d,x", (int)gen_addr_ix(v)->off);
+      println("\tldab %s", make_byte_operand(gen_addr_ix(v), 0));
       println("\t%s %s", (kind == ND_LT)? "jpl": "jmi", if_false);
       return true;
     }
@@ -813,11 +813,11 @@ bool gen_jump_if_false(Node *node, char *if_false)
   &&  lhs->ty->kind == TY_CHAR
   &&  test_addr_ix(lhs)) {
     assert(rhs->val == 1 || rhs->val == -1);
-    int off = gen_addr_ix(lhs)->off;
+    MemOperand *mem = gen_addr_ix(lhs);
     if (rhs->val == 1) {
-      println("\tinc %d,x", off);
+      println("\tinc %s", make_byte_operand(mem, 0));
     } else {
-      println("\tdec %d,x", off);
+      println("\tdec %s", make_byte_operand(mem, 0));
     }
     println("\tjeq %s", if_false);
     return true;
@@ -1524,7 +1524,7 @@ static bool gen_jump_if_true_long(Node *node, char *if_true)
       break;
     }
     if ((kind == ND_LT || kind == ND_GE) && test_addr_ix(v)) {
-      println("\tldab %d,x", (int)gen_addr_ix(v)->off);
+      println("\tldab %s", make_byte_operand(gen_addr_ix(v), 0));
       println("\t%s %s", (kind == ND_LT)? "jmi": "jpl", if_true);
       return true;
     }
@@ -1645,11 +1645,11 @@ bool gen_jump_if_true(Node *node, char *if_true)
   &&  lhs->ty->kind == TY_CHAR
   &&  test_addr_ix(lhs)) {
     assert(rhs->val == 1 || rhs->val == -1);
-    int off = gen_addr_ix(lhs)->off;
+    MemOperand *mem = gen_addr_ix(lhs);
     if (rhs->val == 1) {
-      println("\tinc %d,x", off);
+      println("\tinc %s", make_byte_operand(mem, 0));
     } else {
-      println("\tdec %d,x", off);
+      println("\tdec %s", make_byte_operand(mem, 0));
     }
     println("\tjne %s", if_true);
     return true;

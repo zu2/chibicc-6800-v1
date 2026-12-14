@@ -2093,11 +2093,6 @@ static MemOperand *gen_addr_to_ix(Node *node)
   return mem;
 }
 
-int gen_addr_to_x_off(Node *node)
-{
-  return gen_addr_to_ix(node)->off;
-}
-
 MemOperand *gen_addr_to_ext_ix(Node *node)
 {
   if (test_addr_ext(node)) {
@@ -4708,18 +4703,18 @@ void gen_expr(Node *node)
         }
         if (test_addr_ix(node->lhs)) {
           int b_imm_val = -1;
-          off = gen_addr_ix(node->lhs)->off;
+          MemOperand *mem = gen_addr_ix(node->lhs);
           for (int nth = 3; nth >= 0; nth--) {
             uint8_t imm = (val >> ((3-nth)*8)) & 0xFF;
             if (imm == 0) {
-              println("\tclr %d,x", off+nth);
+              println("\tclr %s", make_byte_operand(mem, nth));
               continue;
             }
             if (imm != b_imm_val) {
               ldab_i(imm);
               b_imm_val = imm;
             }
-            println("\tstab %d,x", off+nth);
+            println("\tstab %s", make_byte_operand(mem, nth));
           }
           return;
         }
@@ -4804,16 +4799,16 @@ void gen_expr(Node *node)
         return;
       }
       if (can_direct_8bit_imm_ext(node->rhs)) {
-        int off = gen_addr_to_x_off(node->lhs);
+        MemOperand *mem = gen_addr_to_ix(node->lhs);
         gen_direct_8bit_imm_ext(node->rhs,"ldab");
-        store_x(node->ty,off);
+        op_store_mem(mem, lhs->ty, "stab", NULL);
         return;
       }
       gen_expr(node->rhs);
       push1();
-      int off = gen_addr_to_x_off(node->lhs);
+      MemOperand *mem = gen_addr_to_ix(node->lhs);
       pop1();
-      println("\tstab %d,x",off);
+      op_store_mem(mem, lhs->ty, "stab", NULL);
       return;
     }
 
@@ -4834,16 +4829,16 @@ void gen_expr(Node *node)
         return;
       }
       if (can_direct_imm_ext(node->rhs)) {
-        int off = gen_addr_to_x_off(node->lhs);
+        MemOperand *mem = gen_addr_to_ix(node->lhs);
         gen_direct_imm_ext(node->rhs,"ldab","ldaa");
-        store_x(node->ty,off);
+        op_store_mem(mem, lhs->ty, "stab", "staa");
         return;
       }
       gen_expr(node->rhs);
       push();
-      int off = gen_addr_to_x_off(node->lhs);
+      MemOperand *mem = gen_addr_to_ix(node->lhs);
       pop();
-      op16_x(off,"stab","staa");
+      op_store_mem(mem, lhs->ty, "stab", "staa");
       return;
     }
 
@@ -5555,13 +5550,13 @@ void gen_expr(Node *node)
     &&  !node->rhs->lhs->ty->is_unsigned
     &&  test_addr_ix(node->rhs->lhs)) {
       gen_expr(node->lhs);
-      off = gen_addr_ix(node->rhs->lhs)->off;
+      MemOperand *mem = gen_addr_ix(node->rhs->lhs);
       char *label = new_jump_label();
-      println("\ttst %d,x",off);
+      println("\ttst %s", make_byte_operand(mem, 0));
       println("\tbpl %s",label);
       println("\tdeca");
       println("%s:",label);
-      println("\taddb %d,x",off);
+      println("\taddb %s", make_byte_operand(mem, 0));
       println("\tadca #0");
       return;
     }
@@ -5572,9 +5567,9 @@ void gen_expr(Node *node)
     &&  is_int16(node->lhs->lhs->ty)
     &&  test_addr_ix(node->lhs->lhs)) {
       gen_expr(node->rhs);
-      off = gen_addr_ix(node->lhs->lhs)->off;
-      op16_x(off,"addb","adca");
-      op16_x(off,"addb","adca");
+      MemOperand *mem = gen_addr_ix(node->lhs->lhs);
+      op_mem(mem, node->lhs->lhs->ty, "addb", "adca");
+      op_mem(mem, node->lhs->lhs->ty, "addb", "adca");
       return;
     }
     if (node->lhs->kind == ND_MUL
@@ -5587,10 +5582,10 @@ void gen_expr(Node *node)
     &&  node->lhs->lhs->lhs->ty->is_unsigned
     &&  test_addr_ix(node->lhs->lhs->lhs)) {
       gen_expr(node->rhs);
-      off = gen_addr_ix(node->lhs->lhs->lhs)->off;
-      println("\taddb %d,x",off);
+      MemOperand *mem = gen_addr_ix(node->lhs->lhs->lhs);
+      println("\taddb %s", make_byte_operand(mem, 0));
       println("\tadca #0");
-      println("\taddb %d,x",off);
+      println("\taddb %s", make_byte_operand(mem, 0));
       println("\tadca #0");
       return;
     }
@@ -5783,9 +5778,9 @@ void gen_expr(Node *node)
     &&  is_int16(node->rhs->lhs->ty)
     &&  test_addr_ix(node->rhs->lhs)) {
       gen_expr(node->lhs);
-      off = gen_addr_ix(node->rhs->lhs)->off;
-      op16_x(off,"subb","sbca");
-      op16_x(off,"subb","sbca");
+      MemOperand *mem = gen_addr_ix(node->rhs->lhs);
+      op_mem(mem, node->rhs->lhs->ty, "subb", "sbca");
+      op_mem(mem, node->rhs->lhs->ty, "subb", "sbca");
       return;
     }
     if (node->rhs->kind     == ND_CAST
@@ -5795,13 +5790,13 @@ void gen_expr(Node *node)
     &&  !node->rhs->lhs->ty->is_unsigned
     &&  test_addr_ix(node->rhs->lhs)) {
       gen_expr(node->lhs);
-      off = gen_addr_ix(node->rhs->lhs)->off;
+      MemOperand *mem = gen_addr_ix(node->rhs->lhs);
       char *label = new_jump_label();
-      println("\ttst %d,x",off);
+      println("\ttst %s", make_byte_operand(mem, 0));
       println("\tbpl %s",label);
       println("\tinca");
       println("%s:",label);
-      println("\tsubb %d,x",off);
+      println("\tsubb %s", make_byte_operand(mem, 0));
       println("\tsbca #0");
       return;
     }
@@ -5812,15 +5807,15 @@ void gen_expr(Node *node)
     &&  !node->lhs->lhs->ty->is_unsigned
     &&  test_addr_ix(node->lhs->lhs)) {
       gen_expr(node->rhs);
-      off = gen_addr_ix(node->lhs->lhs)->off;
+      MemOperand *mem = gen_addr_ix(node->lhs->lhs);
       char *label = new_jump_label();
-      println("\ttst %d,x",off);
+      println("\ttst %s", make_byte_operand(mem, 0));
       println("\tbpl %s",label);
       println("\tinca");        // -1 after com
       println("%s:",label);
       println("\tcomb");        // -D = ~D + 1, com makes C=1
       println("\tcoma");
-      println("\tadcb %d,x",off);
+      println("\tadcb %s", make_byte_operand(mem, 0));
       println("\tadca #0");
       return;
     }
