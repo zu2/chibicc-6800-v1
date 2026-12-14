@@ -367,7 +367,7 @@ void pushl(void) {
   depth+=4;
 }
 
-static void popl(void) {
+void popl(void) {
   if (opt('O','2')) {
     println("\tpulb");
     println("\tstab @long");
@@ -387,6 +387,10 @@ static void popl(void) {
 
 void pushf(void) {
   pushl();
+}
+
+void popf(void) {
+  popl();
 }
 
 //
@@ -3188,10 +3192,12 @@ static void gen_funcall(Node *node)
         push();
         break;
       case TY_LONG:
+        pushl();
+        break;
       case TY_FLOAT:
       case TY_DOUBLE:
       case TY_LDOUBLE:
-        pushl();
+        pushf();
         break;
       default:
         assert(0);
@@ -3215,10 +3221,12 @@ static void gen_funcall(Node *node)
         pop();
         break;
       case TY_LONG:
+        popl();
+        break;
       case TY_FLOAT:
       case TY_DOUBLE:
       case TY_LDOUBLE:
-        popl();
+        popf();
         break;
       default:
         assert(0);
@@ -3245,7 +3253,13 @@ static void opeq_setup_operands(Node *node)
   switch (rhs_size) {
   case 1: push1(); break;
   case 2: push();  break;
-  case 4: pushl(); break;
+  case 4:
+    if (is_flonum(node->rhs->ty)) {
+      pushf();
+    } else {
+      pushl();
+    }
+    break;
   default: assert(0);
   }
   println("\ttsx");
@@ -7057,6 +7071,7 @@ static void emit_text(Obj *prog) {
     fn->use_bp = true;
 
     int reg_param_size = 0;
+    bool reg_param_is_float = false;
 
     switch (fn->ty->return_ty->kind){
     case TY_STRUCT:
@@ -7067,6 +7082,7 @@ static void emit_text(Obj *prog) {
       for (Obj *var = fn->params; var; var = var->next) {
         if (var->reg_param) {
           reg_param_size = var->ty->size;
+          reg_param_is_float = is_flonum(var->ty);
           break;
         }
       }
@@ -7094,7 +7110,13 @@ static void emit_text(Obj *prog) {
       case 0:          break;
       case 1: push1(); break;
       case 2: push();  break;
-      case 4: pushl(); break;
+      case 4:
+        if (reg_param_is_float) {
+          pushf();
+        } else {
+          pushl();
+        }
+        break;
       default:
         assert(0);
       }
