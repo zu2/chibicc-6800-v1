@@ -2463,14 +2463,17 @@ double eval_double(Node *node) {
 
 // Convert op= operators to expressions containing an assignment.
 //
-// In general, `A op= C` is converted to ``tmp = &A, *tmp = *tmp op B`.
-// However, if a given expression is of form `A.x op= C`, the input is
-// converted to `tmp = &A, (*tmp).x = (*tmp).x op C` to handle assignments
-// to bitfields.
+// Use `A = A op C` when neither operand has side effects.
+// Otherwise, use `tmp = &A, *tmp = *tmp op C`.
+//
 static Node *to_assign(Node *binary) {
   add_type(binary->lhs);
   add_type(binary->rhs);
   Token *tok = binary->tok;
+
+  if (!has_side_effect(binary->lhs) && !has_side_effect(binary->rhs)) {
+    return new_binary(ND_ASSIGN, binary->lhs, binary, tok);
+  }
 
   // Convert `A.x op= C` to `tmp = &A, (*tmp).x = (*tmp).x op C`.
   if (binary->lhs->kind == ND_MEMBER) {
@@ -2686,11 +2689,12 @@ static Node *assign(Token **rest, Token *tok) {
     if (is_simple_var(node)) {
       return new_binary(ND_ASSIGN,node,new_binary(ND_MUL,node,rhs,tok),tok);
     }
-    if (opeq_ok(node->ty,rhs->ty)
-    ||  node->ty->kind == TY_BOOL) {
-      return new_binary(ND_MULEQ, node, rhs, tok);
+    // opeq() also handles _Bool *= float.
+    if (node->ty->kind != TY_BOOL
+    &&  !opeq_ok(node->ty, rhs->ty)) {
+      return to_assign(new_binary(ND_MUL, node, rhs, tok));
     }
-    return to_assign(new_binary(ND_MUL, node, rhs, tok));
+    return new_binary(ND_MULEQ, node, rhs, tok);
   }
 
   if (equal(tok, "/=")) {
@@ -2703,10 +2707,10 @@ static Node *assign(Token **rest, Token *tok) {
     if (is_simple_var(node)) {
       return new_binary(ND_ASSIGN,node,new_binary(ND_DIV,node,rhs,tok),tok);
     }
-    if (opeq_ok(node->ty,rhs->ty)) {
-      return new_binary(ND_DIVEQ, node, rhs, tok);
+    if (!opeq_ok(node->ty, rhs->ty)) {
+      return to_assign(new_binary(ND_DIV, node, rhs, tok));
     }
-    return to_assign(new_binary(ND_DIV, node, rhs, tok));
+    return new_binary(ND_DIVEQ, node, rhs, tok);
   }
 
   if (equal(tok, "%=")) {
@@ -2719,10 +2723,10 @@ static Node *assign(Token **rest, Token *tok) {
     if (is_simple_var(node)) {
       return new_binary(ND_ASSIGN,node,new_binary(ND_MOD,node,rhs,tok),tok);
     }
-    if (opeq_ok(node->ty,rhs->ty)) {
-      return new_binary(ND_MODEQ, node, rhs, tok);
+    if (!opeq_ok(node->ty, rhs->ty)) {
+      return to_assign(new_binary(ND_MOD, node, rhs, tok));
     }
-    return to_assign(new_binary(ND_MOD, node, rhs, tok));
+    return new_binary(ND_MODEQ, node, rhs, tok);
   }
 
   if (equal(tok, "&=")) {
@@ -2735,12 +2739,10 @@ static Node *assign(Token **rest, Token *tok) {
     if (node->ty->kind != TY_LONG && is_simple_var(node)) {
       return new_binary(ND_ASSIGN,node,new_binary(ND_BITAND,node,rhs,tok),tok);
     }
-    if (opeq_ok(node->ty,rhs->ty)
-    ||  rhs->kind==ND_NUM
-    ||  node->ty->kind == TY_BOOL) { // Allow non-constant RHS for bool
-      return new_binary(ND_ANDEQ, node, rhs, tok);
+    if (!opeq_ok(node->ty, rhs->ty)) {
+      return to_assign(new_binary(ND_BITAND, node, rhs, tok));
     }
-    return to_assign(new_binary(ND_BITAND, node, rhs, tok));
+    return new_binary(ND_ANDEQ, node, rhs, tok);
   }
 
   if (equal(tok, "|=")) {
@@ -2753,11 +2755,10 @@ static Node *assign(Token **rest, Token *tok) {
     if (node->ty->kind != TY_LONG && is_simple_var(node)) {
       return new_binary(ND_ASSIGN,node,new_binary(ND_BITOR,node,rhs,tok),tok);
     }
-    if (opeq_ok(node->ty,rhs->ty)
-    ||  node->ty->kind == TY_BOOL) { // Allow non-constant RHS for bool
-      return new_binary(ND_OREQ, node, rhs, tok);
+    if (!opeq_ok(node->ty, rhs->ty)) {
+      return to_assign(new_binary(ND_BITOR, node, rhs, tok));
     }
-    return to_assign(new_binary(ND_BITOR, node, rhs, tok));
+    return new_binary(ND_OREQ, node, rhs, tok);
   }
 
   if (equal(tok, "^=")) {
@@ -2770,11 +2771,10 @@ static Node *assign(Token **rest, Token *tok) {
     if (node->ty->kind != TY_LONG && is_simple_var(node)) {
       return new_binary(ND_ASSIGN,node,new_binary(ND_BITXOR,node,rhs,tok),tok);
     }
-    if (opeq_ok(node->ty,rhs->ty)
-    ||  node->ty->kind == TY_BOOL) { // Allow non-constant RHS for bool
-      return new_binary(ND_XOREQ, node, rhs, tok);
+    if (!opeq_ok(node->ty, rhs->ty)) {
+      return to_assign(new_binary(ND_BITXOR, node, rhs, tok));
     }
-    return to_assign(new_binary(ND_BITXOR, node, rhs, tok));
+    return new_binary(ND_XOREQ, node, rhs, tok);
   }
 
   if (equal(tok, "<<=")) {
