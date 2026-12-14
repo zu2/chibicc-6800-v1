@@ -4495,6 +4495,27 @@ void gen_expr(Node *node)
     MemOperand *mem = gen_addr_to_ext_ix(node->lhs);
     switch (node->lhs->ty->kind) {
     case TY_BOOL:
+      if (node->retval_unused) {
+        if (val == 1) {
+          ldab_i(1);
+        } else {
+          op_mem(mem, lhs->ty, "ldab", NULL);
+          eorb_i(1);
+        }
+        op_store_mem(mem, lhs->ty, "stab", NULL);
+        return;
+      }
+
+      // Keep the old value in B.
+      op_mem(mem, lhs->ty, "ldab", NULL);
+      if (val == 1) {
+        ldaa_i(1);
+      } else {
+        println("\ttba");
+        println("\teora #1");
+      }
+      op_store_mem(mem, lhs->ty, "staa", NULL);
+      return;
     case TY_CHAR:
       switch(val){
         case 1:
@@ -4516,7 +4537,7 @@ void gen_expr(Node *node)
           break;
       }
       break;
-      // TY_BOOL, TY_CHAR
+      // TY_CHAR
     case TY_SHORT:
     case TY_INT:
     case TY_ENUM:

@@ -3588,7 +3588,8 @@ static Node *new_post_inc_dec(Node *node, Token *tok, int addend) {
   ty = node->ty;
   if (!ty->is_atomic
   &&  !is_bitfield_member(node)) {
-    if (ty->kind == TY_CHAR
+    if (ty->kind == TY_BOOL
+    ||  ty->kind == TY_CHAR
     ||  ty->kind == TY_SHORT
     ||  ty->kind == TY_INT
     ||  ty->kind == TY_ENUM
