@@ -4470,6 +4470,38 @@ void gen_expr(Node *node)
     }
     int val = node->rhs->val;
 
+    if (is_flonum(lhs->ty)) {
+      assert(val == 1 || val == -1);
+      gen_addr(lhs);
+      push();
+      load(lhs->ty);
+      if (!node->retval_unused) {
+        pushf();
+      }
+
+      ldx_label(float_literal_label(1.0));
+      if (val == 1) {
+        println("\tjsr __addf32x");
+      } else {
+        println("\tjsr __subf32x");
+      }
+      IX_invalidate();
+
+      if (node->retval_unused) {
+        store(lhs->ty);
+        return;
+      }
+
+      // The address is below the old float value on the stack.
+      println("\ttsx");
+      println("\tldx 4,x");
+      IX_invalidate();
+      store32x(0);
+      popf();
+      ins(2);
+      return;
+    }
+
     if (node->lhs->ty->kind == TY_LONG) {
       assert(val==1 || val==-1);
       gen_addr_to_x(node->lhs);

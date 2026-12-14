@@ -3594,7 +3594,8 @@ static Node *new_post_inc_dec(Node *node, Token *tok, int addend) {
     ||  ty->kind == TY_INT
     ||  ty->kind == TY_ENUM
     ||  (ty->kind == TY_PTR && ty->base->kind != TY_VLA)
-    ||  ty->kind == TY_LONG) {
+    ||  ty->kind == TY_LONG
+    ||  is_flonum(ty)) {
       node = new_add(node,new_num(addend,tok), tok);
       node->kind = ND_POST_INCDEC;
       node->ty = node->lhs->ty;
