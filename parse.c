@@ -2650,10 +2650,13 @@ static Node *assign(Token **rest, Token *tok) {
     if (!opeq_ok(node->ty,rhs->ty)) {
       return to_assign(new_add(node, rhs, tok));
     }
-    if (node->ty->kind == TY_PTR
-    &&  node->ty->base
-    &&  node->ty->base->size != 1) {
-      rhs = new_binary(ND_MUL, rhs, new_int(node->ty->base->size, tok), tok);
+    if (node->ty->kind == TY_PTR) {
+      Type *base = node->ty->base;
+      if (base->kind == TY_VLA) {
+        rhs = new_binary(ND_MUL, rhs, new_var_node(base->vla_size, tok), tok);
+      } else if (base->size != 1) {
+        rhs = new_binary(ND_MUL, rhs, new_int(base->size, tok), tok);
+      }
     }
     return new_binary(ND_ADDEQ, node, rhs, tok);
   }
@@ -2671,10 +2674,13 @@ static Node *assign(Token **rest, Token *tok) {
     if (!opeq_ok(node->ty,rhs->ty)) {
       return to_assign(new_sub(node, rhs, tok));
     }
-    if (node->ty->kind == TY_PTR
-    &&  node->ty->base
-    &&  node->ty->base->size != 1) {
-      rhs = new_binary(ND_MUL, rhs, new_int(node->ty->base->size, tok), tok);
+    if (node->ty->kind == TY_PTR) {
+      Type *base = node->ty->base;
+      if (base->kind == TY_VLA) {
+        rhs = new_binary(ND_MUL, rhs, new_var_node(base->vla_size, tok), tok);
+      } else if (base->size != 1) {
+        rhs = new_binary(ND_MUL, rhs, new_int(base->size, tok), tok);
+      }
     }
     return new_binary(ND_SUBEQ, node, rhs, tok);
   }
