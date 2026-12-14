@@ -3185,29 +3185,18 @@ static Node *cast(Token **rest, Token *tok) {
 
   return unary(rest, tok);
 }
-//
-// Convert ++A to `(typeof A)(A += 1)`
-static Node *new_pre_inc_dec(Token **rest, Token *tok, int addend) {
 
+static Node *new_pre_inc_dec(Token **rest, Token *tok, int addend) {
   Node *node = unary(rest, tok->next);
   add_type(node);
-  if (!is_modifiable_lvalue(node))
+  if (!is_modifiable_lvalue(node)) {
     error_tok(tok, "not a modifiable lvalue");
-  if (!node->ty->is_atomic
-  &&  !is_bitfield_member(node)
-  &&  (node->ty->kind == TY_CHAR
-    || node->ty->kind == TY_SHORT
-    || node->ty->kind == TY_INT
-    || (node->ty->kind == TY_PTR && node->ty->base->kind != TY_VLA)
-    || node->ty->kind == TY_ENUM
-    || node->ty->kind == TY_LONG) ){
-
-    node = new_add(node,new_num(addend,tok), tok);
-    node->kind = ND_PRE_INCDEC;
-    node->ty = node->lhs->ty;
-    return node;
   }
-  return to_assign(new_add(node, new_num(addend, tok), tok));
+
+  node = new_add(node, new_num(addend, tok), tok);
+  node->kind = ND_PRE_INCDEC;
+  node->ty = node->lhs->ty;
+  return node;
 }
 
 static bool is_addressable(Node *node)

@@ -114,3 +114,31 @@ void post_inc_dec_bitfield(Node *node)
     pop();
   }
 }
+
+void pre_inc_dec_bitfield(Node *node)
+{
+  Member *m = node->lhs->member;
+  int val = node->rhs->val;
+  assert(val == 1 || val == -1);
+
+  gen_addr_to_x(node->lhs);
+  load_x(ty_uint, 0);
+  extract_bitfield(m);
+
+  if (m->ty->kind == TY_BOOL) {
+    if (val == 1) {
+      ldab_i(1);
+    } else {
+      eorb_i(1);
+    }
+  } else if (val == 1) {
+    add_i(1);
+  } else {
+    sub_i(1);
+  }
+  store_bitfield(m);
+
+  if (!node->retval_unused) {
+    extract_bitfield(m);
+  }
+}

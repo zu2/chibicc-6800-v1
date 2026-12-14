@@ -1571,6 +1571,9 @@ static bool gen_expr_x_sub(Node *node,bool test)
     ||  !is_integer_constant(rhs,&val)) {
       return false;
     }
+    if (is_int16(node->ty)) {
+      assert(val == 1 || val == -1);
+    }
     if (is_global_var(lhs)
     &&  abs(val)<=2) {
       if (test) return true;
@@ -4489,10 +4492,8 @@ void gen_expr(Node *node)
       return;
     }
 
-    if (node->rhs->kind != ND_NUM){
-      assert(0);
-    }
-    int val = node->rhs->val;
+    assert(rhs->kind == ND_NUM);
+    int val = rhs->val;
 
     if (lhs->kind == ND_MEMBER && lhs->member->is_bitfield) {
       post_inc_dec_bitfield(node);
@@ -4544,6 +4545,9 @@ void gen_expr(Node *node)
       }
       return;
     }
+    if (is_int16(lhs->ty)) {
+      assert(val == 1 || val == -1);
+    }
     if (is_int16_or_ptr(node->lhs->ty)
     &&  node->retval_unused
     &&  can_ldx_ext(node->lhs)
@@ -4556,6 +4560,7 @@ void gen_expr(Node *node)
     MemOperand *mem = gen_addr_to_ext_ix(node->lhs);
     switch (node->lhs->ty->kind) {
     case TY_BOOL:
+      assert(val == 1 || val == -1);
       if (node->retval_unused) {
         if (val == 1) {
           ldab_i(1);
@@ -4578,6 +4583,7 @@ void gen_expr(Node *node)
       op_store_mem(mem, lhs->ty, "staa", NULL);
       return;
     case TY_CHAR:
+      assert(val == 1 || val == -1);
       switch(val){
         case 1:
           if (!node->retval_unused)
@@ -4634,10 +4640,41 @@ void gen_expr(Node *node)
     return;
   } // ND_POST_INCDEC
   case ND_PRE_INCDEC: {
-    if (node->rhs->kind != ND_NUM){
-      assert(0);
+    if (lhs->ty->kind == TY_PTR && lhs->ty->base->kind == TY_VLA) {
+      gen_addr(lhs);
+      push();
+      gen_expr(rhs);
+      popx();
+      println("\taddb 1,x");
+      println("\tadca 0,x");
+      println("\tstab 1,x");
+      println("\tstaa 0,x");
+      return;
     }
-    int val = node->rhs->val;
+
+    assert(rhs->kind == ND_NUM);
+    int val = rhs->val;
+
+    if (lhs->kind == ND_MEMBER && lhs->member->is_bitfield) {
+      pre_inc_dec_bitfield(node);
+      return;
+    }
+
+    if (is_flonum(lhs->ty)) {
+      assert(val == 1 || val == -1);
+      gen_addr(lhs);
+      push();
+      load(lhs->ty);
+      ldx_label(float_literal_label(1.0));
+      if (val == 1) {
+        println("\tjsr __addf32x");
+      } else {
+        println("\tjsr __subf32x");
+      }
+      IX_invalidate();
+      store(lhs->ty);
+      return;
+    }
 
     if (node->lhs->ty->kind == TY_LONG) {
       assert(val==1 || val==-1);
@@ -4652,6 +4689,9 @@ void gen_expr(Node *node)
       }
       return;
     }
+    if (is_int16(lhs->ty)) {
+      assert(val == 1 || val == -1);
+    }
     if (is_int16_or_ptr(node->lhs->ty)
     &&  node->retval_unused
     &&  can_ldx_ext(node->lhs)
@@ -4664,7 +4704,17 @@ void gen_expr(Node *node)
     MemOperand *mem = gen_addr_to_ext_ix(node->lhs);
     switch (node->lhs->ty->kind) {
     case TY_BOOL:
+      assert(val == 1 || val == -1);
+      if (val == 1) {
+        ldab_i(1);
+      } else {
+        op_mem(mem, lhs->ty, "ldab", NULL);
+        eorb_i(1);
+      }
+      op_store_mem(mem, lhs->ty, "stab", NULL);
+      return;
     case TY_CHAR:
+      assert(val == 1 || val == -1);
       switch(val){
       case 1:
         op_store_mem(mem, node->lhs->ty, "inc", NULL);

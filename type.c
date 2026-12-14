@@ -93,6 +93,7 @@ bool is_bitfield(Node *node) {
 bool is_bitfield2(Node *node, int *width) {
   switch (node->kind) {
   case ND_ASSIGN:
+  case ND_PRE_INCDEC:
   case ND_POST_INCDEC:
     return is_bitfield2(node->lhs, width);
   case ND_COMMA:
