@@ -3586,8 +3586,7 @@ static Node *new_post_inc_dec(Node *node, Token *tok, int addend) {
   if (!is_modifiable_lvalue(node))
     error_tok(tok, "not a modifiable lvalue");
   ty = node->ty;
-  if (!ty->is_atomic
-  &&  !is_bitfield_member(node)) {
+  if (!ty->is_atomic) {
     if (ty->kind == TY_BOOL
     ||  ty->kind == TY_CHAR
     ||  ty->kind == TY_SHORT

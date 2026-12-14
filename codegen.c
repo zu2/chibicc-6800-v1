@@ -4470,6 +4470,11 @@ void gen_expr(Node *node)
     }
     int val = node->rhs->val;
 
+    if (lhs->kind == ND_MEMBER && lhs->member->is_bitfield) {
+      post_inc_dec_bitfield(node);
+      return;
+    }
+
     if (is_flonum(lhs->ty)) {
       assert(val == 1 || val == -1);
       gen_addr(lhs);

@@ -700,6 +700,7 @@ bool gen_mul16(Node *node);
 //
 void load_bitfield(Node *node);
 void assign_to_bitfield(Node *node);
+void post_inc_dec_bitfield(Node *node);
 
 //
 // unicode.c
