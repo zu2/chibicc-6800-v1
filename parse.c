@@ -3578,33 +3578,16 @@ static Node *struct_ref(Node *node, Token *tok) {
   return node;
 }
 
-// Convert A++ to `(typeof A)((A += 1) - 1)`
 static Node *new_post_inc_dec(Node *node, Token *tok, int addend) {
-  Type *ty;
-
   add_type(node);
-  if (!is_modifiable_lvalue(node))
+  if (!is_modifiable_lvalue(node)) {
     error_tok(tok, "not a modifiable lvalue");
-  ty = node->ty;
-  if (!ty->is_atomic) {
-    if (ty->kind == TY_BOOL
-    ||  ty->kind == TY_CHAR
-    ||  ty->kind == TY_SHORT
-    ||  ty->kind == TY_INT
-    ||  ty->kind == TY_ENUM
-    ||  (ty->kind == TY_PTR && ty->base->kind != TY_VLA)
-    ||  ty->kind == TY_LONG
-    ||  is_flonum(ty)) {
-      node = new_add(node,new_num(addend,tok), tok);
-      node->kind = ND_POST_INCDEC;
-      node->ty = node->lhs->ty;
-      return node;
-    }
   }
 
-  return new_cast(new_add(to_assign(new_add(node, new_num(addend, tok), tok)),
-                          new_num(-addend, tok), tok),
-                  node->ty);
+  node = new_add(node, new_num(addend, tok), tok);
+  node->kind = ND_POST_INCDEC;
+  node->ty = node->lhs->ty;
+  return node;
 }
 
 // postfix = "(" type-name ")" "{" initializer-list "}"

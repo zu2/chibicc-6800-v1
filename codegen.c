@@ -4465,6 +4465,30 @@ void gen_expr(Node *node)
     return;
   }
   case ND_POST_INCDEC: {
+    if (lhs->ty->kind == TY_PTR && lhs->ty->base->kind == TY_VLA) {
+      gen_addr(lhs);
+      push();
+      gen_expr(rhs);
+      popx();
+
+      // Save the signed byte offset to recover the old pointer.
+      if (!node->retval_unused) {
+        push();
+      }
+      println("\taddb 1,x");
+      println("\tadca 0,x");
+      println("\tstab 1,x");
+      println("\tstaa 0,x");
+      if (!node->retval_unused) {
+        println("\ttsx");
+        IX_invalidate();
+        println("\tsubb 1,x");
+        println("\tsbca 0,x");
+        ins(2);
+      }
+      return;
+    }
+
     if (node->rhs->kind != ND_NUM){
       assert(0);
     }
@@ -4963,6 +4987,7 @@ void gen_expr(Node *node)
     &&  (is_int8(lhs->ty) || is_int16_or_ptr(lhs->ty))
     &&  lhs->lhs->lhs->ty->kind == TY_PTR
     &&  is_global_var(lhs->lhs->lhs)
+    &&  is_integer_constant(lhs->lhs->rhs, NULL)
     &&  abs(lhs->lhs->rhs->val)<=2) {
       Node *ptr = lhs->lhs->lhs;
       if (node->retval_unused
