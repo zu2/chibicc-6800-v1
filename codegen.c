@@ -1445,44 +1445,32 @@ void incdec16_mem(const MemOperand *mem, int val)
   IX_invalidate_mem(mem);
 }
 
-static void gen_shl_mem(const MemOperand *mem, Type *ty, int val)
+void gen_shl_mem(const MemOperand *mem, Type *ty, int val)
 {
   assert(val > 0);
-  switch (ty->size) {
-  case 1:
-    for (int i=0; i<val; i++) {
-      println("\tasl %s", make_byte_operand(mem, 0));
+  assert(ty->size == 1 || ty->size == 2 || ty->size == 4);
+  for (int i=0; i<val; i++) {
+    println("\tasl %s", make_byte_operand(mem, ty->size - 1));
+    for (int j=ty->size-2; j>=0; j--) {
+      println("\trol %s", make_byte_operand(mem, j));
     }
-    break;
-  case 2:
-    for (int i=0; i<val; i++) {
-      println("\tasl %s", make_byte_operand(mem, 1));
-      println("\trol %s", make_byte_operand(mem, 0));
-    }
-    break;
-  default:
-    assert(0);
   }
   IX_invalidate_mem(mem);
 }
 
-static void gen_shr_mem(const MemOperand *mem, Type *ty, int val)
+void gen_shr_mem(const MemOperand *mem, Type *ty, int val)
 {
   assert(val > 0);
-  switch (ty->size) {
-  case 1:
-    for (int i=0; i<val; i++) {
-      println("\t%s %s", ty->is_unsigned ? "lsr" : "asr", make_byte_operand(mem, 0));
+  assert(ty->size == 1 || ty->size == 2 || ty->size == 4);
+  char *op = "asr";
+  if (ty->is_unsigned) {
+    op = "lsr";
+  }
+  for (int i=0; i<val; i++) {
+    println("\t%s %s", op, make_byte_operand(mem, 0));
+    for (int j=1; j<ty->size; j++) {
+      println("\tror %s", make_byte_operand(mem, j));
     }
-    break;
-  case 2:
-    for (int i=0; i<val; i++) {
-      println("\t%s %s", ty->is_unsigned ? "lsr" : "asr", make_byte_operand(mem, 0));
-      println("\tror %s", make_byte_operand(mem, 1));
-    }
-    break;
-  default:
-    assert(0);
   }
   IX_invalidate_mem(mem);
 }
@@ -3199,10 +3187,6 @@ void op32x_jsr(int off, char *x, char *bx, char *dx)
 
 static void gen_opeq32(Node *node)
 {
-  if (opt('O','2') && gen_long_opeq(node)) {
-    return;
-  }
-
   int off = 0;
 
   if (test_addr_ix(node->lhs)) {
@@ -3511,6 +3495,10 @@ static void opeq(Node *node)
 
   if (is_flonum(node->ty)) {
     opeq_float(node);
+    return;
+  }
+
+  if (node->ty->kind == TY_LONG && gen_long_opeq(node)) {
     return;
   }
 
