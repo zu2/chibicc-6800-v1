@@ -169,8 +169,42 @@ static void gen_long_jsr(NodeKind kind, int off)
   }
 }
 
-static bool gen_long_binop(Node *node, char *opb, char *opa)
+static bool is_long_binop(NodeKind kind)
 {
+  return kind == ND_ADD || kind == ND_SUB
+      || kind == ND_BITAND || kind == ND_BITOR || kind == ND_BITXOR;
+}
+
+static void gen_long_binop(NodeKind kind, const LongOperand *lhs,
+                           const LongOperand *rhs, const LongOperand *dst,
+                           bool retval_unused)
+{
+  switch (kind) {
+  case ND_ADD:
+    gen_long3(lhs, rhs, dst, "addb", "adca", retval_unused);
+    break;
+  case ND_SUB:
+    gen_long3(lhs, rhs, dst, "subb", "sbca", retval_unused);
+    break;
+  case ND_BITAND:
+    gen_long3(lhs, rhs, dst, "andb", "anda", retval_unused);
+    break;
+  case ND_BITOR:
+    gen_long3(lhs, rhs, dst, "orab", "oraa", retval_unused);
+    break;
+  case ND_BITXOR:
+    gen_long3(lhs, rhs, dst, "eorb", "eora", retval_unused);
+    break;
+  default: assert(0);
+  }
+}
+
+bool gen_long_expr(Node *node)
+{
+  if (!is_long_binop(node->kind)) {
+    return false;
+  }
+
   LongOperand lhs = long_operand(node->lhs);
   LongOperand rhs = long_operand(node->rhs);
 
@@ -178,7 +212,7 @@ static bool gen_long_binop(Node *node, char *opb, char *opa)
     return false;
   }
   if (lhs.kind != LONG_OTHER && long_ix_count(&lhs, &rhs, &long_acc) <= 1) {
-    gen_long3(&lhs, &rhs, &long_acc, opb, opa, false);
+    gen_long_binop(node->kind, &lhs, &rhs, &long_acc, false);
     return true;
   }
 
@@ -187,41 +221,17 @@ static bool gen_long_binop(Node *node, char *opb, char *opa)
     MemOperand *mem = gen_addr_ix(skip_empty_cast(node->rhs));
     gen_long_jsr(node->kind, mem->off);
   } else {
-    gen_long3(&long_acc, &rhs, &long_acc, opb, opa, false);
+    gen_long_binop(node->kind, &long_acc, &rhs, &long_acc, false);
   }
   return true;
-}
-
-bool gen_long_expr(Node *node)
-{
-  switch (node->kind) {
-  case ND_ADD:    return gen_long_binop(node, "addb", "adca");
-  case ND_SUB:    return gen_long_binop(node, "subb", "sbca");
-  case ND_BITAND: return gen_long_binop(node, "andb", "anda");
-  case ND_BITOR:  return gen_long_binop(node, "orab", "oraa");
-  case ND_BITXOR: return gen_long_binop(node, "eorb", "eora");
-  default: return false;
-  }
 }
 
 bool gen_long_assign(Node *node)
 {
   Node *expr = skip_empty_cast(node->rhs);
 
-  if (expr->ty->kind != TY_LONG) {
+  if (expr->ty->kind != TY_LONG || !is_long_binop(expr->kind)) {
     return false;
-  }
-
-  char *opb;
-  char *opa;
-
-  switch (expr->kind) {
-  case ND_ADD:    opb="addb"; opa="adca"; break;
-  case ND_SUB:    opb="subb"; opa="sbca"; break;
-  case ND_BITAND: opb="andb"; opa="anda"; break;
-  case ND_BITOR:  opb="orab"; opa="oraa"; break;
-  case ND_BITXOR: opb="eorb"; opa="eora"; break;
-  default: return false;
   }
 
   LongOperand lhs = long_operand(expr->lhs);
@@ -238,7 +248,7 @@ bool gen_long_assign(Node *node)
     return false;
   }
 
-  gen_long3(&lhs, &rhs, &dst, opb, opa, node->retval_unused);
+  gen_long_binop(expr->kind, &lhs, &rhs, &dst, node->retval_unused);
   return true;
 }
 
@@ -250,6 +260,6 @@ bool gen_long_rsub(Node *lhs)
     return false;
   }
 
-  gen_long3(&left, &long_acc, &long_acc, "subb", "sbca", false);
+  gen_long_binop(ND_SUB, &left, &long_acc, &long_acc, false);
   return true;
 }
