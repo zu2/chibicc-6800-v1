@@ -82,6 +82,13 @@ static int long_ix_count(const LongOperand *lhs, const LongOperand *rhs,
 static const MemOperand *long_mem_operand(const LongOperand *op)
 {
   switch (op->kind) {
+  case LONG_IMM: {
+    MemOperand *mem = calloc(1, sizeof(MemOperand));
+    mem->kind = MEM_IMM;
+    is_long_constant(op->node, &mem->off);
+    return mem;
+  }
+
   case LONG_ACC:
     return &long_mem;
 
@@ -92,4 +99,59 @@ static const MemOperand *long_mem_operand(const LongOperand *op)
   }
 
   assert(0);
+}
+
+static char *make_long_byte_operand(const MemOperand *mem, int i)
+{
+  assert(0 <= i && i < 4);
+
+  if (mem->kind != MEM_IMM) {
+    return make_byte_operand(mem, i);
+  }
+
+  assert(mem->base == NULL);
+  uint8_t val = (uint32_t)mem->off >> ((3 - i) * 8);
+  return format("#%d", val);
+}
+
+static void gen_long3(const LongOperand *lhs, const LongOperand *rhs,
+                      const LongOperand *dst, char *opb, char *opa, bool retval_unused)
+{
+  assert(dst->kind != LONG_IMM);
+  assert(long_ix_count(lhs, rhs, dst) <= 1);
+
+  const MemOperand *lmem = long_mem_operand(lhs);
+  const MemOperand *rmem;
+  const MemOperand *dmem;
+
+  if (rhs == lhs) {
+    rmem = lmem;
+  } else {
+    rmem = long_mem_operand(rhs);
+  }
+
+  if (dst == lhs) {
+    dmem = lmem;
+  } else if (dst == rhs) {
+    dmem = rmem;
+  } else {
+    dmem = long_mem_operand(dst);
+  }
+
+  char *ld = "ldab";
+  char *op = opb;
+  char *st = "stab";
+
+  for (int i = 3; i >= 0; i--) {
+    println("\t%s %s", ld, make_long_byte_operand(lmem, i));
+    println("\t%s %s", op, make_long_byte_operand(rmem, i));
+    if (dst->kind != LONG_ACC && !retval_unused) {
+      println("\t%s %s", st, make_long_byte_operand(&long_mem, i));
+    }
+    println("\t%s %s", st, make_long_byte_operand(dmem, i));
+
+    ld = "ldaa";
+    op = opa;
+    st = "staa";
+  }
 }
