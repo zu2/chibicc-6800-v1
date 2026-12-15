@@ -181,18 +181,23 @@ static void gen_long_binop(NodeKind kind, const LongOperand *lhs,
 {
   switch (kind) {
   case ND_ADD:
+  case ND_ADDEQ:
     gen_long3(lhs, rhs, dst, "addb", "adca", retval_unused);
     break;
   case ND_SUB:
+  case ND_SUBEQ:
     gen_long3(lhs, rhs, dst, "subb", "sbca", retval_unused);
     break;
   case ND_BITAND:
+  case ND_ANDEQ:
     gen_long3(lhs, rhs, dst, "andb", "anda", retval_unused);
     break;
   case ND_BITOR:
+  case ND_OREQ:
     gen_long3(lhs, rhs, dst, "orab", "oraa", retval_unused);
     break;
   case ND_BITXOR:
+  case ND_XOREQ:
     gen_long3(lhs, rhs, dst, "eorb", "eora", retval_unused);
     break;
   default: assert(0);
@@ -249,6 +254,29 @@ bool gen_long_assign(Node *node)
   }
 
   gen_long_binop(expr->kind, &lhs, &rhs, &dst, node->retval_unused);
+  return true;
+}
+
+bool gen_long_opeq(Node *node)
+{
+  if (node->rhs->ty->kind != TY_LONG) {
+    return false;
+  }
+
+  LongOperand lhs = long_operand(node->lhs);
+  LongOperand rhs = long_operand(node->rhs);
+
+  if (rhs.kind == LONG_IMM) {
+    return false;
+  }
+  if (lhs.kind == LONG_OTHER || rhs.kind == LONG_OTHER) {
+    return false;
+  }
+  if (long_ix_count(&lhs, &rhs, &lhs) > 1) {
+    return false;
+  }
+
+  gen_long_binop(node->kind, &lhs, &rhs, &lhs, node->retval_unused);
   return true;
 }
 

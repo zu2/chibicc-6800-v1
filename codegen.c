@@ -3199,6 +3199,10 @@ void op32x_jsr(int off, char *x, char *bx, char *dx)
 
 static void gen_opeq32(Node *node)
 {
+  if (opt('O','2') && gen_long_opeq(node)) {
+    return;
+  }
+
   int off = 0;
 
   if (test_addr_ix(node->lhs)) {
