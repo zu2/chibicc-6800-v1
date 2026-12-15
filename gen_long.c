@@ -1,0 +1,95 @@
+#include "chibicc.h"
+
+typedef struct {
+  enum {
+    LONG_OTHER,
+    LONG_IMM,
+    LONG_ACC,
+    LONG_EXT,
+    LONG_BP,
+    LONG_IX,
+  } kind;
+  Node *node;
+} LongOperand;
+
+static const LongOperand long_acc = {.kind = LONG_ACC};
+static const MemOperand long_mem = {.kind = MEM_EXT, .base = "@long"};
+
+// Classify without generating an address. Keep the original expression.
+static LongOperand long_operand(Node *node)
+{
+  Node *addr = skip_empty_cast(node);
+
+  if (is_long_constant(node, NULL)) {
+    return (LongOperand){LONG_IMM, node};
+  }
+
+  if (addr->kind == ND_VAR && addr->var->ty->kind == TY_VLA) {
+    return (LongOperand){LONG_OTHER, node};
+  }
+
+  if (test_addr_ext(addr)) {
+    return (LongOperand){LONG_EXT, node};
+  }
+
+  if (test_addr_ix(addr)) {
+    if (is_local_var(addr)) {
+      return (LongOperand){LONG_BP, node};
+    }
+    return (LongOperand){LONG_IX, node};
+  }
+
+  return (LongOperand){LONG_OTHER, node};
+}
+
+static bool is_same_var(Node *lhs, Node *rhs)
+{
+  return lhs->kind == ND_VAR
+      && rhs->kind == ND_VAR
+      && lhs->var  == rhs->var;
+}
+
+
+
+static int long_ix_count(const LongOperand *lhs, const LongOperand *rhs,
+                         const LongOperand *dst)
+{
+  assert(lhs->kind != LONG_OTHER);
+  assert(rhs->kind != LONG_OTHER);
+  assert(dst->kind != LONG_OTHER);
+
+  int count = lhs->kind == LONG_BP || rhs->kind == LONG_BP || dst->kind == LONG_BP;
+
+  if (lhs->kind == LONG_IX) {
+    count++;
+  }
+
+  if (rhs->kind == LONG_IX
+  &&  rhs != lhs) {
+    count++;
+  }
+
+  if (dst->kind == LONG_IX
+  &&  dst != lhs
+  &&  dst != rhs) {
+    count++;
+  }
+
+  return count;
+}
+
+// May change X. Call only after expression evaluation is complete.
+static const MemOperand *long_mem_operand(const LongOperand *op)
+{
+  switch (op->kind) {
+  case LONG_ACC:
+    return &long_mem;
+
+  case LONG_EXT:
+  case LONG_BP:
+  case LONG_IX:
+    return gen_addr_ext_ix(skip_empty_cast(op->node));
+  }
+
+  assert(0);
+}
