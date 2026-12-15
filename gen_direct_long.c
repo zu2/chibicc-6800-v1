@@ -1,35 +1,5 @@
 #include "chibicc.h"
 
-//
-// @long = lhs op rhs, where is the node (lhs,rhs) ?
-//
-// 0: nowhere
-// 1: integer constant (#imm)
-// 2: local frame (off,x)
-// 3: global label (_name)
-// 4: other (IX)
-//
-static int long_location_type(Node *node)
-{
-  if (is_long_constant(node,NULL)) {
-    return 1;
-  }
-
-  if (node->kind == ND_VAR) {
-    if (node->var->ty->kind == TY_VLA)
-      return 0;
-    if (node->var->is_local && test_addr_ix(node))
-      return 2;
-  }
-  if (test_addr_ext(node)) {
-    return 3;
-  }
-  if (test_addr_ix(node)) {
-    return 4;
-  }
-  return 0;
-}
-
 int gen_direct_shl_long(Node *node,int64_t val)
 {
   if (node->kind != ND_SHL) {
@@ -223,46 +193,4 @@ void gen_direct_long_bitop_imm(Node *node, int64_t val)
     println("\t%s #%u", opb, imm);
     println("\tstab @long+%d", nth);
   }
-}
-
-void gen_direct_long(Node *node)
-{
-  Node *rhs = skip_empty_cast(node->rhs);
-  char *opb, *opa, *op;
-  int R = long_location_type(rhs);
-  MemOperand *rmem = NULL;
-
-  assert(R == 2 || R == 3 || R == 4);
-
-  switch (node->kind) {
-  case ND_ADD:    opb="addb"; opa="adca"; op="add"; break;
-  case ND_SUB:    opb="subb"; opa="sbca"; op="sub"; break;
-  case ND_BITAND: opb="andb"; opa="anda"; op="and"; break;
-  case ND_BITOR:  opb="orab"; opa="oraa"; op="or";  break;
-  case ND_BITXOR: opb="eorb"; opa="eora"; op="xor"; break;
-  default: assert(0);
-  }
-
-  if (R == 3 && !opt('O','s')) {
-    rmem = gen_addr_ext(rhs);
-  } else {
-    rmem = gen_addr_ix(rhs);
-  }
-  if (opt('O','s')) {
-    op32x(op, rmem->off);
-    return;
-  }
-  println("\tldab @long+3");
-  println("\t%s %s", opb, make_byte_operand(rmem, 3));
-  println("\tstab @long+3");
-  for (int nth = 2; nth >= 0; nth--) {
-    println("\tldaa @long+%d", nth);
-    println("\t%s %s", opa, make_byte_operand(rmem, nth));
-    println("\tstaa @long+%d", nth);
-  }
-}
-
-bool can_direct_long(Node *node)
-{
-  return long_location_type(skip_empty_cast(node->rhs)) != 0;
 }

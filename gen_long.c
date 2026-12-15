@@ -156,32 +156,51 @@ static void gen_long3(const LongOperand *lhs, const LongOperand *rhs,
   }
 }
 
-bool gen_long_expr(Node *node)
+static void gen_long_jsr(NodeKind kind, int off)
+{
+  switch (kind) {
+  case ND_ADD:    op32x_jsr(off, "__add32x", "__add32bx", "__add32dx"); break;
+  case ND_SUB:    op32x_jsr(off, "__sub32x", "__sub32bx", "__sub32dx"); break;
+  case ND_BITAND: op32x_jsr(off, "__and32x", "__and32bx", "__and32dx"); break;
+  case ND_BITOR:  op32x_jsr(off, "__or32x", "__or32bx", "__or32dx"); break;
+  case ND_BITXOR: op32x_jsr(off, "__xor32x", "__xor32bx", "__xor32dx"); break;
+  default: assert(0);
+  }
+}
+
+static bool gen_long_binop(Node *node, char *opb, char *opa)
 {
   LongOperand lhs = long_operand(node->lhs);
   LongOperand rhs = long_operand(node->rhs);
 
-  if (lhs.kind == LONG_OTHER || rhs.kind == LONG_OTHER) {
+  if (rhs.kind == LONG_OTHER) {
     return false;
   }
-  if (long_ix_count(&lhs, &rhs, &long_acc) > 1) {
-    return false;
+  if (lhs.kind != LONG_OTHER && long_ix_count(&lhs, &rhs, &long_acc) <= 1) {
+    gen_long3(&lhs, &rhs, &long_acc, opb, opa, false);
+    return true;
   }
 
-  char *opb;
-  char *opa;
+  gen_expr(node->lhs);
+  if (opt('O','s') && rhs.kind != LONG_IMM) {
+    MemOperand *mem = gen_addr_ix(skip_empty_cast(node->rhs));
+    gen_long_jsr(node->kind, mem->off);
+  } else {
+    gen_long3(&long_acc, &rhs, &long_acc, opb, opa, false);
+  }
+  return true;
+}
 
+bool gen_long_expr(Node *node)
+{
   switch (node->kind) {
-  case ND_ADD:    opb="addb"; opa="adca"; break;
-  case ND_SUB:    opb="subb"; opa="sbca"; break;
-  case ND_BITAND: opb="andb"; opa="anda"; break;
-  case ND_BITOR:  opb="orab"; opa="oraa"; break;
-  case ND_BITXOR: opb="eorb"; opa="eora"; break;
+  case ND_ADD:    return gen_long_binop(node, "addb", "adca");
+  case ND_SUB:    return gen_long_binop(node, "subb", "sbca");
+  case ND_BITAND: return gen_long_binop(node, "andb", "anda");
+  case ND_BITOR:  return gen_long_binop(node, "orab", "oraa");
+  case ND_BITXOR: return gen_long_binop(node, "eorb", "eora");
   default: return false;
   }
-
-  gen_long3(&lhs, &rhs, &long_acc, opb, opa, false);
-  return true;
 }
 
 bool gen_long_rsub(Node *lhs)

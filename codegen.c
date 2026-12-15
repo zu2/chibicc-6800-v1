@@ -3181,77 +3181,69 @@ static void gen_opeq32_bitop(NodeKind kind, int off, int64_t val)
   }
 }
 
-void op32x(char *op, int off)
+void op32x_jsr(int off, char *x, char *bx, char *dx)
 {
   if (off == 0) {
-    println("\tjsr __%s32x", op);      // __op32x does not touch IX
+    println("\tjsr %s", x);
     return;
   }
   if (off <= 255) {
     ldab_i(off);
-    println("\tjsr __%s32bx", op);
+    println("\tjsr %s", bx);
   } else {
     ldd_i(off);
-    println("\tjsr __%s32dx", op);
+    println("\tjsr %s", dx);
   }
   IX_invalidate();
 }
 
 static void gen_opeq32(Node *node)
 {
-  char *op;
-
-  switch (node->kind) {
-  case ND_ADDEQ: op="add";  break;
-  case ND_SUBEQ: op="rsub"; break;
-  case ND_ANDEQ: op="and";  break;
-  case ND_OREQ:  op="or";   break;
-  case ND_XOREQ: op="xor";  break;
-  default: assert(0);
-  }
+  int off = 0;
 
   if (test_addr_ix(node->lhs)) {
     gen_expr(node->rhs);
-    int off = gen_addr_ix(node->lhs)->off;
-    if (off == 0) {
-      println("\tjsr __%s32x_store32x", op);
-    } else if (off <= 255) {
-      ldab_i(off);
-      println("\tjsr __%s32bx_store32x", op);
-      IX_invalidate();
-    } else {
-      ldd_i(off);
-      println("\tjsr __%s32dx_store32x", op);
-      IX_invalidate();
-    }
-    return;
+    off = gen_addr_ix(node->lhs)->off;
+  } else {
+    gen_addr(node->lhs);
+    push();
+    gen_expr(node->rhs);
+    popx();
   }
 
-  gen_addr(node->lhs);
-  push();
-  gen_expr(node->rhs);
-  popx();
-  println("\tjsr __%s32x_store32x", op);
+  switch (node->kind) {
+  case ND_ADDEQ:
+    op32x_jsr(off, "__add32x_store32x", "__add32bx_store32x", "__add32dx_store32x");
+    break;
+  case ND_SUBEQ:
+    op32x_jsr(off, "__rsub32x_store32x", "__rsub32bx_store32x", "__rsub32dx_store32x");
+    break;
+  case ND_ANDEQ:
+    op32x_jsr(off, "__and32x_store32x", "__and32bx_store32x", "__and32dx_store32x");
+    break;
+  case ND_OREQ:
+    op32x_jsr(off, "__or32x_store32x", "__or32bx_store32x", "__or32dx_store32x");
+    break;
+  case ND_XOREQ:
+    op32x_jsr(off, "__xor32x_store32x", "__xor32bx_store32x", "__xor32dx_store32x");
+    break;
+  default: assert(0);
+  }
 }
-
 
 static void gen_long_tos(Node *node)
 {
-  char *op;
-
-  switch (node->kind) {
-  case ND_ADD:    op="add"; break;
-  case ND_SUB:    op="sub"; break;
-  case ND_BITAND: op="and"; break;
-  case ND_BITOR:  op="or";  break;
-  case ND_BITXOR: op="xor"; break;
-  default: assert(0);
-  }
-
   gen_expr(node->lhs);
   pushl();
   gen_expr(node->rhs);
-  println("\tjsr __%s32tos", op);
+  switch (node->kind) {
+  case ND_ADD:    println("\tjsr __add32tos"); break;
+  case ND_SUB:    println("\tjsr __sub32tos"); break;
+  case ND_BITAND: println("\tjsr __and32tos"); break;
+  case ND_BITOR:  println("\tjsr __or32tos"); break;
+  case ND_BITXOR: println("\tjsr __xor32tos"); break;
+  default: assert(0);
+  }
   IX_invalidate();
   depth -= 4;
 }
@@ -3527,8 +3519,12 @@ static void opeq(Node *node)
 
         if (node->retval_unused
         &&  is_long_constant(rhs,&v)) {
-          if (v==1 || v==-1) {
-            op32x(v==1 ? "inc" : "dec", gen_addr_ix(lhs)->off);
+          if (v == 1) {
+            op32x_jsr(gen_addr_ix(lhs)->off, "__inc32x", "__inc32bx", "__inc32dx");
+            return;
+          }
+          if (v == -1) {
+            op32x_jsr(gen_addr_ix(lhs)->off, "__dec32x", "__dec32bx", "__dec32dx");
             return;
           }
           if (!opt('O','s')) {
@@ -3657,8 +3653,12 @@ static void opeq(Node *node)
 
         if (node->retval_unused
         && is_long_constant(rhs,&v)) {
-          if (v==1 || v==-1) {
-            op32x(v==1 ? "dec" : "inc", gen_addr_ix(lhs)->off);
+          if (v == 1) {
+            op32x_jsr(gen_addr_ix(lhs)->off, "__dec32x", "__dec32bx", "__dec32dx");
+            return;
+          }
+          if (v == -1) {
+            op32x_jsr(gen_addr_ix(lhs)->off, "__inc32x", "__inc32bx", "__inc32dx");
             return;
           }
           if (!opt('O','s')) {
@@ -5558,11 +5558,6 @@ void gen_expr(Node *node)
       if (gen_long_expr(node)) {
         return;
       }
-      if (can_direct_long(node)) {
-        gen_expr(lhs);
-        gen_direct_long(node);
-        return;
-      }
       gen_long_tos(node);
       return;
     case ND_SUB:
@@ -5572,11 +5567,6 @@ void gen_expr(Node *node)
         return;
       }
       if (gen_long_expr(node)) {
-        return;
-      }
-      if (can_direct_long(node)) {
-        gen_expr(lhs);
-        gen_direct_long(node);
         return;
       }
       if (is_long_constant(lhs,&val)) {
@@ -5594,7 +5584,7 @@ void gen_expr(Node *node)
         if (opt('O','2') && gen_long_rsub(lhs)) {
           return;
         }
-        op32x("rsub", gen_addr_ix(lhs)->off);
+        op32x_jsr(gen_addr_ix(lhs)->off, "__rsub32x", "__rsub32bx", "__rsub32dx");
         return;
       }
       gen_long_tos(node);
@@ -5791,11 +5781,6 @@ void gen_expr(Node *node)
         return;
       }
       if (gen_long_expr(node)) {
-        return;
-      }
-      if (can_direct_long(node)) {
-        gen_expr(lhs);
-        gen_direct_long(node);
         return;
       }
       gen_long_tos(node);

@@ -561,7 +561,7 @@ bool can_ldx_imm(Node *node);
 void gen_ldx_imm(Node *node);
 void invalidate_ext(Node *node);
 void ldx_label(char *s);
-void op32x(char *op, int off);
+void op32x_jsr(int off, char *x, char *bx, char *dx);
 void tfr_dx();
 bool is_local_var(Node *node);
 bool is_local_array(Node *node);
@@ -647,8 +647,6 @@ int gen_direct_shl_long(Node *node,int64_t val);
 int gen_direct_shr_long(Node *node,int64_t val);
 void gen_direct_long_addsub_imm(Node *node, int64_t val);
 void gen_direct_long_bitop_imm(Node *node, int64_t val);
-void gen_direct_long(Node *node);
-bool can_direct_long(Node *node);
 //
 // gen_long.c
 //
