@@ -1868,14 +1868,162 @@ bool test_expr_x(Node *node)
   return  gen_expr_x_sub(node,true);
 }
 
+// Generate a value in D (B for 8-bit values) without changing X.
+static bool gen_expr_d_sub(Node *node, bool test)
+{
+  if (!is_int8(node->ty) && !is_int16_or_ptr(node->ty)) {
+    return false;
+  }
+
+  node = skip_empty_cast(node);
+  Node *lhs = node->lhs;
+  Node *rhs = node->rhs;
+
+  switch (node->kind) {
+  case ND_NUM:
+    if (test) return true;
+    if (is_int8(node->ty)) {
+      ldab_i(node->val);
+    } else {
+      ldd_i(node->val);
+    }
+    return true;
+
+  case ND_ADDR:
+    if (can_direct_imm(node)) {
+      if (test) return true;
+      gen_direct_imm(node, "ldab", "ldaa");
+      return true;
+    }
+    return false;
+
+  case ND_VAR:
+  case ND_MEMBER:
+  case ND_DEREF:
+    if (is_int8(node->ty) && can_direct_8bit_ext(node)) {
+      if (test) return true;
+
+      gen_direct_8bit_ext(node, "ldab");
+
+      return true;
+    }
+
+    if (is_int16_or_ptr(node->ty) && can_direct_ext(node)) {
+      if (test) return true;
+
+      gen_direct_ext(node, "ldab", "ldaa");
+
+      return true;
+    }
+
+    return false;
+
+  case ND_CAST:
+    if (node->ty->kind == TY_BOOL) {
+      if (test_expr_d(lhs)) {
+        if (test) return true;
+
+        gen_expr_d(lhs);
+
+        if (is_int8(lhs->ty)) {
+          println("\tnegb");
+          println("\trolb");
+          println("\tandb #1");
+        } else {
+          println("\taba");
+          println("\tadca #$FF");
+          println("\tldab #0");
+          println("\trolb");
+        }
+
+        return true;
+      }
+
+      return false;
+    }
+
+    if (node->ty->kind == TY_CHAR) {
+      if (can_direct_8bit_imm_ext(node)) {
+
+        if (test) return true;
+
+        gen_direct_8bit_imm_ext(node, "ldab");
+
+        return true;
+      }
+      if (test_expr_d(lhs)) {
+        if (test) return true;
+
+        gen_expr_d(lhs);
+
+        return true;
+      }
+      return false;
+    }
+
+    // 16-bit integer or pointer
+    if (can_direct_imm_ext(node)) {
+      if (test) return true;
+
+      gen_direct_imm_ext(node, "ldab", "ldaa");
+
+      return true;
+    }
+    if (test_expr_d(lhs)) {
+      if (test) return true;
+
+      gen_expr_d(lhs);
+
+      if (is_int8(lhs->ty)) {
+        if (lhs->ty->is_unsigned) {
+          println("\tclra");
+        } else {
+          sign_extend();
+        }
+      }
+
+      return true;
+    }
+    return false;
+
+  case ND_ADD:
+  case ND_SUB:
+    if (can_direct_imm(node)) {
+      if (test) return true;
+      gen_direct_imm(node, "ldab", "ldaa");
+      return true;
+    }
+    if (is_int16(node->ty)
+    &&  is_int16_or_ptr(lhs->ty)
+    &&  can_direct_imm_ext(rhs)
+    &&  test_expr_d(lhs)) {
+      if (test) return true;
+
+      gen_expr_d(lhs);
+
+      if (node->kind == ND_ADD) {
+        gen_direct_imm_ext(rhs, "addb", "adca");
+      } else {
+        gen_direct_imm_ext(rhs, "subb", "sbca");
+      }
+
+      return true;
+    }
+    return false;
+
+  default:
+    return false;
+  }
+}
+
 bool test_expr_d(Node *node)
 {
-  return can_direct_imm_ext(node);
+  return gen_expr_d_sub(node,true);
 }
 
 void gen_expr_d(Node *node)
 {
-  if (!gen_direct_imm_ext(node, "ldab", "ldaa")) {
+  if (!gen_expr_d_sub(node,false)) {
     assert(0);
   }
 }
@@ -5116,9 +5264,9 @@ void gen_expr(Node *node)
         gen_direct_ext_ix(lhs, "stab", "staa");
         return;
       }
-      if (can_direct_imm_ext(node->rhs)) {
-        MemOperand *mem = gen_addr_to_ix(node->lhs);
-        gen_direct_imm_ext(node->rhs,"ldab","ldaa");
+      if (test_expr_d(rhs)) {
+        MemOperand *mem = gen_addr_to_ix(lhs);
+        gen_expr_d(rhs);
         op_store_mem(mem, lhs->ty, "stab", "staa");
         return;
       }
