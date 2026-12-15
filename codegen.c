@@ -1501,11 +1501,6 @@ static bool gen_expr_x_sub(Node *node,bool test)
   if (!is_int16_or_ptr(node->ty)) {
     return false;
   }
-  if (test_addr_imm(node)) {
-    if (test) return true;
-    ldx_mem(gen_addr_imm(node));
-    return true;
-  }
   switch(node->kind) {
   case ND_NUM: {
     switch (node->ty->kind) {
@@ -1596,6 +1591,13 @@ static bool gen_expr_x_sub(Node *node,bool test)
   // (ND_ADDR (ND_VAR TY_FLOAT(6) f +0 ))
   // (ND_ADDR (ND_DEREF ty_uchar (ND_CAST TY_PTR(10) 63060)))
   case ND_ADDR: {
+    if (can_ldx_imm(node)) {
+      if (test) {
+        return true;
+      }
+      gen_ldx_imm(node);
+      return true;
+    }
     if (node->lhs->kind == ND_DEREF) {
       if (test_expr_x(node->lhs->lhs)) {
         if (test) return true;
@@ -1664,6 +1666,13 @@ static bool gen_expr_x_sub(Node *node,bool test)
       inx_dex(node->lhs->var->offset);
       return true;
     }
+    if (is_decay_type(lhs->ty) && can_ldx_imm(node)) {
+      if (test) {
+        return true;
+      }
+      gen_ldx_imm(node);
+      return true;
+    }
     if (!is_int16_or_ptr(node->lhs->ty)) {
       return false;
     }
@@ -1685,6 +1694,13 @@ static bool gen_expr_x_sub(Node *node,bool test)
   //; (+ ty_int (ND_VAR ty_int y +0 ) 1)
   case ND_ADD:
   case ND_SUB:
+    if (can_ldx_imm(node)) {
+      if (test) {
+        return true;
+      }
+      gen_ldx_imm(node);
+      return true;
+    }
     if (is_int16_or_ptr(node->ty)
     &&  is_int16_or_ptr(lhs->ty)
     &&  test_expr_x(lhs)
