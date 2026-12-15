@@ -183,3 +183,15 @@ bool gen_long_expr(Node *node)
   gen_long3(&lhs, &rhs, &long_acc, opb, opa, false);
   return true;
 }
+
+bool gen_long_rsub(Node *lhs)
+{
+  LongOperand left = long_operand(lhs);
+
+  if (left.kind == LONG_OTHER) {
+    return false;
+  }
+
+  gen_long3(&left, &long_acc, &long_acc, "subb", "sbca", false);
+  return true;
+}

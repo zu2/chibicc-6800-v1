@@ -5581,22 +5581,20 @@ void gen_expr(Node *node)
       }
       if (is_long_constant(lhs,&val)) {
         gen_expr(rhs);
-        if (!opt('O','s') && can_direct_long_rsub(node)) {
-          gen_direct_long_rsub(node);
-        }else{
-          ldx_label(long_literal_label(val));
-          println("\tjsr __rsub32x");
-          IX_invalidate();
+        if (!opt('O','s') && gen_long_rsub(lhs)) {
+          return;
         }
+        ldx_label(long_literal_label(val));
+        println("\tjsr __rsub32x");
+        IX_invalidate();
         return;
       }
       if (test_addr_ix(lhs)) {
         gen_expr(rhs);
-        if (opt('O','2') && can_direct_long_rsub(node)) {
-          gen_direct_long_rsub(node);
-        }else{
-          op32x("rsub", gen_addr_ix(lhs)->off);
+        if (opt('O','2') && gen_long_rsub(lhs)) {
+          return;
         }
+        op32x("rsub", gen_addr_ix(lhs)->off);
         return;
       }
       gen_long_tos(node);

@@ -266,39 +266,3 @@ bool can_direct_long(Node *node)
 {
   return long_location_type(skip_empty_cast(node->rhs)) != 0;
 }
-
-void gen_direct_long_rsub(Node *node)
-{
-  Node *lhs = skip_empty_cast(node->lhs);
-  int L = long_location_type(lhs);
-  MemOperand *lmem = NULL;
-  int64_t lv = 0;
-
-  assert(node->kind == ND_SUB);
-
-  if (L == 1) is_long_constant(lhs,&lv);
-  if (L==2 || L==4) lmem = gen_addr_ix(lhs);
-  if (L==3)         lmem = gen_addr_ext(lhs);
-
-  for (int i = 3; i >= 0; i--) {
-    char *ld = (i==3) ? "ldab" : "ldaa";
-    char *st = (i==3) ? "stab" : "staa";
-    char *op = (i==3) ? "subb" : "sbca";
-    int   sh = (3-i)*8;
-
-    switch (L) {
-    case 1: println("\t%s #%d",    ld, (int)((lv >> sh) & 0xFF));   break;
-    case 2: // THRU
-    case 3: // THRU
-    case 4: println("\t%s %s",     ld, make_byte_operand(lmem, i)); break;
-    default: assert(0);
-    }
-    println("\t%s @long+%d", op, i);
-    println("\t%s @long+%d", st, i);
-  }
-}
-
-bool can_direct_long_rsub(Node *node)
-{
-  return long_location_type(skip_empty_cast(node->lhs)) != 0;
-}
