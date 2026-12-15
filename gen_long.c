@@ -208,7 +208,7 @@ bool gen_long_assign(Node *node)
 {
   Node *expr = skip_empty_cast(node->rhs);
 
-  if (node->lhs->kind != ND_VAR || expr->ty->kind != TY_LONG) {
+  if (expr->ty->kind != TY_LONG) {
     return false;
   }
 
@@ -224,16 +224,13 @@ bool gen_long_assign(Node *node)
   default: return false;
   }
 
-  Node *left = skip_empty_cast(expr->lhs);
-  Node *right = skip_empty_cast(expr->rhs);
-  if (left->kind != ND_VAR || right->kind != ND_VAR) {
-    return false;
-  }
-
-  LongOperand lhs = long_operand(left);
-  LongOperand rhs = long_operand(right);
+  LongOperand lhs = long_operand(expr->lhs);
+  LongOperand rhs = long_operand(expr->rhs);
   LongOperand dst = long_operand(node->lhs);
 
+  if (lhs.kind == LONG_IMM || rhs.kind == LONG_IMM) {
+    return false;
+  }
   if (lhs.kind == LONG_OTHER || rhs.kind == LONG_OTHER || dst.kind == LONG_OTHER) {
     return false;
   }
