@@ -5555,8 +5555,7 @@ void gen_expr(Node *node)
         gen_direct_long_addsub_imm(node,val);
         return;
       }
-      if (can_direct_long2(node)){
-        gen_direct_long2(node);
+      if (gen_long_expr(node)) {
         return;
       }
       if (can_direct_long(node)) {
@@ -5572,8 +5571,7 @@ void gen_expr(Node *node)
         gen_direct_long_addsub_imm(node,val);
         return;
       }
-      if (can_direct_long2(node)){
-        gen_direct_long2(node);
+      if (gen_long_expr(node)) {
         return;
       }
       if (can_direct_long(node)) {
@@ -5794,8 +5792,7 @@ void gen_expr(Node *node)
         gen_direct_long_bitop_imm(node,val);
         return;
       }
-      if (can_direct_long2(node)) {
-        gen_direct_long2(node);
+      if (gen_long_expr(node)) {
         return;
       }
       if (can_direct_long(node)) {

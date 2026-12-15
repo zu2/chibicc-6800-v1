@@ -155,3 +155,31 @@ static void gen_long3(const LongOperand *lhs, const LongOperand *rhs,
     st = "staa";
   }
 }
+
+bool gen_long_expr(Node *node)
+{
+  LongOperand lhs = long_operand(node->lhs);
+  LongOperand rhs = long_operand(node->rhs);
+
+  if (lhs.kind == LONG_OTHER || rhs.kind == LONG_OTHER) {
+    return false;
+  }
+  if (long_ix_count(&lhs, &rhs, &long_acc) > 1) {
+    return false;
+  }
+
+  char *opb;
+  char *opa;
+
+  switch (node->kind) {
+  case ND_ADD:    opb="addb"; opa="adca"; break;
+  case ND_SUB:    opb="subb"; opa="sbca"; break;
+  case ND_BITAND: opb="andb"; opa="anda"; break;
+  case ND_BITOR:  opb="orab"; opa="oraa"; break;
+  case ND_BITXOR: opb="eorb"; opa="eora"; break;
+  default: return false;
+  }
+
+  gen_long3(&lhs, &rhs, &long_acc, opb, opa, false);
+  return true;
+}
