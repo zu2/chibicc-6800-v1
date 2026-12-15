@@ -5112,6 +5112,10 @@ void gen_expr(Node *node)
       return;
     } // ND_MEMBER, bit-field
 
+    if (node->ty->kind == TY_LONG && gen_long_assign(node)) {
+      return;
+    }
+
     if (node->ty->kind == TY_LONG
     ||  node->ty->kind == TY_FLOAT
     ||  node->ty->kind == TY_DOUBLE

@@ -651,6 +651,7 @@ void gen_direct_long_bitop_imm(Node *node, int64_t val);
 // gen_long.c
 //
 bool gen_long_expr(Node *node);
+bool gen_long_assign(Node *node);
 bool gen_long_rsub(Node *lhs);
 //
 // gen_float.c
