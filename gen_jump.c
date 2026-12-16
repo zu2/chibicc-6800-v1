@@ -924,9 +924,7 @@ bool gen_jump_if_false(Node *node, char *if_false)
           println("\tjeq %s", if_false);
           return true;
         } else {
-          println("; int>0 is !(int<0) && !(int==0)");
-          println("\tjmi %s", if_false);
-          println("\tjeq %s", if_false);
+          println("\tjle %s", if_false);
           return true;
         }
         break;
@@ -945,10 +943,7 @@ bool gen_jump_if_false(Node *node, char *if_false)
           println("\tjne %s", if_false);
           return true;
         } else {
-          println("; int<=0 is !(int==0 || int<0)");
-          println("\tbeq %s", if_thru);
-          println("\tjpl %s", if_false);
-          println("%s:",if_thru);
+          println("\tjgt %s", if_false);
           return true;
         }
         break;
@@ -1757,10 +1752,7 @@ bool gen_jump_if_true(Node *node, char *if_true)
           println("\tjne %s", if_true);
           return true;
         } else {
-          println("; int>0 is !(int<0) && !(int==0)");
-          println("\tbeq %s", if_thru);
-          println("\tjpl %s", if_true);
-          println("%s:",if_thru);
+          println("\tjgt %s", if_true);
           return true;
         }
         break;
@@ -1780,9 +1772,7 @@ bool gen_jump_if_true(Node *node, char *if_true)
           println("\tjeq %s", if_true);
           return true;
         } else {
-          println("; int<=0 is !(int==0 || int<0)");
-          println("\tjmi %s", if_true);
-          println("\tjeq %s", if_true);
+          println("\tjle %s", if_true);
           return true;
         }
         break;
