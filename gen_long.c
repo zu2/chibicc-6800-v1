@@ -116,12 +116,7 @@ static const MemOperand *long_mem_operand(const LongOperand *op)
   assert(0);
 }
 
-static uint8_t long_byte(uint32_t val, int i)
-{
-  return val >> ((3 - i) * 8);
-}
-
-static char *make_long_byte_operand(const MemOperand *mem, int i)
+static char *long_byte(const MemOperand *mem, int i)
 {
   assert(0 <= i && i < 4);
 
@@ -130,7 +125,8 @@ static char *make_long_byte_operand(const MemOperand *mem, int i)
   }
 
   assert(mem->base == NULL);
-  return format("#%d", long_byte(mem->off, i));
+  uint8_t imm = ((uint32_t)mem->off >> ((3 - i) * 8)) & 0xff;
+  return format("#%d", imm);
 }
 
 static void gen_long2(const LongOperand *src, const LongOperand *dst,
@@ -146,35 +142,35 @@ static void gen_long2(const LongOperand *src, const LongOperand *dst,
   }
 
   if (dst->kind == LONG_ACC || retval_unused) {
-    println("\tldab %s", make_long_byte_operand(smem, 3));
+    println("\tldab %s", long_byte(smem, 3));
     println("\t%s", op);
-    println("\tstab %s", make_long_byte_operand(dmem, 3));
-    println("\tldab %s", make_long_byte_operand(smem, 2));
+    println("\tstab %s", long_byte(dmem, 3));
+    println("\tldab %s", long_byte(smem, 2));
     println("\t%s", next_op);
-    println("\tstab %s", make_long_byte_operand(dmem, 2));
-    println("\tldab %s", make_long_byte_operand(smem, 1));
+    println("\tstab %s", long_byte(dmem, 2));
+    println("\tldab %s", long_byte(smem, 1));
     println("\t%s", next_op);
-    println("\tstab %s", make_long_byte_operand(dmem, 1));
-    println("\tldab %s", make_long_byte_operand(smem, 0));
+    println("\tstab %s", long_byte(dmem, 1));
+    println("\tldab %s", long_byte(smem, 0));
     println("\t%s", next_op);
-    println("\tstab %s", make_long_byte_operand(dmem, 0));
+    println("\tstab %s", long_byte(dmem, 0));
   } else {
-    println("\tldab %s", make_long_byte_operand(smem, 3));
+    println("\tldab %s", long_byte(smem, 3));
     println("\t%s", op);
-    println("\tstab %s", make_long_byte_operand(&long_mem, 3));
-    println("\tstab %s", make_long_byte_operand(dmem, 3));
-    println("\tldab %s", make_long_byte_operand(smem, 2));
+    println("\tstab %s", long_byte(&long_mem, 3));
+    println("\tstab %s", long_byte(dmem, 3));
+    println("\tldab %s", long_byte(smem, 2));
     println("\t%s", next_op);
-    println("\tstab %s", make_long_byte_operand(&long_mem, 2));
-    println("\tstab %s", make_long_byte_operand(dmem, 2));
-    println("\tldab %s", make_long_byte_operand(smem, 1));
+    println("\tstab %s", long_byte(&long_mem, 2));
+    println("\tstab %s", long_byte(dmem, 2));
+    println("\tldab %s", long_byte(smem, 1));
     println("\t%s", next_op);
-    println("\tstab %s", make_long_byte_operand(&long_mem, 1));
-    println("\tstab %s", make_long_byte_operand(dmem, 1));
-    println("\tldab %s", make_long_byte_operand(smem, 0));
+    println("\tstab %s", long_byte(&long_mem, 1));
+    println("\tstab %s", long_byte(dmem, 1));
+    println("\tldab %s", long_byte(smem, 0));
     println("\t%s", next_op);
-    println("\tstab %s", make_long_byte_operand(&long_mem, 0));
-    println("\tstab %s", make_long_byte_operand(dmem, 0));
+    println("\tstab %s", long_byte(&long_mem, 0));
+    println("\tstab %s", long_byte(dmem, 0));
   }
   IX_invalidate_mem(dmem);
 }
@@ -192,35 +188,35 @@ static void gen_long_shr1(const LongOperand *src, const LongOperand *dst,
   }
 
   if (dst->kind == LONG_ACC || retval_unused) {
-    println("\tldab %s", make_long_byte_operand(smem, 0));
+    println("\tldab %s", long_byte(smem, 0));
     println("\t%s", op);
-    println("\tstab %s", make_long_byte_operand(dmem, 0));
-    println("\tldab %s", make_long_byte_operand(smem, 1));
+    println("\tstab %s", long_byte(dmem, 0));
+    println("\tldab %s", long_byte(smem, 1));
     println("\t%s", next_op);
-    println("\tstab %s", make_long_byte_operand(dmem, 1));
-    println("\tldab %s", make_long_byte_operand(smem, 2));
+    println("\tstab %s", long_byte(dmem, 1));
+    println("\tldab %s", long_byte(smem, 2));
     println("\t%s", next_op);
-    println("\tstab %s", make_long_byte_operand(dmem, 2));
-    println("\tldab %s", make_long_byte_operand(smem, 3));
+    println("\tstab %s", long_byte(dmem, 2));
+    println("\tldab %s", long_byte(smem, 3));
     println("\t%s", next_op);
-    println("\tstab %s", make_long_byte_operand(dmem, 3));
+    println("\tstab %s", long_byte(dmem, 3));
   } else {
-    println("\tldab %s", make_long_byte_operand(smem, 0));
+    println("\tldab %s", long_byte(smem, 0));
     println("\t%s", op);
-    println("\tstab %s", make_long_byte_operand(&long_mem, 0));
-    println("\tstab %s", make_long_byte_operand(dmem, 0));
-    println("\tldab %s", make_long_byte_operand(smem, 1));
+    println("\tstab %s", long_byte(&long_mem, 0));
+    println("\tstab %s", long_byte(dmem, 0));
+    println("\tldab %s", long_byte(smem, 1));
     println("\t%s", next_op);
-    println("\tstab %s", make_long_byte_operand(&long_mem, 1));
-    println("\tstab %s", make_long_byte_operand(dmem, 1));
-    println("\tldab %s", make_long_byte_operand(smem, 2));
+    println("\tstab %s", long_byte(&long_mem, 1));
+    println("\tstab %s", long_byte(dmem, 1));
+    println("\tldab %s", long_byte(smem, 2));
     println("\t%s", next_op);
-    println("\tstab %s", make_long_byte_operand(&long_mem, 2));
-    println("\tstab %s", make_long_byte_operand(dmem, 2));
-    println("\tldab %s", make_long_byte_operand(smem, 3));
+    println("\tstab %s", long_byte(&long_mem, 2));
+    println("\tstab %s", long_byte(dmem, 2));
+    println("\tldab %s", long_byte(smem, 3));
     println("\t%s", next_op);
-    println("\tstab %s", make_long_byte_operand(&long_mem, 3));
-    println("\tstab %s", make_long_byte_operand(dmem, 3));
+    println("\tstab %s", long_byte(&long_mem, 3));
+    println("\tstab %s", long_byte(dmem, 3));
   }
   IX_invalidate_mem(dmem);
 }
@@ -237,32 +233,32 @@ static void gen_long_neg(const LongOperand *src, const LongOperand *dst,
   println("\tclra");
   if (dst->kind == LONG_ACC || retval_unused) {
     println("\ttab");
-    println("\tsubb %s", make_byte_operand(smem, 3));
-    println("\tstab %s", make_byte_operand(dmem, 3));
+    println("\tsubb %s", long_byte(smem, 3));
+    println("\tstab %s", long_byte(dmem, 3));
     println("\ttab");
-    println("\tsbcb %s", make_byte_operand(smem, 2));
-    println("\tstab %s", make_byte_operand(dmem, 2));
+    println("\tsbcb %s", long_byte(smem, 2));
+    println("\tstab %s", long_byte(dmem, 2));
     println("\ttab");
-    println("\tsbcb %s", make_byte_operand(smem, 1));
-    println("\tstab %s", make_byte_operand(dmem, 1));
-    println("\tsbca %s", make_byte_operand(smem, 0));
-    println("\tstaa %s", make_byte_operand(dmem, 0));
+    println("\tsbcb %s", long_byte(smem, 1));
+    println("\tstab %s", long_byte(dmem, 1));
+    println("\tsbca %s", long_byte(smem, 0));
+    println("\tstaa %s", long_byte(dmem, 0));
   } else {
     println("\ttab");
-    println("\tsubb %s", make_byte_operand(smem, 3));
-    println("\tstab %s", make_byte_operand(&long_mem, 3));
-    println("\tstab %s", make_byte_operand(dmem, 3));
+    println("\tsubb %s", long_byte(smem, 3));
+    println("\tstab %s", long_byte(&long_mem, 3));
+    println("\tstab %s", long_byte(dmem, 3));
     println("\ttab");
-    println("\tsbcb %s", make_byte_operand(smem, 2));
-    println("\tstab %s", make_byte_operand(&long_mem, 2));
-    println("\tstab %s", make_byte_operand(dmem, 2));
+    println("\tsbcb %s", long_byte(smem, 2));
+    println("\tstab %s", long_byte(&long_mem, 2));
+    println("\tstab %s", long_byte(dmem, 2));
     println("\ttab");
-    println("\tsbcb %s", make_byte_operand(smem, 1));
-    println("\tstab %s", make_byte_operand(&long_mem, 1));
-    println("\tstab %s", make_byte_operand(dmem, 1));
-    println("\tsbca %s", make_byte_operand(smem, 0));
-    println("\tstaa %s", make_byte_operand(&long_mem, 0));
-    println("\tstaa %s", make_byte_operand(dmem, 0));
+    println("\tsbcb %s", long_byte(smem, 1));
+    println("\tstab %s", long_byte(&long_mem, 1));
+    println("\tstab %s", long_byte(dmem, 1));
+    println("\tsbca %s", long_byte(smem, 0));
+    println("\tstaa %s", long_byte(&long_mem, 0));
+    println("\tstaa %s", long_byte(dmem, 0));
   }
   IX_invalidate_mem(dmem);
 }
@@ -292,35 +288,35 @@ static void gen_long3(const LongOperand *lhs, const LongOperand *rhs,
   }
 
   if (dst->kind == LONG_ACC || retval_unused) {
-    println("\tldab %s", make_long_byte_operand(lmem, 3));
-    println("\t%s %s", opb, make_long_byte_operand(rmem, 3));
-    println("\tstab %s", make_long_byte_operand(dmem, 3));
-    println("\tldaa %s", make_long_byte_operand(lmem, 2));
-    println("\t%s %s", opa, make_long_byte_operand(rmem, 2));
-    println("\tstaa %s", make_long_byte_operand(dmem, 2));
-    println("\tldaa %s", make_long_byte_operand(lmem, 1));
-    println("\t%s %s", opa, make_long_byte_operand(rmem, 1));
-    println("\tstaa %s", make_long_byte_operand(dmem, 1));
-    println("\tldaa %s", make_long_byte_operand(lmem, 0));
-    println("\t%s %s", opa, make_long_byte_operand(rmem, 0));
-    println("\tstaa %s", make_long_byte_operand(dmem, 0));
+    println("\tldab %s", long_byte(lmem, 3));
+    println("\t%s %s", opb, long_byte(rmem, 3));
+    println("\tstab %s", long_byte(dmem, 3));
+    println("\tldaa %s", long_byte(lmem, 2));
+    println("\t%s %s", opa, long_byte(rmem, 2));
+    println("\tstaa %s", long_byte(dmem, 2));
+    println("\tldaa %s", long_byte(lmem, 1));
+    println("\t%s %s", opa, long_byte(rmem, 1));
+    println("\tstaa %s", long_byte(dmem, 1));
+    println("\tldaa %s", long_byte(lmem, 0));
+    println("\t%s %s", opa, long_byte(rmem, 0));
+    println("\tstaa %s", long_byte(dmem, 0));
   } else {
-    println("\tldab %s", make_long_byte_operand(lmem, 3));
-    println("\t%s %s", opb, make_long_byte_operand(rmem, 3));
-    println("\tstab %s", make_long_byte_operand(&long_mem, 3));
-    println("\tstab %s", make_long_byte_operand(dmem, 3));
-    println("\tldaa %s", make_long_byte_operand(lmem, 2));
-    println("\t%s %s", opa, make_long_byte_operand(rmem, 2));
-    println("\tstaa %s", make_long_byte_operand(&long_mem, 2));
-    println("\tstaa %s", make_long_byte_operand(dmem, 2));
-    println("\tldaa %s", make_long_byte_operand(lmem, 1));
-    println("\t%s %s", opa, make_long_byte_operand(rmem, 1));
-    println("\tstaa %s", make_long_byte_operand(&long_mem, 1));
-    println("\tstaa %s", make_long_byte_operand(dmem, 1));
-    println("\tldaa %s", make_long_byte_operand(lmem, 0));
-    println("\t%s %s", opa, make_long_byte_operand(rmem, 0));
-    println("\tstaa %s", make_long_byte_operand(&long_mem, 0));
-    println("\tstaa %s", make_long_byte_operand(dmem, 0));
+    println("\tldab %s", long_byte(lmem, 3));
+    println("\t%s %s", opb, long_byte(rmem, 3));
+    println("\tstab %s", long_byte(&long_mem, 3));
+    println("\tstab %s", long_byte(dmem, 3));
+    println("\tldaa %s", long_byte(lmem, 2));
+    println("\t%s %s", opa, long_byte(rmem, 2));
+    println("\tstaa %s", long_byte(&long_mem, 2));
+    println("\tstaa %s", long_byte(dmem, 2));
+    println("\tldaa %s", long_byte(lmem, 1));
+    println("\t%s %s", opa, long_byte(rmem, 1));
+    println("\tstaa %s", long_byte(&long_mem, 1));
+    println("\tstaa %s", long_byte(dmem, 1));
+    println("\tldaa %s", long_byte(lmem, 0));
+    println("\t%s %s", opa, long_byte(rmem, 0));
+    println("\tstaa %s", long_byte(&long_mem, 0));
+    println("\tstaa %s", long_byte(dmem, 0));
   }
   IX_invalidate_mem(dmem);
 }
@@ -435,6 +431,19 @@ static bool gen_long_shift(Node *node, const LongOperand *src,
   return false;
 }
 
+static const MemOperand *high_word(const MemOperand *mem)
+{
+  return mem;
+}
+
+static const MemOperand *low_word(const MemOperand *mem)
+{
+  MemOperand *word = calloc(1, sizeof(MemOperand));
+  *word = *mem;
+  word->off += 2;
+  return word;
+}
+
 static bool gen_long_move(Node *node)
 {
   LongOperand src = long_operand(node->rhs);
@@ -459,78 +468,77 @@ static bool gen_long_move(Node *node)
   case 0:
     dmem = long_mem_operand(&dst);
     if (node->retval_unused) {
-      println("\tldx %s", make_byte_operand(smem, 2));
-      println("\tstx %s", make_byte_operand(dmem, 2));
-      println("\tldx %s", make_byte_operand(smem, 0));
-      println("\tstx %s", make_byte_operand(dmem, 0));
+      ldx_mem(low_word(smem));
+      stx_mem(low_word(dmem));
+      ldx_mem(high_word(smem));
+      stx_mem(high_word(dmem));
     } else {
-      println("\tldx %s", make_byte_operand(smem, 2));
-      println("\tstx %s", make_byte_operand(&long_mem, 2));
-      println("\tstx %s", make_byte_operand(dmem, 2));
-      println("\tldx %s", make_byte_operand(smem, 0));
-      println("\tstx %s", make_byte_operand(&long_mem, 0));
-      println("\tstx %s", make_byte_operand(dmem, 0));
+      ldx_mem(low_word(smem));
+      stx_mem(low_word(&long_mem));
+      stx_mem(low_word(dmem));
+      ldx_mem(high_word(smem));
+      stx_mem(high_word(&long_mem));
+      stx_mem(high_word(dmem));
     }
-    IX_invalidate();
     return true;
   case 1:
     dmem = long_mem_operand(&dst);
     if (node->retval_unused) {
-      println("\tldab %s", make_byte_operand(smem, 3));
-      println("\tstab %s", make_byte_operand(dmem, 3));
-      println("\tldab %s", make_byte_operand(smem, 2));
-      println("\tstab %s", make_byte_operand(dmem, 2));
-      println("\tldab %s", make_byte_operand(smem, 1));
-      println("\tstab %s", make_byte_operand(dmem, 1));
-      println("\tldab %s", make_byte_operand(smem, 0));
-      println("\tstab %s", make_byte_operand(dmem, 0));
+      println("\tldab %s", long_byte(smem, 3));
+      println("\tstab %s", long_byte(dmem, 3));
+      println("\tldab %s", long_byte(smem, 2));
+      println("\tstab %s", long_byte(dmem, 2));
+      println("\tldab %s", long_byte(smem, 1));
+      println("\tstab %s", long_byte(dmem, 1));
+      println("\tldab %s", long_byte(smem, 0));
+      println("\tstab %s", long_byte(dmem, 0));
     } else {
-      println("\tldab %s", make_byte_operand(smem, 3));
-      println("\tstab %s", make_byte_operand(&long_mem, 3));
-      println("\tstab %s", make_byte_operand(dmem, 3));
-      println("\tldab %s", make_byte_operand(smem, 2));
-      println("\tstab %s", make_byte_operand(&long_mem, 2));
-      println("\tstab %s", make_byte_operand(dmem, 2));
-      println("\tldab %s", make_byte_operand(smem, 1));
-      println("\tstab %s", make_byte_operand(&long_mem, 1));
-      println("\tstab %s", make_byte_operand(dmem, 1));
-      println("\tldab %s", make_byte_operand(smem, 0));
-      println("\tstab %s", make_byte_operand(&long_mem, 0));
-      println("\tstab %s", make_byte_operand(dmem, 0));
+      println("\tldab %s", long_byte(smem, 3));
+      println("\tstab %s", long_byte(&long_mem, 3));
+      println("\tstab %s", long_byte(dmem, 3));
+      println("\tldab %s", long_byte(smem, 2));
+      println("\tstab %s", long_byte(&long_mem, 2));
+      println("\tstab %s", long_byte(dmem, 2));
+      println("\tldab %s", long_byte(smem, 1));
+      println("\tstab %s", long_byte(&long_mem, 1));
+      println("\tstab %s", long_byte(dmem, 1));
+      println("\tldab %s", long_byte(smem, 0));
+      println("\tstab %s", long_byte(&long_mem, 0));
+      println("\tstab %s", long_byte(dmem, 0));
     }
     IX_invalidate_mem(dmem);
     return true;
   case 2:
     if (node->retval_unused) {
-      println("\tldab %s", make_byte_operand(smem, 3));
-      println("\tldaa %s", make_byte_operand(smem, 2));
+      println("\tldab %s", long_byte(smem, 3));
+      println("\tldaa %s", long_byte(smem, 2));
       push();
-      println("\tldab %s", make_byte_operand(smem, 1));
-      println("\tldaa %s", make_byte_operand(smem, 0));
+      println("\tldab %s", long_byte(smem, 1));
+      println("\tldaa %s", long_byte(smem, 0));
 
       dmem = long_mem_operand(&dst);
-      println("\tstab %s", make_byte_operand(dmem, 1));
-      println("\tstaa %s", make_byte_operand(dmem, 0));
+      println("\tstab %s", long_byte(dmem, 1));
+      println("\tstaa %s", long_byte(dmem, 0));
       pop();
-      println("\tstab %s", make_byte_operand(dmem, 3));
-      println("\tstaa %s", make_byte_operand(dmem, 2));
+      println("\tstab %s", long_byte(dmem, 3));
+      println("\tstaa %s", long_byte(dmem, 2));
     } else {
-      println("\tldab %s", make_byte_operand(smem, 3));
-      println("\tldaa %s", make_byte_operand(smem, 2));
-      println("\tstab %s", make_byte_operand(&long_mem, 3));
-      println("\tstaa %s", make_byte_operand(&long_mem, 2));
-      println("\tldab %s", make_byte_operand(smem, 1));
-      println("\tldaa %s", make_byte_operand(smem, 0));
-      println("\tstab %s", make_byte_operand(&long_mem, 1));
-      println("\tstaa %s", make_byte_operand(&long_mem, 0));
+      println("\tldab %s", long_byte(smem, 3));
+      println("\tldaa %s", long_byte(smem, 2));
+      println("\tstab %s", long_byte(&long_mem, 3));
+      println("\tstaa %s", long_byte(&long_mem, 2));
+      println("\tldab %s", long_byte(smem, 1));
+      println("\tldaa %s", long_byte(smem, 0));
+      println("\tstab %s", long_byte(&long_mem, 1));
+      println("\tstaa %s", long_byte(&long_mem, 0));
 
       dmem = long_mem_operand(&dst);
-      println("\tstab %s", make_byte_operand(dmem, 1));
-      println("\tstaa %s", make_byte_operand(dmem, 0));
-      println("\tldab %s", make_byte_operand(&long_mem, 3));
-      println("\tldaa %s", make_byte_operand(&long_mem, 2));
-      println("\tstab %s", make_byte_operand(dmem, 3));
-      println("\tstaa %s", make_byte_operand(dmem, 2));
+      println("\tstab %s", long_byte(dmem, 1));
+      println("\tstaa %s", long_byte(dmem, 0));
+      println("\tldab %s", long_byte(&long_mem, 3));
+      println("\tldaa %s", long_byte(&long_mem, 2));
+      println("\tstab %s", long_byte(dmem, 3));
+      println("\tstaa %s", long_byte(dmem, 2));
     }
     IX_invalidate_mem(dmem);
     return true;
@@ -544,23 +552,22 @@ static bool gen_long_move_imm(Node *node, uint32_t val)
     const MemOperand *dmem = gen_addr_ext(node->lhs);
     uint16_t hi = val >> 16;
     uint16_t lo = val;
-    println("\tldx #%u", lo);
+    ldx_i(lo);
     if (!node->retval_unused) {
-      println("\tstx %s", make_byte_operand(&long_mem, 2));
+      stx_mem(low_word(&long_mem));
     }
-    println("\tstx %s", make_byte_operand(dmem, 2));
+    stx_mem(low_word(dmem));
     if (lo+1 == hi) {
-      println("\tinx");
+      inx_dex(1);
     } else if (lo-1 == hi) {
-      println("\tdex");
+      inx_dex(-1);
     } else if (hi != lo) {
-      println("\tldx #%u", hi);
+      ldx_i(hi);
     }
     if (!node->retval_unused) {
-      println("\tstx %s", make_byte_operand(&long_mem, 0));
+      stx_mem(high_word(&long_mem));
     }
-    println("\tstx %s", make_byte_operand(dmem, 0));
-    IX_invalidate();
+    stx_mem(high_word(dmem));
     return true;
   }
 
@@ -574,10 +581,10 @@ static bool gen_long_move_imm(Node *node, uint32_t val)
   const MemOperand *dmem = gen_addr_ix(node->lhs);
   int b_val = -1;
   for (int i = 3; i >= 0; i--) {
-    uint8_t imm = long_byte(val, i);
+    uint8_t imm = (val >> ((3 - i) * 8)) & 0xff;
 
     if (node->retval_unused && imm == 0) {
-      println("\tclr %s", make_byte_operand(dmem, i));
+      println("\tclr %s", long_byte(dmem, i));
       continue;
     }
 
@@ -586,9 +593,9 @@ static bool gen_long_move_imm(Node *node, uint32_t val)
       b_val = imm;
     }
     if (!node->retval_unused) {
-      println("\tstab %s", make_byte_operand(&long_mem, i));
+      println("\tstab %s", long_byte(&long_mem, i));
     }
-    println("\tstab %s", make_byte_operand(dmem, i));
+    println("\tstab %s", long_byte(dmem, i));
   }
   IX_invalidate_mem(dmem);
   return true;
@@ -639,10 +646,10 @@ bool gen_long_assign(Node *node)
   case ND_BITNOT: {
     if (node->retval_unused && is_same_var(node->lhs, expr->lhs)) {
       MemOperand *mem = gen_addr_to_ext_ix(node->lhs);
-      println("\tcom %s", make_byte_operand(mem, 3));
-      println("\tcom %s", make_byte_operand(mem, 2));
-      println("\tcom %s", make_byte_operand(mem, 1));
-      println("\tcom %s", make_byte_operand(mem, 0));
+      println("\tcom %s", long_byte(mem, 3));
+      println("\tcom %s", long_byte(mem, 2));
+      println("\tcom %s", long_byte(mem, 1));
+      println("\tcom %s", long_byte(mem, 0));
       IX_invalidate_mem(mem);
       return true;
     }
