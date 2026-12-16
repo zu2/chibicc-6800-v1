@@ -116,6 +116,11 @@ static const MemOperand *long_mem_operand(const LongOperand *op)
   assert(0);
 }
 
+static uint8_t long_byte(uint32_t val, int i)
+{
+  return val >> ((3 - i) * 8);
+}
+
 static char *make_long_byte_operand(const MemOperand *mem, int i)
 {
   assert(0 <= i && i < 4);
@@ -125,8 +130,7 @@ static char *make_long_byte_operand(const MemOperand *mem, int i)
   }
 
   assert(mem->base == NULL);
-  uint8_t val = (uint32_t)mem->off >> ((3 - i) * 8);
-  return format("#%d", val);
+  return format("#%d", long_byte(mem->off, i));
 }
 
 static void gen_long2(const LongOperand *src, const LongOperand *dst,
@@ -431,6 +435,165 @@ static bool gen_long_shift(Node *node, const LongOperand *src,
   return false;
 }
 
+static bool gen_long_move(Node *node)
+{
+  LongOperand src = long_operand(node->rhs);
+  LongOperand dst = long_operand(node->lhs);
+
+  assert(src.kind != LONG_IMM);
+  assert(src.kind != LONG_ACC);
+
+  if (src.kind == LONG_OTHER || dst.kind == LONG_OTHER) {
+    return false;
+  }
+
+  int ix_count = long_ix_count2(&src, &dst);
+  if (ix_count > 0 && !opt('O','2')) {
+    return false;
+  }
+
+  const MemOperand *smem = long_mem_operand(&src);
+  const MemOperand *dmem;
+
+  switch (ix_count) {
+  case 0:
+    dmem = long_mem_operand(&dst);
+    if (node->retval_unused) {
+      println("\tldx %s", make_byte_operand(smem, 2));
+      println("\tstx %s", make_byte_operand(dmem, 2));
+      println("\tldx %s", make_byte_operand(smem, 0));
+      println("\tstx %s", make_byte_operand(dmem, 0));
+    } else {
+      println("\tldx %s", make_byte_operand(smem, 2));
+      println("\tstx %s", make_byte_operand(&long_mem, 2));
+      println("\tstx %s", make_byte_operand(dmem, 2));
+      println("\tldx %s", make_byte_operand(smem, 0));
+      println("\tstx %s", make_byte_operand(&long_mem, 0));
+      println("\tstx %s", make_byte_operand(dmem, 0));
+    }
+    IX_invalidate();
+    return true;
+  case 1:
+    dmem = long_mem_operand(&dst);
+    if (node->retval_unused) {
+      println("\tldab %s", make_byte_operand(smem, 3));
+      println("\tstab %s", make_byte_operand(dmem, 3));
+      println("\tldab %s", make_byte_operand(smem, 2));
+      println("\tstab %s", make_byte_operand(dmem, 2));
+      println("\tldab %s", make_byte_operand(smem, 1));
+      println("\tstab %s", make_byte_operand(dmem, 1));
+      println("\tldab %s", make_byte_operand(smem, 0));
+      println("\tstab %s", make_byte_operand(dmem, 0));
+    } else {
+      println("\tldab %s", make_byte_operand(smem, 3));
+      println("\tstab %s", make_byte_operand(&long_mem, 3));
+      println("\tstab %s", make_byte_operand(dmem, 3));
+      println("\tldab %s", make_byte_operand(smem, 2));
+      println("\tstab %s", make_byte_operand(&long_mem, 2));
+      println("\tstab %s", make_byte_operand(dmem, 2));
+      println("\tldab %s", make_byte_operand(smem, 1));
+      println("\tstab %s", make_byte_operand(&long_mem, 1));
+      println("\tstab %s", make_byte_operand(dmem, 1));
+      println("\tldab %s", make_byte_operand(smem, 0));
+      println("\tstab %s", make_byte_operand(&long_mem, 0));
+      println("\tstab %s", make_byte_operand(dmem, 0));
+    }
+    IX_invalidate_mem(dmem);
+    return true;
+  case 2:
+    if (node->retval_unused) {
+      println("\tldab %s", make_byte_operand(smem, 3));
+      println("\tldaa %s", make_byte_operand(smem, 2));
+      push();
+      println("\tldab %s", make_byte_operand(smem, 1));
+      println("\tldaa %s", make_byte_operand(smem, 0));
+
+      dmem = long_mem_operand(&dst);
+      println("\tstab %s", make_byte_operand(dmem, 1));
+      println("\tstaa %s", make_byte_operand(dmem, 0));
+      pop();
+      println("\tstab %s", make_byte_operand(dmem, 3));
+      println("\tstaa %s", make_byte_operand(dmem, 2));
+    } else {
+      println("\tldab %s", make_byte_operand(smem, 3));
+      println("\tldaa %s", make_byte_operand(smem, 2));
+      println("\tstab %s", make_byte_operand(&long_mem, 3));
+      println("\tstaa %s", make_byte_operand(&long_mem, 2));
+      println("\tldab %s", make_byte_operand(smem, 1));
+      println("\tldaa %s", make_byte_operand(smem, 0));
+      println("\tstab %s", make_byte_operand(&long_mem, 1));
+      println("\tstaa %s", make_byte_operand(&long_mem, 0));
+
+      dmem = long_mem_operand(&dst);
+      println("\tstab %s", make_byte_operand(dmem, 1));
+      println("\tstaa %s", make_byte_operand(dmem, 0));
+      println("\tldab %s", make_byte_operand(&long_mem, 3));
+      println("\tldaa %s", make_byte_operand(&long_mem, 2));
+      println("\tstab %s", make_byte_operand(dmem, 3));
+      println("\tstaa %s", make_byte_operand(dmem, 2));
+    }
+    IX_invalidate_mem(dmem);
+    return true;
+  }
+  assert(0);
+}
+
+static bool gen_long_move_imm(Node *node, uint32_t val)
+{
+  if (test_addr_ext(node->lhs)) {
+    const MemOperand *dmem = gen_addr_ext(node->lhs);
+    uint16_t hi = val >> 16;
+    uint16_t lo = val;
+    println("\tldx #%u", lo);
+    if (!node->retval_unused) {
+      println("\tstx %s", make_byte_operand(&long_mem, 2));
+    }
+    println("\tstx %s", make_byte_operand(dmem, 2));
+    if (lo+1 == hi) {
+      println("\tinx");
+    } else if (lo-1 == hi) {
+      println("\tdex");
+    } else if (hi != lo) {
+      println("\tldx #%u", hi);
+    }
+    if (!node->retval_unused) {
+      println("\tstx %s", make_byte_operand(&long_mem, 0));
+    }
+    println("\tstx %s", make_byte_operand(dmem, 0));
+    IX_invalidate();
+    return true;
+  }
+
+  if (!node->retval_unused && !opt('O','2')) {
+    return false;
+  }
+  if (!test_addr_ix(node->lhs)) {
+    return false;
+  }
+
+  const MemOperand *dmem = gen_addr_ix(node->lhs);
+  int b_val = -1;
+  for (int i = 3; i >= 0; i--) {
+    uint8_t imm = long_byte(val, i);
+
+    if (node->retval_unused && imm == 0) {
+      println("\tclr %s", make_byte_operand(dmem, i));
+      continue;
+    }
+
+    if (imm != b_val) {
+      ldab_i(imm);
+      b_val = imm;
+    }
+    if (!node->retval_unused) {
+      println("\tstab %s", make_byte_operand(&long_mem, i));
+    }
+    println("\tstab %s", make_byte_operand(dmem, i));
+  }
+  IX_invalidate_mem(dmem);
+  return true;
+}
+
 bool gen_long_assign(Node *node)
 {
   Node *expr = skip_empty_cast(node->rhs);
@@ -439,7 +602,16 @@ bool gen_long_assign(Node *node)
     return false;
   }
 
+  int64_t val;
+  if (is_long_constant(node->rhs, &val)) {
+    return gen_long_move_imm(node, val);
+  }
+
   switch (expr->kind) {
+  case ND_VAR:
+  case ND_MEMBER:
+  case ND_DEREF:
+    return gen_long_move(node);
   case ND_NEG: {
     if (node->retval_unused && is_same_var(node->lhs, expr->lhs)) {
       gen_addr_to_x(node->lhs);

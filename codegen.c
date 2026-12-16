@@ -5112,47 +5112,10 @@ void gen_expr(Node *node)
     ||  node->ty->kind == TY_FLOAT
     ||  node->ty->kind == TY_DOUBLE
     ||  node->ty->kind == TY_LDOUBLE) {
-      if (node->retval_unused
-      &&  node->ty->kind == TY_LONG
-      &&  is_long_constant(node->rhs,&val)) {
-        if (test_addr_ext(node->lhs)) {
-          MemOperand *mem = gen_addr_ext(node->lhs);
-          uint16_t hi = (uint16_t)(val>>16);
-          uint16_t lo = (uint16_t)val;
-          println("\tldx #%u",lo);
-          println("\tstx %s", make_byte_operand(mem, 2));
-          if (lo+1 == hi) {
-            println("\tinx");
-          } else if (lo-1 == hi) {
-            println("\tdex");
-          } else if (hi != lo) {
-            println("\tldx #%u",hi);
-          }
-          println("\tstx %s", make_byte_operand(mem, 0));
-          IX_invalidate();
-          return;
-        }
-        if (test_addr_ix(node->lhs)) {
-          int b_imm_val = -1;
-          MemOperand *mem = gen_addr_ix(node->lhs);
-          for (int nth = 3; nth >= 0; nth--) {
-            uint8_t imm = (val >> ((3-nth)*8)) & 0xFF;
-            if (imm == 0) {
-              println("\tclr %s", make_byte_operand(mem, nth));
-              continue;
-            }
-            if (imm != b_imm_val) {
-              ldab_i(imm);
-              b_imm_val = imm;
-            }
-            println("\tstab %s", make_byte_operand(mem, nth));
-          }
-          return;
-        }
-      }
       if (test_addr_ext(node->lhs)) {
         MemOperand *mem = gen_addr_ext(node->lhs);
-        if (node->retval_unused
+        if (is_flonum(node->ty)
+        &&  node->retval_unused
         &&  test_addr_ext(skip_empty_cast(node->rhs))) {
           MemOperand *src = gen_addr_ext(skip_empty_cast(node->rhs));
           println("\tldx %s", make_byte_operand(src, 2));
