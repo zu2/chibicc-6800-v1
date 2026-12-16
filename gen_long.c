@@ -221,6 +221,48 @@ static void gen_long_shr1(const LongOperand *src, const LongOperand *dst,
   IX_invalidate_mem(dmem);
 }
 
+static void gen_long_neg(const LongOperand *src, const LongOperand *dst,
+                         bool retval_unused)
+{
+  assert(src->kind != LONG_IMM && dst->kind != LONG_IMM);
+  assert(long_ix_count2(src, dst) <= 1);
+
+  const MemOperand *smem = long_mem_operand(src);
+  const MemOperand *dmem = long_mem_operand(dst);
+
+  println("\tclra");
+  if (dst->kind == LONG_ACC || retval_unused) {
+    println("\ttab");
+    println("\tsubb %s", make_byte_operand(smem, 3));
+    println("\tstab %s", make_byte_operand(dmem, 3));
+    println("\ttab");
+    println("\tsbcb %s", make_byte_operand(smem, 2));
+    println("\tstab %s", make_byte_operand(dmem, 2));
+    println("\ttab");
+    println("\tsbcb %s", make_byte_operand(smem, 1));
+    println("\tstab %s", make_byte_operand(dmem, 1));
+    println("\tsbca %s", make_byte_operand(smem, 0));
+    println("\tstaa %s", make_byte_operand(dmem, 0));
+  } else {
+    println("\ttab");
+    println("\tsubb %s", make_byte_operand(smem, 3));
+    println("\tstab %s", make_byte_operand(&long_mem, 3));
+    println("\tstab %s", make_byte_operand(dmem, 3));
+    println("\ttab");
+    println("\tsbcb %s", make_byte_operand(smem, 2));
+    println("\tstab %s", make_byte_operand(&long_mem, 2));
+    println("\tstab %s", make_byte_operand(dmem, 2));
+    println("\ttab");
+    println("\tsbcb %s", make_byte_operand(smem, 1));
+    println("\tstab %s", make_byte_operand(&long_mem, 1));
+    println("\tstab %s", make_byte_operand(dmem, 1));
+    println("\tsbca %s", make_byte_operand(smem, 0));
+    println("\tstaa %s", make_byte_operand(&long_mem, 0));
+    println("\tstaa %s", make_byte_operand(dmem, 0));
+  }
+  IX_invalidate_mem(dmem);
+}
+
 static void gen_long3(const LongOperand *lhs, const LongOperand *rhs,
                       const LongOperand *dst, char *opb, char *opa, bool retval_unused)
 {
@@ -398,6 +440,30 @@ bool gen_long_assign(Node *node)
   }
 
   switch (expr->kind) {
+  case ND_NEG: {
+    if (node->retval_unused && is_same_var(node->lhs, expr->lhs)) {
+      gen_addr_to_x(node->lhs);
+      println("\tjsr __neg32x");
+      IX_invalidate();
+      return true;
+    }
+
+    if (!opt('O','2')) {
+      return false;
+    }
+
+    LongOperand src = long_operand(expr->lhs);
+    LongOperand dst = long_operand(node->lhs);
+    if (src.kind == LONG_OTHER || src.kind == LONG_IMM || dst.kind == LONG_OTHER) {
+      return false;
+    }
+    if (long_ix_count2(&src, &dst) > 1) {
+      return false;
+    }
+
+    gen_long_neg(&src, &dst, node->retval_unused);
+    return true;
+  }
   case ND_BITNOT: {
     if (node->retval_unused && is_same_var(node->lhs, expr->lhs)) {
       MemOperand *mem = gen_addr_to_ext_ix(node->lhs);
