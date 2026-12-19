@@ -18,15 +18,10 @@ ___isintf:
 ;
 	ldx	@long+2
 	bne	__isintf_no
-	sec
-	rora
-	subb	#7
-	beq	__isintf_yes
-__isintf_loop:
-	lsra
-	bcs	__isintf_no
-	incb
-	bne	__isintf_loop
+	jsr	__fracmask
+	ldaa	0,x
+	anda	@long+1
+	bne	__isintf_no
 __isintf_yes:
 	clra
 	ldab	#1

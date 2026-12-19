@@ -28,6 +28,8 @@ float exp2f(float x)
   n_f = roundf(x);
 
   r = x - n_f;
+  if (r == 0.0f)
+    return ldexpf(1.0f, (int)x);
 
   // |r| <= 0.5, so |z| <= 0.5 * ln2 * 2^30
   z = (long)ldexpf(r * LN2, 30);
