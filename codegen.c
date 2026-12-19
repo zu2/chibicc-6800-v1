@@ -1309,6 +1309,7 @@ void gen_expr_x(Node *node);
 int gen_expr_x_off(Node *node);
 bool test_expr_x_off(Node *node);
 bool test_expr_x(Node *node);
+static MemOperand *gen_addr_to_ix(Node *node);
 
 #define TRUE_MEM ((MemOperand *)1)
 
@@ -1750,6 +1751,12 @@ static void gen_expr_to_x(Node *node)
   }
   if (test_expr_x(node)) {
     gen_expr_x(node);
+    return;
+  }
+  if (is_int16_or_ptr(node->ty)
+  &&  (node->kind == ND_VAR || node->kind == ND_DEREF
+    || (node->kind == ND_MEMBER && !node->member->is_bitfield))) {
+    ldx_nX_mem(gen_addr_to_ix(node));
     return;
   }
   gen_expr(node);
@@ -3325,6 +3332,9 @@ static void gen_funcall(Node *node)
     println("\tjsr _%s",node->lhs->var->name);
   }else if (test_expr_x_off(node->lhs)) {
     println("\tjsr %d,x",gen_expr_x_off(node->lhs));
+  }else if (!node->args && !node->ret_buffer) {
+    gen_expr_to_x(node->lhs);
+    println("\tjsr 0,x");
   }else{
     if (node->args && !node->args->pass_by_stack) {
       switch (node->args->ty->kind) {
@@ -6910,12 +6920,7 @@ static void gen_stmt(Node *node)
       }
     }
     if (node->cond->ty->size == 2 && !has_case_ranges) {
-      if (test_expr_x(node->cond)) {
-        gen_expr_x(node->cond);
-      } else {
-        gen_expr(node->cond);
-        tfr_dx();
-      }
+      gen_expr_to_x(node->cond);
     }else{
       gen_expr(node->cond);
     }
