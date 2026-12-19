@@ -16,9 +16,9 @@
 	.export _sqrtf
 	.data
 __exp:	.byte	0		; exp
-__r:	.byte	0,0,0,0		; remainder
+__r:	.byte	0,0,0		; bit mask
 __s:	.byte	0,0,0,0		; twice the partial sqrt_mantissa
-__t:	.byte	0,0,0,0		; trial
+__t:	.byte	0,0		; trial
 ;
 	.code
 ;
@@ -58,145 +58,116 @@ __sqrtf_03:
 	bpl	__sqrtf_03	; loop until hidden bit==1
 ;
 __sqrtf_05:
-	asl	long+1		; mant |= 0x00800000
-	sec			; Set the bit without corrupting Acc
-	ror	long+1
-	clr	long
-;
 	subb	#127
 	sbca	#0
 ;
 ;__sqrtf_06:			; √(m*2^e) = √m * 2^(e/2) = √(m*2)* 2^((e-1)/2)
-	bitb	#1
-	beq	__sqrtf_10
-	asl	long+3
-	rol	long+2
-	rol	long+1
-	rol	long
-	subb	#1
-	sbca	#0
-__sqrtf_10:
 	asra
 	rorb
 	stab	__exp		; After a right shift, result fits in one byte
 ;
-	asl	long+3		; mant <<= 1
+;	F = mantissa & $7fffff
+;	even: 2F
+;	odd:  4F + $1000000
+	ldaa	#0
+	rola			; e & 1
+	asl	long+3
 	rol	long+2
 	rol	long+1
-	rol	long
-;
-	ldx	#$0100
-	stx	__r
-	ldx	#0
-	stx	__r+2
-	stx	__s
-	stx	__s+2
-;
-	ldx	#9		; 1st loop. __t+2,__t+3 always 0
-__sqrtf_12:
-	ldab	__r+1
-	addb	__s+1
-	stab	__t+1
-	ldab	__r
-	adcb	__s
-	stab	__t
-;
-	ldab	@long+1
-	subb	__t+1
-	ldaa	@long
-	sbca	__t
-	bmi	__sqrtf_15
-;
-	stab	@long+1
+	tsta
+	beq	__sqrtf_10
+	asl	long+3
+	rol	long+2
+	rol	long+1
+	adca	#0
+__sqrtf_10:
 	staa	@long
 ;
-	ldab	__r+1
-	addb	__t+1
-	stab	__s+1
-	ldab	__r
-	adcb	__t
-	stab	__s
+	ldx	#$0200
+	stx	__s
+	ldx	#0
+	stx	__s+2
+	ldx	#$8000
+	stx	__r
 ;
-__sqrtf_15:
+;	s % (4*r) = 0, t = s + r = s | r
+;	1st loop: 8 bits
+__sqrtf_12:
 	asl	long+3		; @long << 1
 	rol	long+2
 	rol	long+1
 	rol	long
 ;
-	lsr	__r		; __r>>1
-	ror	__r+1
-	ror	__r+2
-;
-	dex
-	bne	__sqrtf_12
-;
-	ldab	__s		; r+1,r are 0, move here.
+	ldab	__r
+	orab	__s+1
 	stab	__t
 ;
-	ldx	#16		; 2nd loop
-__sqrtf_20:
-	ldab	__r+3
-	addb	__s+3
-	stab	__t+3
-	ldab	__r+2
-	adcb	__s+2
-	stab	__t+2
-	ldab	__s+1
-	adcb	#0
-	stab	__t+1
-;	ldab	__r+1		; r+1,r are 0, move out of loop. ↑
-;	adcb	__s+1
-;	stab	__t+1
-;	ldab	__r
-;	adcb	__s		; __t < 2^26, so no carry reaches __t
-;	stab	__t
-;
-	ldab	@long+3
-	subb	__t+3
-	ldaa	@long+2
-	sbca	__t+2
-	pshb
-	psha
 	ldab	@long+1
-	sbcb	__t+1
+	subb	__t
 	ldaa	@long
-	sbca	__t
-	bmi	__sqrtf_25
-;
+	sbca	__s
+	bmi	__sqrtf_15
 	stab	@long+1
 	staa	@long
-	pula
-	pulb
-	stab	@long+3
-	staa	@long+2
 ;
-	ldab	__r+3
-	addb	__t+3
-	stab	__s+3
-	ldab	__r+2
-	adcb	__t+2
-	stab	__s+2
-	ldab	__t+1
-	adcb	#0
+	ldab	__t
+	addb	__r
 	stab	__s+1
+	bcc	__sqrtf_15
+	inc	__s
+__sqrtf_15:
+	lsr	__r
+	bcc	__sqrtf_12
 ;
-	bra	__sqrtf_26
+	ror	__r+1
+	clr	__r+2
 ;
-__sqrtf_25:
-	ins
-	ins
-;
-__sqrtf_26:
-	asl	long+3	
+;	2nd loop: 16 bits
+__sqrtf_20:
+	asl	long+3		; @long << 1
 	rol	long+2
 	rol	long+1
 	rol	long
 ;
-	lsr	__r+2
-	ror	__r+3
+	ldab	__r+2
+	orab	__s+3
+	stab	__t+1
+	ldab	__r+1
+	orab	__s+2
+	stab	__t
 ;
-	dex
-	bne	__sqrtf_20
+	ldx	@long+2
+	ldab	@long+3
+	subb	__t+1
+	stab	@long+3
+	ldaa	@long+2
+	sbca	__t
+	staa	@long+2
+	ldab	@long+1
+	sbcb	__s+1
+	ldaa	@long
+	sbca	__s
+	bmi	__sqrtf_25
+;
+	stab	@long+1
+	staa	@long
+;
+	ldab	__t+1
+	addb	__r+2
+	stab	__s+3
+	ldab	__t
+	adcb	__r+1
+	stab	__s+2
+	bcc	__sqrtf_26
+	inc	__s+1
+	bra	__sqrtf_26
+;
+__sqrtf_25:
+	stx	@long+2		; restore low 16 bits
+__sqrtf_26:
+	lsr	__r+1
+	ror	__r+2
+	bcc	__sqrtf_20
 ;
 ;__sqrtf_29:
 	ldab	__s+3
