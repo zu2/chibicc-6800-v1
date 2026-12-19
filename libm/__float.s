@@ -20,6 +20,8 @@
 	.export	__f32toi32
 	.export	__f32tou16
 	.export	__f32toi16
+	.export	__f32tou16x
+	.export	__f32toi16x
 	.export	__f32tou8
 	.export	__f32toi8
 	.export	__addf32tos
@@ -366,32 +368,54 @@ __u32tof32_left2:
 ;		@long -> @long
 ;
 __f32tou32:
-	ldx	#long
-	jsr	__f32iszerox
-	beq	__u32zero
-	ldab	0,x
+	ldab	@long
 	bmi	__u32zero	; if x<0 then return 0
-	ldaa	1,x
+	ldaa	@long+1
 	asla
 	rolb			; B = exp
 	cmpb	#$7f		; if exp<=$7e (x < 1.0) then return 0;
-	jcs	__u32zero
-;__f32tou32_1:
+	bcs	__u32zero
 	cmpb	#$9f		; if exp>=$9f (x >= 4,294,967,295)
-	bcs	__f32tou32_2
-	jmp	__u32_ffffffff	; UB. return 4,294,967,295
-__f32tou32_2:
-	ldaa	1,x		; recover hidden bit
-	oraa	#$80
-	staa	1,x
-	clr	0,x
-;
-	subb	#$96
+	bcc	__u32_ffffffff		; UB. return 4,294,967,295
+	sec		; recover hidden bit
+	rora
+	cmpb	#$8e		; x < 32768
+	bcs	__f32tou32_1
+	staa	@long+1
+	clr	long
+	subb	#$96		; B = exp-$96 (bias + 23)
 	beq	__f32tou32_ret
 	jcc	__shl32
-;__f32tou32_4:
 	negb
 	jmp	__shr32u
+__f32tou32_1:
+	subb	#$86		; B = exp-$86
+	bhi	__f32tou32_4	; x >= 256
+	beq	__f32tou32_3
+__f32tou32_2:
+	lsra
+	incb
+	bne	__f32tou32_2
+__f32tou32_3:
+	tab
+	clra
+	bra	__f32tou32_6
+;
+__f32tou32_4:
+	subb	#8		; B = exp-$8E
+	stab	@tmp2
+	ldab	@long+2
+__f32tou32_5:
+	lsra
+	rorb
+	inc	tmp2
+	bne	__f32tou32_5
+__f32tou32_6:
+	staa	@long+2
+	stab	@long+3
+	ldx	#0
+	stx	@long
+	rts
 ;
 __f32zerox:
 	ldab	__sign
@@ -523,13 +547,11 @@ __f32tou8:
 ;
 ;	float to unsigned int
 ;		@long -> AccA:B
+;		0,x   -> AccA:B
 ;
 __f32tou16:
 	ldx	#long
 __f32tou16x:
-	jsr	__f32iszerox
-	beq	__u16zero
-;__f32tou16_0:
 	ldab	0,x
 	bmi	__u16zero	; if x<0 then return 0
 	ldaa	1,x
@@ -537,55 +559,80 @@ __f32tou16x:
 	rolb			; B = exp
 	sec
 	rora			; A = MSB
-	cmpb	#$7f		; if exp<=$7e (x < 1.0) then return 0;
-	bcc	__f32tou16_1
+	subb	#$7F		; if exp<=$7e (x < 1.0) then return 0;
+	bcs	__u16zero
+	subb	#7		; B = exp-$86
+	bls	__f32toi_shr8
+	subb	#8		; B = exp-$8E
+	bcs	__f32toi_shr16
+	beq	__f32tou16_1		; exp==$8e ?
+__u16_ffff:		; x >= 65536, return 65535
+	ldab	#$FF
+	tba
+	rts
+__f32tou16_1:
+	ldab	2,x
+	rts
+__s8zero:
+__s16zero:
 __u16zero:
 	clrb
 	clra
 	rts
 ;
-__f32tou16_1:
-	subb	#$8f		; if exp>=$8f (x >= 65536)
-	jcc	__u16_ffff	; return 65535
-;
-	incb			; exp==$8e ?
-	beq	__f32tou16_ret
-__f32tou16_3:
-	lsra
-	ror	2,x
-;	ror	3,x
-	incb
-	bne	__f32tou16_3
-__f32tou16_ret:
-	ldab	2,x
-;	ldaa	1,x
-	rts
-;
 ;	float to signed short/int
 ;		@long -> AccA:B
+;		0,x   -> AccA:B
 ;
 __f32toi16:
 	ldx	#long
 __f32toi16x:
-	jsr	__f32iszerox
-	beq	__s16zero
 	ldab	0,x
 	ldaa	1,x
 	asla
 	rolb			; B = exp
 	sec			; set hidden bit
 	rora			; A = MSB
-	cmpb	#$7f		; if exp<=$7e (|x| < 1.0) then return 0;
-	bcc	__f32toi16_1
-__s16zero:
-	clrb
-	clra
+	subb	#$7F		; if exp<=$7e (|x| < 1.0) then return 0;
+	bcs	__s16zero
+	subb	#7		; B = exp-$86
+	bls	__f32toi_shr8
+	subb	#8		; B = exp-$8E
+	bcc	__f32toi16_1		; |x| >= 32768
+;	A = high mantissa byte, B = exp-$8E (-7..-1)
+__f32toi_shr16:
+	stab	@tmp2		; save shift count
+	ldab	2,x
+__f32toi_shr16_1:
+	lsra
+	rorb
+	inc	tmp2
+	bne	__f32toi_shr16_1
+	tst	0,x
+	bpl	__f32toi_shr16_2
+	nega
+	negb
+	sbca	#0
+__f32toi_shr16_2:
 	rts
-;
+;	A = high mantissa byte, B = exp-$86 (-7..0), Z from subb
+__f32toi_shr8:
+	beq	__f32toi_shr8_2
+__f32toi_shr8_1:
+	lsra
+	incb
+	bne	__f32toi_shr8_1
+__f32toi_shr8_2:
+	tab
+	clra
+	tst	0,x
+	bpl	__f32toi_shr8_3
+	negb
+	deca
+__f32toi_shr8_3:
+	rts
 __f32toi16_1:
-	subb	#$8E		; if exp>=$8e (|x| >= 32768)
-	bcs	__f32toi16_4
-	ldaa	0,x
+	ldaa	0,x		; check sign
 	bmi	__s16_8000	; x <= -32768
 __s16_7fff:			; x > 32767, return 32767
 	ldab	#$FF
@@ -596,29 +643,12 @@ __s16_8000:			; x <= -32768, return -32768
 	ldaa	#$80
 	rts
 ;
-__f32toi16_4:			; AccA:MSB, AccB:exp-$8E
-	lsra
-	ror	2,x
-	incb
-	bne	__f32toi16_4
-	ldab	2,x
-;	ldaa	1,x
-	tst	0,x
-	bpl	__f32toi16_ret2
-	nega
-	negb
-	sbca	#0
-__f32toi16_ret2:
-	rts
-;
 ;	float to signed char
 ;		@long -> AccB
 ;
 __f32toi8:
 	ldx	#long
 __f32toi8x:
-	jsr	__f32iszerox
-	beq	__s8zero
 	ldab	0,x
 	ldaa	1,x
 	asla
@@ -626,15 +656,9 @@ __f32toi8x:
 	sec			; set hidden bit
 	rora			; A = MSB
 	cmpb	#$7f		; if exp<=$7e (|x| < 1.0) then return 0;
-	bcc	__f32toi8_1
-__s8zero:
-	clrb
-	clra
-	rts
-;
-__f32toi8_1:
+	bcs	__s8zero
 	subb	#$86		; if exp>=$86 (|x| >= 128)
-	bcs	__f32toi8_4
+	bcs	__f32toi_shr8_1
 	ldaa	0,x		; check sign
 	bmi	__s8_80		; x <= -128
 __s8_7f:			; x > 127, return 127
@@ -644,26 +668,6 @@ __s8_7f:			; x > 127, return 127
 __s8_80:			; x <= -128, return -128
 	ldab	#$80
 	ldaa	#$FF
-	rts
-;
-__f32toi8_4:			; AccA:MSB, AccB:exp-$86
-	lsra
-	incb
-	bne	__f32toi8_4
-	tab
-	clra
-	tst	0,x
-	bpl	__f32toi8_ret2
-	negb
-	deca
-__f32toi8_ret2:
-	rts
-;
-;
-;
-__u16_ffff:
-	ldab	#$FF
-	tba
 	rts
 ;
 ;	@long	= @long - TOS
