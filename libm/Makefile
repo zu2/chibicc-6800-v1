@@ -5,7 +5,7 @@ all: libm.a
 
 OBJ =	__float.o __floatlib.o __floatconst.o \
 	__floorf.o __ceilf.o __truncf.o __roundf.o \
-	__fmaxf.o __fmodf.o __modff.o \
+	__fmaxf.o __fmodf.o __modff.o __isintf.o \
 	__ilogbf.o __frexpf.o __ldexpf.o \
 	__sqrtf.o \
 	sincosf.o tanf.o \
