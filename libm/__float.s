@@ -1584,7 +1584,7 @@ __divf32_rup_none:
 ;		@tmp3:@tmp4	  = copy of 1-3,x
 ;
 ;	loop 26 times, 8 + 8 + 8 + 2.
-;	0,x sintinel:	$01 -> 8 times loop
+;	0,x sentinel:	$01 -> 8 times loop
 ;			$40 -> 2 times loop
 ;
 ;
@@ -1596,21 +1596,16 @@ __fdiv32x32:
         ldab 1,x
         stab @tmp3
 ;
-        ldx #long
-;
 	ldab @long+1	; tmp1+1:AccAB <- @long+1 24bit
 	stab @tmp1+1
 	ldaa @long+2
-;
-        clrb
-	stab @long+1	; clear quotient
-	stab @long+2
-;
-	incb
-	stab @long
-;
 	ldab @long+3
-	clr  long+3
+;
+        ldx #$0101
+        stx @long
+        ldx #$0140      ; $40 -> $80 -> end
+        stx @long+2
+        ldx #long
 ;
         bra  loop_begin
 ;
@@ -1626,56 +1621,46 @@ loop:
 loop_begin_1:		; rem >= 2^24 > divisor
 	subb @tmp4	; dividend - divisor
 	sbca @tmp3+1
-	pshb
+	stab @tmp2
 	ldab @tmp1+1
 	sbcb @tmp3
 	stab @tmp1+1
-	pulb
+	ldab @tmp2
         sec
 	bra  next
 loop_begin:
 	subb @tmp4	; dividend - divisor
 	sbca @tmp3+1
-	pshb
+	stab @tmp2
 	ldab @tmp1+1
 	sbcb @tmp3
 	bcs  skip
 	stab @tmp1+1	; subtracted.
-	pulb
+	ldab @tmp2
 ;	inc  0,x	; set the lower bit of the quotient
         sec
 	bra  next
 skip:
-	pulb		; can't subtract. pull it back.
+	ldab @tmp2	; restore remainder
 	addb @tmp4
 	adca @tmp3+1
-        clc
+	clc
 next:
-        rol 0,x
-        bcc loop
+	rol 0,x
+	bcc loop
 nextbyte:
-        inx
-        cpx #long+4
-        beq next8
-        pshb
-        ldab #1
-        cpx #long+3
-        bne next4     
-        ldab #$40	; loop twice. 40->80->end
-next4:
-        stab 0,x
-        pulb
-        bra loop
-next8:
+	inx
+	cpx #long+4
+	bne loop
 ;
-        pshb
-        ldab @long+3    ; b7:G b6:R
-        rorb
-        rorb
-        rorb
-        andb #$C0
-        stab @long+3
-        pulb
+	stab @tmp2
+	ldab @long+3    ; b7:G b6:R
+	rorb
+	rorb
+	rorb
+	andb #$C0
+	stab @long+3
+	ldab @tmp2
 ret:
 	rts
 ;
