@@ -38,7 +38,7 @@
 ;
 	.data
 __y:	.byte	0,0,0,0
-__tmp:	.byte	0,0,0,0		; y >> i
+__tmp:	.byte	0,0,0,0
 ;
 	.code
 ___u32exp:
@@ -64,7 +64,7 @@ loop:
 cmp:
 	bcs	next		; if z < table[i-1], skip
 ;
-	ldab	@long+3		; z -= table[i-i]
+	ldab	@long+3		; z -= table[i-1]
 	subb	3,x
 	stab	@long+3
 	ldab	@long+2
@@ -77,20 +77,34 @@ cmp:
 	sbcb	0,x
 	stab	@long
 ;
-	bsr	shift	; __tmp = y >> i. A and X are left alone.
+;	AccB:__tmp[1..3] = y >> i	; i:AccA
 ;
-	ldab	__y+3		; y += __tmp
-	addb	__tmp+3
-	stab	__y+3
-	ldab	__y+2
-	adcb	__tmp+2
-	stab	__y+2
-	ldab	__y+1
-	adcb	__tmp+1
-	stab	__y+1
+	psha
+	cmpa	#5
+	bcs	shsmall		; i = 1..4
 	ldab	__y
-	adcb	__tmp
+	stab	__tmp+1
+	ldab	__y+1
+	stab	__tmp+2
+	ldab	__y+2
+	stab	__tmp+3
+	clrb
+	suba	#8
+	bmi	shprep		; i = 5..7
+	bne	shloop		; i = 9..14
+shdone:
+	ldaa	__y+3		; y += y >> i
+	adda	__tmp+3
+	staa	__y+3
+	ldaa	__y+2
+	adca	__tmp+2
+	staa	__y+2
+	ldaa	__y+1
+	adca	__tmp+1
+	staa	__y+1
+	adcb	__y
 	stab	__y
+	pula
 ;
 next:
 	inx
@@ -100,7 +114,40 @@ next:
 	inca
 	cmpa	#15
 	bne	loop
+	bra	finish
 ;
+shsmall:
+	ldab	__y+1
+	stab	__tmp+1
+	ldab	__y+2
+	stab	__tmp+2
+	ldab	__y+3
+	stab	__tmp+3
+	ldab	__y
+shloop:
+	lsrb
+	ror	__tmp+1
+	ror	__tmp+2
+	ror	__tmp+3
+	deca
+	bne	shloop
+	bra	shdone
+;
+shprep:
+	ldab	__y+3		; ((0:y) << (8-i)) >> 8
+	stab	__tmp
+	clrb
+shleft:
+	asl	__tmp
+	rol	__tmp+3
+	rol	__tmp+2
+	rol	__tmp+1
+	rolb
+	inca
+	bne	shleft
+	bra	shdone
+;
+finish:
 	ldab	@long+3		; z < 2^16 after 14 steps
 	pshb
 	ldab	@long+2
@@ -146,54 +193,6 @@ next:
 	stab	@long
 	rts
 ;
-;	__tmp = y >> i		; i:AccA
-;
-shift:
-	psha
-	cmpa	#5
-	bcs	shsmall
-	ldab	__y
-	stab	__tmp+1
-	ldab	__y+1
-	stab	__tmp+2
-	ldab	__y+2
-	stab	__tmp+3
-	clrb
-	suba	#8
-	beq	shdone
-	bpl	shloop
-	ldab	__y+3
-	stab	__tmp
-	clrb
-shleft:
-	asl	__tmp
-	rol	__tmp+3
-	rol	__tmp+2
-	rol	__tmp+1
-	rolb
-	inca
-	bne	shleft
-	bra	shdone
-shsmall:
-	ldab	__y+1
-	stab	__tmp+1
-	ldab	__y+2
-	stab	__tmp+2
-	ldab	__y+3
-	stab	__tmp+3
-	ldab	__y
-shloop:
-	lsrb
-	ror	__tmp+1
-	ror	__tmp+2
-	ror	__tmp+3
-	deca
-	bne	shloop
-shdone:
-	stab	__tmp
-	pula
-;
-	rts
 
 	.data
 __table:
