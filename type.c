@@ -706,16 +706,11 @@ void add_type(Node *node) {
   case ND_MEMBER:
     node->ty = node->member->ty;
     return;
-  case ND_ADDR: {
+  case ND_ADDR:
     if (node->lhs->kind == ND_COMMA)
       error_tok(node->lhs->tok, "not an lvalue");
-    Type *ty = node->lhs->ty;
-    if (ty->kind == TY_ARRAY)
-      node->ty = pointer_to(ty->base);
-    else
-      node->ty = pointer_to(ty);
+    node->ty = pointer_to(node->lhs->ty);
     return;
-  }
   case ND_DEREF:
     if (!node->lhs->ty->base)
       error_tok(node->lhs->tok, "invalid pointer dereference");
