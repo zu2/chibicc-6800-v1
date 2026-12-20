@@ -1359,6 +1359,21 @@ Node *optimize_expr(Node *node)
         node->rhs->ty = ty_uchar;
       }
     }
+    // x <= MAX, x >= MIN -> 1
+    // x >  MAX, x <  MIN -> 0
+    if (is_integer(node->lhs->ty) && is_integer_constant(node->rhs, &val)) {
+      if (((node->kind == ND_LE || node->kind == ND_GT) && val == ty_max_value(node->lhs->ty))
+      ||  ((node->kind == ND_GE || node->kind == ND_LT) && val == ty_min_value(node->lhs->ty))) {
+        Node *result = new_num(node->kind == ND_LE || node->kind == ND_GE, node->tok);
+        result->ty = node->ty;
+        if (!has_side_effect(node->lhs)) return result;
+
+        node->kind = ND_COMMA;
+        node->lhs->retval_unused = true;
+        node->rhs = result;
+        return node;
+      }
+    }
     //  x <= C -> x <  C+1
     //  x >  C -> x >= C+1
     if ((node->kind==ND_LE || node->kind==ND_GT)

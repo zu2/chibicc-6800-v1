@@ -796,6 +796,12 @@ bool gen_jump_if_false(Node *node, char *if_false)
   if (node->kind == ND_NOT) {
     return gen_jump_if_true(lhs, if_false);
   }
+  if (node->kind == ND_COMMA) {
+    if (has_side_effect(lhs)) {
+      gen_expr(lhs);
+    }
+    return gen_jump_if_false(rhs, if_false);
+  }
   if (node->kind == ND_PRE_INCDEC
   &&  lhs->ty->kind == TY_CHAR
   &&  is_global_var(lhs)) {
@@ -1625,6 +1631,12 @@ bool gen_jump_if_true(Node *node, char *if_true)
   }
   if (node->kind == ND_NOT) {
     return (gen_jump_if_false(lhs, if_true));
+  }
+  if (node->kind == ND_COMMA) {
+    if (has_side_effect(lhs)) {
+      gen_expr(lhs);
+    }
+    return gen_jump_if_true(rhs, if_true);
   }
   if (node->kind == ND_PRE_INCDEC
   &&  lhs->ty->kind == TY_CHAR
