@@ -3326,73 +3326,38 @@ static void gen_funcall(Node *node)
     return;
   }
 
-  int stack_args = push_args(node);
+  int stack_args = 0;
 
   if (node->lhs->kind == ND_VAR && node->lhs->ty->kind == TY_FUNC){
+    stack_args = push_args(node);
     println("\tjsr _%s",node->lhs->var->name);
   }else if (test_expr_x_off(node->lhs)) {
+    stack_args = push_args(node);
     println("\tjsr %d,x",gen_expr_x_off(node->lhs));
   }else if (!node->args && !node->ret_buffer) {
     gen_expr_to_x(node->lhs);
     println("\tjsr 0,x");
   }else{
-    if (node->args && !node->args->pass_by_stack) {
-      switch (node->args->ty->kind) {
-      case TY_BOOL:
-      case TY_CHAR:
-        push1();
-        break;
-      case TY_SHORT:
-      case TY_INT:
-      case TY_PTR:
-      case TY_ENUM:
-        push();
-        break;
-      case TY_LONG:
-        pushl();
-        break;
-      case TY_FLOAT:
-      case TY_DOUBLE:
-      case TY_LDOUBLE:
-        pushf();
-        break;
-      default:
-        assert(0);
-      }
-    }else if (node->ret_buffer) {
-      push();
-    }
     gen_expr(node->lhs);
-    println("\tstab @tmp1+1");
-    println("\tstaa @tmp1");
-    if (node->args && !node->args->pass_by_stack) {
-      switch (node->args->ty->kind) {
-      case TY_BOOL:
-      case TY_CHAR:
-        pop1();
-        break;
-      case TY_SHORT:
-      case TY_INT:
-      case TY_PTR:
-      case TY_ENUM:
-        pop();
-        break;
-      case TY_LONG:
-        popl();
-        break;
-      case TY_FLOAT:
-      case TY_DOUBLE:
-      case TY_LDOUBLE:
-        popf();
-        break;
-      default:
-        assert(0);
-      }
-    }else if (node->ret_buffer) {
-      pop();
+    push();
+    stack_args = push_args(node);
+
+    if (stack_args <= 255) {
+      println("\ttsx");
+      println("\tldx %d,x",stack_args);
+    }else{
+      // Function pointer at SP + 1 + stack_args
+      println("\tsts @tmp1");
+      println("\tpsha");
+      println("\tldaa @tmp1");
+      println("\tadda #>%d",stack_args+1);
+      println("\tstaa @tmp1");
+      println("\tpula");
+      println("\tldx @tmp1");
+      println("\tldx %d,x",(stack_args+1)&255);
     }
-    println("\tldx @tmp1");
     println("\tjsr 0,x");
+    stack_args += 2;
   }
   IX_invalidate();
   
