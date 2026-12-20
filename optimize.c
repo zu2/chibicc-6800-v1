@@ -645,91 +645,6 @@ Node *optimize_expr(Node *node)
       return optimize_const_expr(node);
     }
 
-    // (ND_CAST TY_CHAR(2) (- ty_uint 6 (ND_CAST TY_INT(4) (ND_VAR ty_uchar _L_2 global))))
-    // (ND_CAST TY_CHAR(2) (+ TY_INT(4) (ND_CAST TY_INT(4) (ND_VAR TY_CHAR(2) y0 +9 )) (ND_CAST TY_INT(4) (ND_VAR ty_uchar y +2 ))))
-    if (node->ty->kind == TY_CHAR
-    &&  (node->lhs->kind == ND_ADD || node->lhs->kind == ND_SUB
-      || node->lhs->kind == ND_MUL)
-    &&  is_integral_promotion(node->lhs->lhs)
-    &&  is_integral_promotion(node->lhs->rhs)) {
-      Node *new = new_copy(node->lhs);
-      new->lhs = skip_integral_promotion(node->lhs->lhs);
-      new->rhs = skip_integral_promotion(node->lhs->rhs);
-      new->ty = node->ty;
-      return optimize_const_expr(new);
-    }
-    if (node->ty->kind == TY_CHAR
-    &&  (node->lhs->kind == ND_ADD || node->lhs->kind == ND_SUB)
-    &&  is_byte_to_uint(node->lhs->lhs)
-    &&  is_byte_to_uint(node->lhs->rhs)) {
-      Node *new = new_copy(node->lhs);
-      new->lhs = skip_byte_to_uint(node->lhs->lhs);
-      new->rhs = skip_byte_to_uint(node->lhs->rhs);
-      new->ty = node->ty;
-      return optimize_const_expr(new);
-    }
-    if (node->ty->kind == TY_CHAR) {
-      switch(node->lhs->kind) {
-      case ND_ADD:
-      case ND_SUB:
-//    case ND_MUL:  // need test.
-//    case ND_DIV:
-//    case ND_MOD:
-//    case ND_BITAND:
-//    case ND_BITOR:
-//    case ND_BITXOR:
-        if (is_byte_to_int(node->lhs->lhs)
-        &&  is_compare_or_not(node->lhs->rhs)) {
-          node->lhs->lhs = skip_byte_to_int(node->lhs->lhs);
-          node->lhs->rhs->ty = node->lhs->lhs->ty;
-          node->lhs->ty      = node->ty;
-          return optimize_const_expr(node->lhs);
-        }
-        if (is_byte_to_int(node->lhs->rhs)
-        &&  is_compare_or_not(node->lhs->lhs)) {
-          node->lhs->rhs = skip_byte_to_int(node->lhs->rhs);
-          node->lhs->lhs->ty = node->lhs->rhs->ty;
-          node->lhs->ty      = node->ty;
-          return optimize_const_expr(node->lhs);
-        }
-        if (is_compare_or_not(node->lhs->lhs)
-        &&  is_compare_or_not(node->lhs->rhs)) {
-          node->lhs->lhs->ty = node->ty;
-          node->lhs->rhs->ty = node->ty;
-          node->lhs->ty      = node->ty;
-          return optimize_const_expr(node->lhs);
-        }
-      }
-    }
-
-    // (ND_CAST TY_CHAR(2) (- ty_int 8 (ND_CAST TY_INT(4) (ND_VAR ty_uchar _L_35 global)))
-    if (node->ty->kind == TY_CHAR
-    &&  (node->lhs->kind == ND_ADD || node->lhs->kind == ND_SUB)
-    &&  node->lhs->lhs->kind == ND_NUM
-    &&  (is_integral_promotion(node->lhs->rhs)
-       ||is_byte_to_uint(node->lhs->rhs)) ) {
-      Node *new = new_copy(node->lhs);
-      new->ty = node->ty;
-      new->lhs = node->lhs->lhs;
-      new->lhs->ty = ty_char;
-      new->rhs = node->lhs->rhs->lhs;
-      node->lhs = new;
-      return node;
-    }
-    if (node->ty->kind == TY_CHAR
-    &&  (node->lhs->kind == ND_ADD || node->lhs->kind == ND_SUB
-      || node->lhs->kind == ND_MUL)
-    &&  node->lhs->rhs->kind == ND_NUM
-    &&  (is_integral_promotion(node->lhs->lhs)
-       ||is_byte_to_uint(node->lhs->lhs)) ) {
-      Node *new = new_copy(node->lhs);
-      new->ty = node->ty;
-      new->lhs = node->lhs->lhs->lhs;
-      new->rhs = node->lhs->rhs;
-      new->rhs->ty = ty_char;
-      node->lhs = new;
-      return node;
-    }
     // (ND_CAST TY_CHAR(2) (<< TY_INT(4)
     if (node->ty->kind == TY_CHAR
     &&  node->lhs->kind == ND_SHL) {
@@ -749,16 +664,8 @@ Node *optimize_expr(Node *node)
       || node->lhs->kind == ND_BITAND
       || node->lhs->kind == ND_BITOR
       || node->lhs->kind == ND_BITXOR)) {
-      if (is_integral_promotion_or_char(node->lhs->lhs)) {
-        node->lhs->lhs = skip_integral_promotion(node->lhs->lhs);
-      }else{
-        node->lhs->lhs = new_cast(node->lhs->lhs,node->ty);
-      }
-      if (is_integral_promotion_or_char(node->lhs->rhs)) {
-        node->lhs->rhs = skip_integral_promotion(node->lhs->rhs);
-      }else{
-        node->lhs->rhs = new_cast(node->lhs->rhs,node->ty);
-      }
+      node->lhs->lhs = new_cast(skip_byte_to_int(node->lhs->lhs), node->ty);
+      node->lhs->rhs = new_cast(skip_byte_to_int(node->lhs->rhs), node->ty);
       node->lhs->ty = node->ty;
       return optimize_expr(node->lhs);
     }
@@ -1547,7 +1454,10 @@ Node *optimize_condition(Node *node)
   // if (x-y) -> if (x!=y)
   if (node->kind == ND_SUB
   &&  is_integer(node->lhs->ty)
-  &&  is_integer(node->rhs->ty)) {
+  &&  is_integer(node->rhs->ty)
+  &&  node->ty->size == node->lhs->ty->size
+  &&  node->ty->size == node->rhs->ty->size
+  &&  node->lhs->ty->is_unsigned == node->rhs->ty->is_unsigned) {
     node = new_copy(node);
     node->kind = ND_NE;
     node->ty = ty_int;
