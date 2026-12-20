@@ -74,8 +74,8 @@
 ;
 ;
 	.data
-__zin:	.byte	0	; TOS & @long are Zero? Inf? NaN?
-__sign:	.byte	0	; sign (TOS & @long sign are different? 1:differ,0:same)
+__signs_differ:	.byte	0	; b7: sign(@long) ^ sign(TOS) ^ (op == '-')
+__sign:	.byte	0	; b7: result sign
 __lexp:	.byte	0	; @long's exp
 __expdiff:.word	0	; @long's exp - TOS's exp
 __exp2: .word	0	; exp work. subnormal use 2byte (127 to -149)
@@ -670,72 +670,91 @@ __s8_80:			; x <= -128, return -128
 	ldaa	#$FF
 	rts
 ;
-;	@long	= @long - TOS
-;	→	= @long + (-TOS)
+;	__fp_work:
+;	  +1..+3  mant 24bit
+;	  +4      b7:G b6:R b5:S
+;	  +5      work area
+;	  +6..+7  save X
+;
+;	@long - TOS = @long + (-TOS)
 ;
 __subf32bx:
 	clra
 __subf32dx:
 	jsr	__adx
 __subf32x:
-	stx	__fp_ix
-	jsr	__setup_zin_x	; TOS & @long is zero/Inf/NaN?
-;	ldab	__zin
-	eorb	#$80
-	stab	__zin
-	bra	__addf32_0
+	ldab	0,x
+	eorb	@long
+	comb
+	bra	__addf32_10
 ;
 ;	@long = TOS + @long
-;	pull TOS
 ;
 __addf32bx:
 	clra
 __addf32dx:
 	jsr	__adx
 __addf32x:
+	ldab	0,x
+	eorb	@long
+__addf32_10:
+	andb	#$80
+	stab	__signs_differ
+;	AccA = exp(TOS), AccB = exp(@long)
+	ldaa	1,x
+	asla
+	ldaa	0,x
+	rola
+	beq	__addf32_11
+	cmpa	#255
+	beq	__addf32_11
+	ldab	@long+1
+	aslb
+	ldab	@long
+	rolb
+	beq	__addf32_11
+	cmpb	#255
+	jne	__addf32_20
+;
+__addf32_11:			; exp == 0 or 255
 	stx	__fp_ix
-	jsr	__setup_zin_x	; TOS & @long is zero/Inf/NaN?
-;	ldab	__zin
-__addf32_0:
+	jsr	__setup_zin_x
 	bitb	#$3F
-	beq	__addf32_1	; No,  normal calculation
+	beq	__addf32_18	; subnormal
 ;
 	bitb	#$03		; TOS or @long is NaN?
-	bne	__addf32_retNaN ; Yes: return NaN
+	bne	__addf32_12
 ;
 	bitb	#$0C		; TOS or @long is Inf?
-	beq	__addf32_s20
+	beq	__addf32_15
 	bitb	#$04		; @long is Inf?
-	beq	__addf32_s10	; No, only TOS is Inf
+	beq	__addf32_14
 	bitb	#$08		; TOS is Inf too?
-	beq	__addf32_s05	; No, return Inf, sign is same as @long
-	tstb			; AccB is __zin. each sign are same?
-	bpl	__addf32_s05	; 
-__addf32_retNaN:
-	jmp	__f32NaN	; No,  return NaN
-__addf32_s05:
-;	ldab	@long		; Yes, return Inf. sign is the same as @long
-;	jmp	__f32Inf
-__addf32_0_ret:
+	beq	__addf32_13
+	tst	__signs_differ
+	bpl	__addf32_13
+__addf32_12:
+	jmp	__f32NaN
+__addf32_13:
 	rts
 	;
-__addf32_s10:			; TOS is Inf, @long is not
-	ldab	@long		; TOS's sign = @long's sign xor __zin's b7
-	eorb	__zin
-	jmp	__f32Inf	; return Inf, The sign is the same as TOS
+__addf32_14:			; TOS is Inf, @long is not
+	ldab	@long
+	eorb	__signs_differ
+	jmp	__f32Inf
 ;
-__addf32_s20:			; TOS and @long are not NaN,Inf.
+__addf32_15:			; TOS == 0 or @long == 0
 	bitb	#$20		; TOS == 0.0?
-	beq	__addf32_s52	; No, @long == 0.0. copy TOS to @long
+	beq	__addf32_16
 	bitb	#$10		; @long == 0.0 too?
-	beq	__addf32_s51	; No, return @long (do nothing)
-	tstb			; Yes. same sign?
-	bpl	__addf32_0_ret
-	jmp	__f32pZero	; Not same sign. return +0.0
+	beq	__addf32_17
+	tst	__signs_differ
+	bpl	__addf32_13
+	jmp	__f32pZero	; (+0) + (-0) = +0
 ;
-__addf32_s52:			; only @long is 0.0
-	ldab	@long		; TOS's sign = @long's sign xor __zin's b7
-	eorb	__zin
+__addf32_16:			; @long == 0, TOS != 0
+	ldab	@long
+	eorb	__signs_differ
 	andb	#$80
 	stab	__sign
 	ldx	__fp_ix
@@ -748,65 +767,81 @@ __addf32_s52:			; only @long is 0.0
 	andb	#$7F
 	orab	__sign
 	stab	@long
-__addf32_s51:
+__addf32_17:
 	rts
 ;
-__addf32_1:			; neither @long nor TOS is 0.0
+__addf32_18:			; subnormal
 	ldx	__fp_ix
-	jsr	__abscmp	; abs(TOS) - abs(@long)
-	bhi	__addf32_2	; abs(TOS) > abs(@long), swap @long <-> TOS
-	bne	__addf32_3
-	tst	__zin		; b7:signs differ
-	jmi	__f32pZero	; x + (-x) is +0.0
-;
-__addf32_3:
-	ldab	@long
-	bra	__addf32_4
-;
-__addf32_2:
-	ldab	@long
-	eorb	__zin
-	andb	#$80
-	stab	__sign
-	ldx	@long+2		; keep the smaller value
-	stx	__fp_work+6
-	ldx	@long
-	stx	__fp_work+4
-	ldx	__fp_ix
-	ldx	2,x		; @long <= the raw operand
-	stx	@long+2
-	ldx	__fp_ix
-	ldx	0,x
-	stx	@long
-	ldx	#__fp_work+4
-	bra	__addf32_41
-;
-__addf32_4:
-	andb	#$80
-	stab	__sign
-__addf32_41:
-	jsr	__setup_long
-;
-;	IX:	the address of the smaller value
-;
-;	__fp_work layout:
-;	  +1..+3  mantissa 24bit
-;	  +4      guard byte. b7:G b6:R b5:S
-;	  +5..+7  scratch
-;
-	ldab	1,x
+;	AccA = exp(TOS), AccB = exp(@long)
+	ldaa	1,x
+	asla
 	ldaa	0,x
-	aslb
 	rola
-	sec			; set hidden bit
-	bne	__setup_work_01	; subnormal number?
-	inca
-	clc
-__setup_work_01:
-	rorb			; AccB: mantissa 23-16
+	ldab	@long+1
+	aslb
+	ldab	@long
+	rolb
+__addf32_20:
+;	exp(TOS) > exp(@long): shift @long
+;	exp(TOS) < exp(@long): shift TOS
+	staa	__lexp
+	sba			; AccA = exp(TOS) - exp(@long)
+	bhi	__addf32_42
+	bcs	__addf32_40
+;	exp(TOS) == exp(@long)
+	tst	__signs_differ
+	bpl	__addf32_41	; same sign, add
+;	mant(TOS) cmp mant(@long)
+	ldab	1,x
+	cmpb	@long+1
+	bne	__addf32_30
+	ldab	2,x
+	cmpb	@long+2
+	bne	__addf32_30
+	ldab	3,x
+	cmpb	@long+3
+	jeq	__f32pZero	; x + (-x) = +0.0
+__addf32_30:
+	bhi	__addf32_42	; abs(TOS) > abs(@long)
+	bra	__addf32_41	; abs(TOS) < abs(@long)
+__addf32_40:			; exp(TOS) < exp(@long)
+	stab	__lexp
 	nega
-	ldx	2,x		; IX: mantissa 15-0
-	adda	__lexp		; AccA: 0 to 253, never overflows
+__addf32_41:
+;	__fp_ix = &long, B:X = TOS[23:0]
+	ldab	@long
+	andb	#$80
+	stab	__sign
+	ldab	1,x
+	ldx	2,x
+	stx	__fp_work+6	; X = TOS[15:0]
+	ldx	#long
+	stx	__fp_ix
+	ldx	__fp_work+6
+	bra	__addf32_50
+;
+__addf32_42:
+;	__fp_ix = &TOS, B:X = @long[23:0]
+	stx	__fp_ix
+	ldab	@long
+	eorb	__signs_differ
+	andb	#$80
+	stab	__sign
+	ldab	@long+1
+	ldx	@long+2
+__addf32_50:
+;	AccA = abs(exp(TOS) - exp(@long))
+;	__lexp = max(exp(TOS), exp(@long))
+	cmpa	__lexp		; min(exp(TOS), exp(@long)) == 0?
+	beq	__addf32_51
+	orab	#$80		; set hidden bit
+	bra	__addf32_52
+__addf32_51:			; subnormal
+	tsta
+	beq	__addf32_52	; both subnormal
+	deca
+__addf32_52:
+;	mant >>= AccA
 	cmpa	#8
 	bcs	__setup_work_10
 	cmpa	#16
@@ -816,8 +851,16 @@ __setup_work_01:
 	cmpa	#26
 	bcs	__setup_work_40
 ;	AccA >= 26: G = R = 0
-	ldaa	__lexp
-	jmp	__addf32_29
+	ldx	__fp_ix
+	ldab	0,x
+	andb	#$7f
+	orab	__sign
+	stab	@long
+	ldab	1,x
+	stab	@long+1
+	ldx	2,x
+	stx	@long+2
+	rts
 ;
 __setup_work_10:		; 0 to 7
 	stab	__fp_work+1
@@ -837,7 +880,7 @@ __setup_work_11:
 __setup_work_30:		; 16 to 23
 	stab	__fp_work+3
 	stx	__fp_work+4
-	ldab	__fp_work+5
+	ldab	__fp_work+5	; mant[7:0] -> sticky
 	beq	__setup_work_31
 	ldab	#1		; sticky
 __setup_work_31:
@@ -854,7 +897,6 @@ __setup_work_43:
 	ldx	#0
 	stx	__fp_work+1
 ;
-__setup_work_45:		; +1 and +2 are already 0
 	anda	#7		; AccA: the shift count
 	beq	__setup_work_60
 __setup_work_46:
@@ -872,7 +914,6 @@ __setup_work_20:		; 8 to 15
 	stx	__fp_work+3
 	clr	__fp_work+1
 ;
-__setup_work_50:		; +1 is already 0
 	ldab	__fp_work+4
 	anda	#7		; AccA: the shift count
 	beq	__setup_work_60
@@ -892,163 +933,113 @@ __setup_work_60:
 __setup_work_61:
 	andb	#$e0
 	stab	__fp_work+4
-;__addf32_5:
+	ldx	__fp_ix
+	ldab	1,x
 	ldaa	__lexp
-	tst	__zin		; the signs differ?
-	jmi	__addf32_50
-;__addf32_11:
-	ldab	@long+3		; @long = @long + __fp_work , 24bit version
+	beq	__addf32_60
+	orab	#$80		; set hidden bit
+	bra	__addf32_61
+__addf32_60:			; both subnormal
+	inca
+__addf32_61:
+	stab	__fp_work+5	; mant(X)[23:16]
+	tst	__signs_differ
+	bmi	__addf32_65
+;	mant(X) + __fp_work
+	ldab	3,x
 	addb	__fp_work+3
 	stab	@long+3
-	ldab	@long+2
+	ldab	2,x
 	adcb	__fp_work+2
 	stab	@long+2
-	ldab	@long+1
+	ldab	__fp_work+5
 	adcb	__fp_work+1
 	stab	@long+1
-	bcc	__addf32_20	; over flow?
+	bcc	__addf32_71
+;	mant >>= 1, exp++
         ror     long+1
         ror     long+2
         ror     long+3
         ldab	__fp_work+4	; sticky
 	rorb
 	bitb	#$3F
-	beq	__addf32_12
+	beq	__addf32_62
 	orab	#$20
-__addf32_12:
+__addf32_62:
 	stab	__fp_work+4
 	inca			; exp++
 	cmpa	#$FF		; exp>254, Inf.
 	jeq	__f32Infs
-__addf32_20:			; even number rounding
-	ldab	@long+3
-	lsrb			; LSB -> Carry
-	ldab	__fp_work+4
-	rorb			; b7:LSB, b6:G, b5:R, b4:S
-	bitb	#$40		; b6:G==0?
-	beq	__addf32_29	;   Yes, do nothing
-	andb	#$F0
-	cmpb	#$40		; 0100:only G is 1?
-	beq	__addf32_29	;   Yes, do nothing
+	bra	__addf32_71
 ;
-	inc	long+3		; round up
-	bne	__addf32_29
-	inc	long+2
-	bne	__addf32_29
-	inc	long+1
-	bne	__addf32_29
-;
-	inca
-	cmpa	#$FF
-	jeq	__f32Infs
-	lsr	long+1
-	ror	long+2
-	ror	long+3
-;
-__addf32_29:
-	cmpa	#1		; sub normal number?
-	bne	__addf32_30
-	tst	long+1		; check hiden bit, if 1 convert to normal
-	bmi	__addf32_30
-	clra
-__addf32_30:
-	asl	long+1		; exp's LSB set to @long+1
-	lsra
-	ror	long+1
-	ora	__sign
-	staa	@long		; set exp
-	rts
-;
-__addf32_50:
-	neg	__fp_work+4	; C=1 when the guard byte borrows
-	ldab	@long+3		; @long = @long - __fp_work
+__addf32_65:
+;	mant(X) - __fp_work
+	neg	__fp_work+4	; C = (guard != 0)
+	ldab	3,x
 	sbcb	__fp_work+3
 	stab	@long+3
-	ldab	@long+2
+	ldab	2,x
 	sbcb	__fp_work+2
 	stab	@long+2
-	ldab	@long+1
+	ldab	__fp_work+5
 	sbcb	__fp_work+1
 	stab	@long+1
-	;
-;__addf32_60:
-	bmi	__addf32_80	; hidden bit on?
-	;
+	bmi	__addf32_71	; hidden bit on?
 __addf32_70:
+;	mant <<= 1, exp--
 	deca
-	beq	__addf32_80	; subnormal number. stop shift
-	ldab	__fp_work+4	; b4-b0 always 0, no sticky
-	aslb
-	stab	__fp_work+4
+	beq	__addf32_71	; subnormal, stop shift
+	asl	__fp_work+4
 	rol	long+3
 	rol	long+2
 	rol	long+1
-	jpl	__addf32_70	; hidden bit become 1 ?
+	bpl	__addf32_70
 ;
-__addf32_80:
+__addf32_71:
+;	round up = G & (LSB | R | S)
 	ldab	@long+3
 	lsrb			; LSB -> Carry
 	ldab	__fp_work+4
 	rorb			; b7:LSB, b6:G, b5:R, b4:S
 	bitb	#$40		; b6:G==0?
-	beq	__addf32_90	;   Yes, do nothing
+	beq	__addf32_72
 	andb	#$F0
-	cmpb	#$40		; 0100:only G is 1?
-	beq	__addf32_90	;   Yes, do nothing
+	cmpb	#$40		; LSB:G:R:S == 0:1:0:0?
+	beq	__addf32_72
 ;
 	inc	long+3		; round up
-	bne	__addf32_90
+	bne	__addf32_72
 	inc	long+2
-	bne	__addf32_90
+	bne	__addf32_72
 	inc	long+1
-	bne	__addf32_90
+	bne	__addf32_72
 ;
 	inca
 	cmpa	#$FF
 	jeq	__f32Infs
-	lsr	long+1
-	ror	long+2
-	ror	long+3
 ;
-__addf32_90:
-	asl	long+1		; exp's LSB into @long+1
+__addf32_72:
+;	exp == 1 && hidden bit == 0: subnormal
+	cmpa	#1
+	bne	__addf32_73
+	tst	long+1		; hidden bit?
+	bmi	__addf32_73
+	clra
+__addf32_73:
+	asl	long+1		; discard hidden bit
 	lsra
 	ror	long+1
-	ora	__sign		; recover sign bit
+	ora	__sign
 	staa	@long
 	rts
 ;
-;	compare: abs(tos) - abs(@long)
-;
-;	  TOS<@long:  return C=1 (BCS)
-;	  TOS==@long: return Z=1 (BEQ)
-;	  TOS>@long:  C=0,Z=0    (BHI)
-;
-__abscmp:
-	ldaa	0,x
-	anda	#$7f		; ignore sign bit
-	ldab	@long
-	andb	#$7f		; ignore sign bit
-	sba
-	bne	__abscmp_ret
-	ldab	1,x
-	subb	@long+1
-	bne	__abscmp_ret
-	ldab	2,x
-	subb	@long+2
-	bne	__abscmp_ret
-	ldab	3,x
-	subb	@long+3
-__abscmp_ret:
-	rts
-;
-;	check both Inf and NaN
+;	Zero, Inf, NaN
 ;	__setup_zin:   2,x = TOS top
 ;	__setup_zin_x: 0,x = TOS top
 ;
 ;	__sign: TOS and @long has different sign? same:b7=0, differ:b7=1
 ;
-;	__zin and AccB:
+;	AccB:
 ;		b7	xor @long/TOS's sign. same as __sign
 ;		b6	(not used)
 ;		b5	TOS   is Zero
@@ -1078,7 +1069,6 @@ __setup_zin_x:			; X is 0 based
 	deca
 	cmpa	#$7E
 	bcc	__setup_zin_05
-	stab	__zin
 	rts
 ;
 __setup_zin_05:
@@ -1115,7 +1105,6 @@ __setup_zin_70:
 	bcc	__setup_zin_99
 	orab	#$01		; b0: @long is NaN
 __setup_zin_99:
-	stab	__zin
 	rts
 ;
 ;	@long fp to easier calculation form.
@@ -1173,7 +1162,6 @@ __mulf32x:
 	stx	__fp_ix
 	jsr	__setup_zin_x	; TOS & @long is zero/Inf/NaN?
 	;
-;	ldab	__zin
 	bitb	#$3F		;
 	beq	__mulf32tos4	; No, normal calculation
 ;
@@ -1417,7 +1405,6 @@ __divf32dx:
 __divf32x:
 	jsr	__fp_settos
 	jsr	__setup_zin_x	; TOS & @long is zero/Inf/NaN?
-;	ldab	__zin
 ;
 	bitb	#$3F
 	beq	__divf32tos01	; No, normal calculation
