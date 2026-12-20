@@ -280,7 +280,8 @@ Node *new_cast(Node *expr, Type *ty) {
   }
   if (is_integer(expr->ty) && is_integer(ty)
   &&  ty->kind != TY_BOOL
-  &&  expr->ty->size == ty->size
+  &&  ty->kind != TY_ENUM
+  &&  expr->ty->kind == ty->kind
   &&  expr->ty->is_unsigned == ty->is_unsigned){
       return expr;
   }

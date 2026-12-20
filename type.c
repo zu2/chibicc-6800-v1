@@ -317,8 +317,12 @@ Type *get_common_type(Type *ty1, Type *ty2) {
 
   if (ty1->size < 2)
     ty1 = ty_int;
+  else if (ty1->kind == TY_SHORT)
+    ty1 = ty1->is_unsigned ? ty_uint : ty_int;
   if (ty2->size < 2)
     ty2 = ty_int;
+  else if (ty2->kind == TY_SHORT)
+    ty2 = ty2->is_unsigned ? ty_uint : ty_int;
 
   if (ty1->size != ty2->size)
     return (ty1->size < ty2->size) ? ty2 : ty1;

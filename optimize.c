@@ -583,12 +583,6 @@ Node *optimize_expr(Node *node)
     }
     node->lhs = optimize_expr(node->lhs);
 
-    if (is_integer(node->lhs->ty) && is_integer(node->ty)
-    &&  node->ty->kind != TY_BOOL
-    &&  node->lhs->ty->size == node->ty->size
-    &&  node->lhs->ty->is_unsigned == node->ty->is_unsigned) {
-      return node->lhs;
-    }
     if (node->lhs->kind == ND_CAST) {
       if (node->ty->kind == TY_PTR
       &&  node->lhs->ty->kind == TY_PTR) {
@@ -836,18 +830,6 @@ Node *optimize_expr(Node *node)
     node->cond = optimize_condition(node->cond);
     node->then = optimize_expr(node->then);
     node->els  = optimize_expr(node->els);
-    switch(node->then->kind) {
-    case ND_CAST:
-    case ND_COND:
-      node->then->ty = node->ty;
-      node->then = optimize_expr(node->then);
-    }
-    switch(node->els->kind) {
-    case ND_CAST:
-    case ND_COND:
-      node->els->ty = node->ty;
-      node->els = optimize_expr(node->els);
-    }
     return node;
   case ND_FUNCALL:
     node->lhs = optimize_expr(node->lhs);
