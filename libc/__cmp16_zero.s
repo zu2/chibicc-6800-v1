@@ -33,41 +33,37 @@ __ne16_zero:
 ;
 __lt16s_zero:
 	tsta
-        bmi     __true_z
-        clrb
-        clra
-        rts
+	bmi     __true_z
+	clrb
+	clra
+	rts
 ;
 ;	AccAB >= 0 ?
 ;
 __ge16s_zero:
 	tsta
-        bpl     __true_z
-        clrb
-        clra
-        rts
+	bpl     __true_z
+	clrb
+	clra
+	rts
 ;
 ;	AccAB <= 0 ?
 ;
 __le16s_zero:
-	tsta
-        bmi     __true_z
-	bne	__false_z
-        tstb
-        beq     __true_z
+	subb	#1
+	sbca	#0
+	blt	__true_z
 __false_z:
-        clrb
-        clra
-        rts
+	clrb
+	clra
+	rts
 ;
 ;	AccAB > 0 ?
 ;
 __gt16s_zero:
-	tsta
-        bmi     __false_z
-	bne	__true_z
-        tstb
-        beq     __false_z
+	subb	#1
+	sbca	#0
+	blt	__false_z
 __true_z:
 	clra
 	ldab #1
