@@ -1114,30 +1114,38 @@ static Node *find_addr_expr_base(Node *node, int64_t *off, Node **index)
     switch (node->kind) {
     // &a[3]:   (ND_ADD a 3)            -> base:&a, off:3, index:NULL
     // &a[i+1]: (ND_ADD a (ND_ADD i 1)) -> base:&a, off:1, index:i
-    case ND_ADD:
+    case ND_ADD: {
       if (is_integer_constant(node->rhs,&val)) {
         *off += val;
         return find_addr_expr_base(node->lhs, off, index);
       }
 
-      if (*index != NULL) {
+      if (*index != NULL)
+        return node;
+      if (node->ty->kind != TY_PTR && node->ty->kind != TY_ARRAY)
+        return node;
+
+      Node *ptr;
+      if (is_int16(node->lhs->ty)) {
+        *index = node->lhs;
+        ptr = node->rhs;
+      } else if (is_int16(node->rhs->ty)) {
+        *index = node->rhs;
+        ptr = node->lhs;
+      } else {
         return node;
       }
 
-      if (node->ty->kind == TY_PTR || node->ty->kind == TY_ARRAY) {
-        if (is_int16(node->lhs->ty)) {
-          *index = node->lhs;
-          *index = find_addr_expr_base(*index, off, index);
-          return find_addr_expr_base(node->rhs, off, index);
-        }
+      *index = find_addr_expr_base(*index, off, index);
 
-        if (is_int16(node->rhs->ty)) {
-          *index = node->rhs;
-          *index = find_addr_expr_base(*index, off, index);
-          return find_addr_expr_base(node->lhs, off, index);
-        }
+      Node *inner_index = NULL;
+      Node *base = find_addr_expr_base(ptr, off, &inner_index);
+      if (inner_index) {
+        *index = new_binary(ND_ADD, inner_index, *index, node->tok);
+        (*index)->ty = ty_uint;
       }
-      return node;
+      return base;
+    }
 
     // &a[-3]: (ND_SUB a 3)  -> base:&a, off:-3
     case ND_SUB:
