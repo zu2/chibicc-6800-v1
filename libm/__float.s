@@ -76,9 +76,9 @@
 	.data
 __signs_differ:	.byte	0	; b7: sign(@long) ^ sign(TOS) ^ (op == '-')
 __sign:	.byte	0	; b7: result sign
-__lexp:	.byte	0	; @long's exp
+__lexp:	.byte	0	; biased exp
 __expdiff:.word	0	; @long's exp - TOS's exp
-__exp2: .word	0	; exp work. subnormal use 2byte (127 to -149)
+__exp2: .word	0	; unbiased exp (mul)
 __fp_ix:.word	0	; IX save
 __fp_op:.word	0	; working copy
 	.word	0
@@ -90,7 +90,7 @@ __fp_work:
 
 	.code
 ;
-;	(0-3,x) is NaN? (exp==255)
+;	NaN / Inf
 ;		NaN: 7F800001-7FFFFFFF, FF800001-FFFFFFFF
 ;		Inf: 7F800000 or FF800000
 ;	C=1: NaN
@@ -102,25 +102,24 @@ __f32isNaNorInfx:
 	ldab	1,x
 	ldaa	0,x
 	aslb
-	rola			; AccA=exp, b=(b22-b16)<<1, don't care sign.
+	rola			; AccA = exp
 	adda	#1
-	bne	__f32isNaN_1	; if exp!=$FF, not NaN and Inf. C=0,Z=0
-	;			; exp == 255, check mantissa
-	;			; Here, a is zero
-	sba			; a-b → 0-b
-	bne	__f32isNaN_1	; if b!=0 then jump Z=0 C=1
-	cmpa	2,x		; Here, a==0, cmpa is faster than tst
-	bne	__f32isNaN_1	; ditto
+	bne	__f32isNaN_1	; exp != $FF
+;	exp == $FF, AccA == 0
+	sba
+	bne	__f32isNaN_1
+	cmpa	2,x		; AccA == 0
+	bne	__f32isNaN_1
 	cmpa	3,x	
 __f32isNaN_1:			; Z=0, C=0 not NaN,Inf
 	rts			; Z=1, C=0 Inf
 				; Z=0, C=1 NaN
 ;
 ;	__f32iszero:	@long	== 0.0 ?
-;	__f32iszerox:	(0-3.x)	== 0.0?
+;	__f32iszerox:	(0-3,x)	== 0.0?
 ;
 ;	0.0 == 0x0000 0000 or 0x8000 0000
-;	if 0.0 then Z=1 else Z=0
+;	Z = (x == 0.0)
 ;
 __f32iszero:
 	ldab	@long
@@ -136,10 +135,9 @@ __f32iszerox:
 	ldab	0,x
 	andb	#$7F
 	bne	iszerox_ret
-				; Here, b is zero
-        orab    1,x
-        orab    2,x
-        orab    3,x
+	orab    1,x
+	orab    2,x
+	orab    3,x
 iszerox_ret:
 	rts
 ;
@@ -161,9 +159,9 @@ __i16tof32_1:
 	sbca	#0
 	;
 __i16tof32_05:
-	bne     __i16tof32_10   ; i16 in ±0〜255
-	ldaa    #$87            ; exp ($86+1), if i16>=128 then exp=$86
-__i16tof32_06:                  ; Shift left until the MSB becomes 1
+	bne     __i16tof32_10	; abs(i16) >= 256
+	ldaa    #$87		; exp = $86 + 1
+__i16tof32_06:		; shift left until C == 1
 	deca
 	aslb
 	bcc     __i16tof32_06 
@@ -177,15 +175,14 @@ __i16tof32_06:                  ; Shift left until the MSB becomes 1
 	clr     long+2
 	rts
 ;
-__i16tof32_10:                  ; i16 in ±256〜32768
+__i16tof32_10:
 	stab	@long+2
-	ldab	#$8f		; exp ($8e+1), if i16>=32768 then exp=$8E
-__i16tof32_20:			; Shift left until the MSB becomes 1
+	ldab	#$8f		; exp = $8E + 1
+__i16tof32_20:		; shift left until C == 1
 	decb
 	asl	long+2
 	rola
 	bcc	__i16tof32_20	; loop until C=1
-;__i16tof32_21:
 	asl	__sign
 	rorb
 	rora
@@ -206,12 +203,11 @@ __u16tof32:
 __u16tof32_1:
 	stab	@long+2
 	ldab	#$8f
-__u16tof32_20:			; Shift left until most significant bit to 1
+__u16tof32_20:		; shift left until C == 1
 	decb
 	asl	long+2
 	rola
 	bcc	__u16tof32_20	; loop until C=1 (hidden bit check)
-;__u16tof32_21:
 	lsrb
 	rora			; shifted over 1bit, fix it.
 	ror	long+2
@@ -219,13 +215,6 @@ __u16tof32_20:			; Shift left until most significant bit to 1
 	stab	@long
 	clr	long+3
 	rts
-;
-;__f32LONG_MIN:			; -2147483648 (0x8000 0000) = CF00 0000
-;	ldx	#0
-;	stx	@long+2
-;	ldx	#$CF00
-;	stx	@long
-;	rts
 ;
 ;	int32 to float32
 ;
@@ -237,7 +226,6 @@ __i32tof32x:
 	orab	2,x
 	orab	3,x
 	jeq	__f32zero	;   return +0.0
-;__i32tof32_1:
 	ldab	0,x
 	andb	#$80
 	stab	__sign		; b7:sign bit
@@ -249,7 +237,7 @@ __i32tof32_2:
 ;
 	ldab	#$96		; exp.
 	clr	__fp_work
-__i32tof32_right:		; right shift is required until the MSB byte becomes 0
+__i32tof32_right:		; shift right until AccA == 0
 	incb
 	lsra
 	ror	1,x
@@ -273,8 +261,7 @@ __i32tof32_rup:
 	bne	__i32tof32_done
 	inc	1,x
 	bne	__i32tof32_done
-;				; carry occurred from rounding. Shift 1bit
-;	sec
+;	$FFFFFF + 1 = $1000000
 	ror	1,x
 	ror	2,x
 	ror	3,x
@@ -287,7 +274,7 @@ __i32tof32_done:
 	orab	__sign
 	stab	0,x
 	rts
-__i32tof32_left:		; left shift is required until hidden bit==1
+__i32tof32_left:		; shift left until mant b23 == 1
 	ldab	#$96
 	tst	1,x		; MSB bit already set?
 	bmi	__i32tof32_done
@@ -315,7 +302,7 @@ __u32tof32x:
 ;
 	ldab	#$96		; exp.
 	clr	__fp_work
-__u32tof32_right:		; right shift is required until the MSB byte becomes 0
+__u32tof32_right:		; shift right until AccA == 0
 	incb
 	lsra
 	ror	1,x
@@ -339,8 +326,7 @@ __u32tof32_rup:
 	bne	__u32tof32_done
 	inc	1,x
 	bne	__u32tof32_done
-;				; carry occurred from rounding. Shift 1bit
-;	sec			; MSB is hidden bit, it doesn't need to be set.
+;	$FFFFFF + 1 = $1000000
 	ror	1,x
 	ror	2,x
 	ror	3,x
@@ -352,7 +338,7 @@ __u32tof32_done:
 	ror	1,x
 	stab	0,x
 	rts
-__u32tof32_left:		; left shift is required until hidden bit==1
+__u32tof32_left:		; shift left until mant b23 == 1
 	ldab	#$96
 	tst	1,x		; MSB bit already set?
 	bmi	__u32tof32_done
@@ -373,10 +359,10 @@ __f32tou32:
 	ldaa	@long+1
 	asla
 	rolb			; B = exp
-	cmpb	#$7f		; if exp<=$7e (x < 1.0) then return 0;
-	bcs	__u32zero
-	cmpb	#$9f		; if exp>=$9f (x >= 4,294,967,295)
-	bcc	__u32_ffffffff		; UB. return 4,294,967,295
+	cmpb	#$7f
+	bcs	__u32zero		; x < 1
+	cmpb	#$9f
+	bcc	__u32_ffffffff	; x >= 2^32 (UB)
 	sec		; recover hidden bit
 	rora
 	cmpb	#$8e		; x < 32768
@@ -440,13 +426,6 @@ __f32zeros_3:
 	stab	@long+2
 	stab	@long+1
 	rts
-;__f32pZero:
-;	clrb
-;	stab	@long
-;	stab	@long+1
-;	stab	@long+2
-;	stab	@long+3
-;	rts
 __f32pZero:
 __f32zero:
 __i32zero:
@@ -476,7 +455,7 @@ __i32_80000000:
 	rts
 __f32Infs:
 	ldab	__sign
-__f32Inf:		; return signbit(AccB)? 7f80 0000: ff80 0000;
+__f32Inf:		; N=0: +Inf, N=1: -Inf
 	bmi	__f32mInf
 __f32pInf:
 	ldx	#$7F80
@@ -502,12 +481,12 @@ __f32pOne_2:
 	stx	@long+2
 	rts
 ;
-;	load plus/minus qNaN into @long
+;	+qNaN ($7FC00000)
 ;
 __f32NaN:
 	ldx	#long
 __f32NaNx:
-	ldab	#$7F		; only +qNaN return
+	ldab	#$7F
 	stab	0,x
 	ldab	#$C0
 	stab	1,x
@@ -559,8 +538,8 @@ __f32tou16x:
 	rolb			; B = exp
 	sec
 	rora			; A = MSB
-	subb	#$7F		; if exp<=$7e (x < 1.0) then return 0;
-	bcs	__u16zero
+	subb	#$7F
+	bcs	__u16zero		; x < 1
 	subb	#7		; B = exp-$86
 	bls	__f32toi_shr8
 	subb	#8		; B = exp-$8E
@@ -593,13 +572,13 @@ __f32toi16x:
 	rolb			; B = exp
 	sec			; set hidden bit
 	rora			; A = MSB
-	subb	#$7F		; if exp<=$7e (|x| < 1.0) then return 0;
-	bcs	__s16zero
+	subb	#$7F
+	bcs	__s16zero		; abs(x) < 1
 	subb	#7		; B = exp-$86
 	bls	__f32toi_shr8
 	subb	#8		; B = exp-$8E
 	bcc	__f32toi16_1		; |x| >= 32768
-;	A = high mantissa byte, B = exp-$8E (-7..-1)
+;	AccA = mant[23:16], AccB = exp-$8E
 __f32toi_shr16:
 	stab	@tmp2		; save shift count
 	ldab	2,x
@@ -615,7 +594,8 @@ __f32toi_shr16_1:
 	sbca	#0
 __f32toi_shr16_2:
 	rts
-;	A = high mantissa byte, B = exp-$86 (-7..0), Z from subb
+;	AccA = mant[23:16], AccB = exp-$86
+;	Z = (exp == $86)
 __f32toi_shr8:
 	beq	__f32toi_shr8_2
 __f32toi_shr8_1:
@@ -655,10 +635,10 @@ __f32toi8x:
 	rolb			; B = exp
 	sec			; set hidden bit
 	rora			; A = MSB
-	cmpb	#$7f		; if exp<=$7e (|x| < 1.0) then return 0;
-	bcs	__s8zero
-	subb	#$86		; if exp>=$86 (|x| >= 128)
-	bcs	__f32toi_shr8_1
+	cmpb	#$7f
+	bcs	__s8zero		; abs(x) < 1
+	subb	#$86
+	bcs	__f32toi_shr8_1	; abs(x) < 128
 	ldaa	0,x		; check sign
 	bmi	__s8_80		; x <= -128
 __s8_7f:			; x > 127, return 127
@@ -957,10 +937,10 @@ __addf32_61:
 	stab	@long+1
 	bcc	__addf32_71
 ;	mant >>= 1, exp++
-        ror     long+1
-        ror     long+2
-        ror     long+3
-        ldab	__fp_work+4	; sticky
+	ror     long+1
+	ror     long+2
+	ror     long+3
+	ldab	__fp_work+4	; sticky
 	rorb
 	bitb	#$3F
 	beq	__addf32_62
@@ -1034,13 +1014,13 @@ __addf32_73:
 	rts
 ;
 ;	Zero, Inf, NaN
-;	__setup_zin:   2,x = TOS top
-;	__setup_zin_x: 0,x = TOS top
+;	__setup_zin:	@long, (2-5,x)
+;	__setup_zin_x:	@long, (0-3,x)
 ;
-;	__sign: TOS and @long has different sign? same:b7=0, differ:b7=1
+;	__sign b7 = sign(TOS) ^ sign(@long)
 ;
 ;	AccB:
-;		b7	xor @long/TOS's sign. same as __sign
+;		b7	__sign b7
 ;		b6	(not used)
 ;		b5	TOS   is Zero
 ;		b4	@long is Zero
@@ -1049,10 +1029,10 @@ __addf32_73:
 ;		b1	TOS   is NaN?
 ;		b0	@long is NaN?
 ;
-__setup_zin:			; X is 2 based. falls into the _x entry
+__setup_zin:
 	inx
 	inx
-__setup_zin_x:			; X is 0 based
+__setup_zin_x:
 	ldaa	0,x
 	tab
 	eorb	@long
@@ -1107,21 +1087,20 @@ __setup_zin_70:
 __setup_zin_99:
 	rts
 ;
-;	@long fp to easier calculation form.
-;	  __lexp: exponent (biased)
-;		: 01 (when subnormal:$00), not set hidden bit
-;		: other normal number, set hidden hit
+;	@long		__lexp		hidden bit
+;	normal		exp(@long)	1
+;	subnormal	1		0
 ;
-__setup_long:			; @long's exp->AccA, set hidden bit of @long
-	ldab	@long+1		; get TOS's exp to a
+__setup_long:		; AccA = __lexp
+	ldab	@long+1
 	ldaa	@long
 	clr	long
 	aslb
 	rola
-	sec			; set hidden bit of TOS
-	bne	__setup_long_1	; subnormal number?
+	sec
+	bne	__setup_long_1	; exp != 0
 	inca
-	clc			; if subnormal, hidden bit not set
+	clc			; hidden bit = 0
 __setup_long_1:
 	rorb
 	stab	@long+1
@@ -1160,22 +1139,21 @@ __mulf32dx:
 	jsr	__adx
 __mulf32x:
 	stx	__fp_ix
-	jsr	__setup_zin_x	; TOS & @long is zero/Inf/NaN?
+	jsr	__setup_zin_x
 	;
-	bitb	#$3F		;
-	beq	__mulf32tos4	; No, normal calculation
+	bitb	#$3F
+	beq	__mulf32tos4	; finite, nonzero
 ;
 	bitb	#$03		; TOS or @long is NaN?
-	jne	__f32NaN	; Yes: return NaN
+	jne	__f32NaN
 	bitb	#$0C		; TOS or @long is Inf?
 	beq	__mulf32_s10
 	andb	#$30		; TOS or @long is zero?
-	jeq	__f32Infs	; No, Inf * (not zero) returns Inf with __sign.
-	jmp	__f32NaN	; Inf*0.0 returns NaN
+	jeq	__f32Infs	; Inf * x, x != 0
+	jmp	__f32NaN	; Inf * 0
 ;
-__mulf32_s10:			; TOS and @long is not Inf,NaN
-;	andb	#$30
-	jmp	__f32zeros	; b5 or b4 is always 1. TOS or @long must be zero
+__mulf32_s10:
+	jmp	__f32zeros	; 0 * x
 __mulf32tos4_s:
 	jsr	__fp_settos
 	jsr	__adj_subnormal
@@ -1194,11 +1172,11 @@ __mulf32tos4:
 __mulf32tos4_e:
 	stab	__exp2+1
 	staa	__exp2
-        ldab    1,x
+	ldab    1,x
 	orab	#$80
 	stab	__fp_work+3
-        ldx     2,x
-        stx     __fp_work+4
+	ldx     2,x
+	stx     __fp_work+4
 ;
 	ldx	#long
 	jsr	__adj_subnormal
@@ -1207,98 +1185,88 @@ __mulf32tos4_e:
 	stab	__exp2+1
 	staa	__exp2
 ;
-	subb	#<128		; sum of exp>127? (>=128)
+	subb	#<128
 	sbca	#>128
-	jge	__f32Infs	; Overflow, returns Inf with __sign.
+	jge	__f32Infs	; exp1 + exp2 >= 128
 ;
-; Exponent sum(=150) appears to underflow,
-; but mantissa multiplication carry can keep it subnormal.
+;	if exp1 + exp2 == -151:
+;		mant1 * mant2 <= 2	-> 0
+;		mant1 * mant2 >  2	-> 2^-149
 ;
-	subb	#<-151-128	; sum of exp < -151? AccAB still holds exp-128
+	subb	#<-151-128	; (exp1 + exp2 - 128) - (-151 - 128)
 	sbca	#>-151-128
-	jlt	__f32zeros	; Underflow, return zero with __sign.
+	jlt	__f32zeros	; exp1 + exp2 < -151
 ;
-;__mulf32tos03:
-;                       	; setup working area 48bit
-;	clr	__fp_work+2     ; use AccB
-;	clr	__fp_work+1     ; use AccA
-        clra                    ; __fp_work+1
-        staa    __fp_work
+;	mant * mant (24 x 24 -> 48 bits)
+	clra                    ; __fp_work+1
+	staa    __fp_work
 ;
-        clrb                    ; __fp_work+2
+	clrb                    ; __fp_work+2
 	ldx	#__fp_work+5
 ;
 __mulf32tos29:
-        pshb
-        ldab    #4
-        stab    @tmp2           ; loop count. 4 * 2 = 8 bits
-        pulb
+	pshb
+	ldab    #4
+	stab    @tmp2		; 4 x 2 bits
+	pulb
 ;
-        lsr     0,x             ; check LSbit
+	lsr     0,x             ; check LSbit
 ;
 __mulf32tos30:
 ;
-        bcc     __mulf32tos32
-        addb    @long+3
-        adca    @long+2
-;       psha
-        staa    @tmp2+1
-        ldaa   __fp_work
-        adca    @long+1
-        staa    __fp_work
-;       pula
-        ldaa    @tmp2+1         ; 1cyc faster
+	bcc     __mulf32tos32
+	addb    @long+3
+	adca    @long+2
+	staa    @tmp2+1
+	ldaa   __fp_work
+	adca    @long+1
+	staa    __fp_work
+	ldaa    @tmp2+1
 ;
 __mulf32tos32:
-        ror     __fp_work
+	ror     __fp_work
 	rora
 	rorb
-        ror     0,x
+	ror     0,x
 ;
-        bcc     __mulf32tos34
-        addb    @long+3
-        adca    @long+2
-        staa    @tmp2+1
-        ldaa   __fp_work
-        adca    @long+1
-        staa    __fp_work
-        ldaa    @tmp2+1
+	bcc     __mulf32tos34
+	addb    @long+3
+	adca    @long+2
+	staa    @tmp2+1
+	ldaa   __fp_work
+	adca    @long+1
+	staa    __fp_work
+	ldaa    @tmp2+1
 ;
 __mulf32tos34:
-        ror     __fp_work
+	ror     __fp_work
 	rora
 	rorb
-        ror     0,x
+	ror     0,x
 	dec     tmp2
 	bne	__mulf32tos30
-        dex
-        cpx     #__fp_work+2
-        bne     __mulf32tos29
+	dex
+	cpx     #__fp_work+2
+	bne     __mulf32tos29
 ;
-        stab    __fp_work+2
-        staa    __fp_work+1
+	stab    __fp_work+2
+	staa    __fp_work+1
 ;
-        			; end of mant*mant multiply
-;
-;  Bits 28-47 required only for rounding. To reduce shift operations,
-;  round lower 2 bytes (bits 32-47) to sticky bit beforehand.
-;
-        ldx     __fp_work+4
-        beq     __mulf32tos50
-        ldab    __fp_work+3
-        orab    #$10            ; set sticky
-        stab    __fp_work+3
+;	sticky |= (low 16 bits != 0)
+	ldx     __fp_work+4
+	beq     __mulf32tos50
+	ldab    __fp_work+3
+	orab    #$10            ; set sticky
+	stab    __fp_work+3
 __mulf32tos50:
 	ldab	__fp_work		; carryover of the MSB bit?
 	bpl	__mulf32tos70
-        ldx     __exp2
-        inx
-        stx     __exp2
-        cpx     #128
-        bne     __mulf32tos705
-	jmp	__f32Infs	; Overflow, returns Inf with __sign.
-;
-; Already rounded to 32-bit, so 4-byte shift is sufficient.
+	ldx     __exp2
+	inx
+	stx     __exp2
+	cpx     #128
+	bne     __mulf32tos705
+	jmp	__f32Infs	; exp == 128
 ;
 __mulf32tos70:
 	asl	__fp_work+3
@@ -1327,7 +1295,7 @@ __mulf32tos707:
 	ldab	#<-127
 	stab	__exp2+1
 ;
-; even number rounding
+;	round to nearest, ties to even
 ;   ULP G R S
 ;    0  0 - -   none
 ;    0  1 0 0   none    to the nearest even
@@ -1348,8 +1316,8 @@ __mulf32tos721:
 	ldaa	__fp_work+2	; check LSB
 	lsra
 	rorb			; b7:ULP, b6:G, b5:R, b4-0:S
-	andb	#$BF		; 1011 1111:ULP,R,S are all 0 ?
-	beq	__mulf32tos72	;   Yes, do nothing
+	andb	#$BF		; LSB | R | S
+	beq	__mulf32tos72	; tie, LSB == 0
 ;
 	inc	__fp_work+2	; round up
 	bne	__mulf32tos72
@@ -1362,7 +1330,7 @@ __mulf32tos721:
 	inx
 	stx	__exp2
 	cpx	#128		; Recheck for overflow
-	jeq	__f32Infs	; Overflow, returns Inf with __sign.
+	jeq	__f32Infs	; exp == 128
 	ldaa	#$80
 	staa	__fp_work+0
 ;
@@ -1404,36 +1372,36 @@ __divf32dx:
 	jsr	__adx
 __divf32x:
 	jsr	__fp_settos
-	jsr	__setup_zin_x	; TOS & @long is zero/Inf/NaN?
+	jsr	__setup_zin_x
 ;
 	bitb	#$3F
-	beq	__divf32tos01	; No, normal calculation
+	beq	__divf32tos01	; finite, nonzero
 ;
 	bitb	#$03
-	jne	__f32NaN	; TOS or @long is NaN, return NaN
+	jne	__f32NaN
 ;
 	bitb	#$0C		; TOS or @long is Inf?
 	beq	__divf32_s20
 	bitb	#$08		; TOS is Inf?
-	beq	__divf32_s10	; No: @long is Inf, TOS is finite
+	beq	__divf32_s10
 	bitb	#$04		; @long is Inf too?
-	jne	__f32NaN	; Yes, Inf/Inf returns NaN
-	jmp	__f32zeros	; num/Inf returns 0.0 with __sign
+	jne	__f32NaN	; Inf / Inf
+	jmp	__f32zeros	; x / Inf
 ;
-__divf32_s10:			; @long is Inf, TOS is finite. 0.0 included
-	jmp	__f32Infs	; Inf/num returns Inf with __sign
+__divf32_s10:
+	jmp	__f32Infs	; Inf / x
 ;
 __divf32_s20:
 	bitb	#$20		; TOS == 0.0?
-	jeq	__f32zeros	; No, 0.0/num returns 0.0 with __sign
+	jeq	__f32zeros	; 0 / x
 	bitb	#$10		; @long == 0.0 too?
-	jne	__f32NaN	; Yes, 0.0/0.0 returns NaN
-	jmp	__f32Infs	; num/0.0 returns Inf with __sign
+	jne	__f32NaN	; 0 / 0
+	jmp	__f32Infs	; x / 0
 ;
 __divf32tos01:
 ;
 	ldx	__fp_ix
-	jsr	__adj_subnormal	; do normalize,AccAB = unbiased exp
+	jsr	__adj_subnormal	; AccAB = unbiased exp
 	stab	__expdiff+1
 	staa	__expdiff
 	ldx	#long
@@ -1447,13 +1415,12 @@ __divf32tos01:
 	sbca	#>129
 	jge	__f32Infs	; overflow
 ;
-	subb	#<-150-129	; expdiff < -150? AccAB still holds expdiff-129
+	subb	#<-150-129	; (expdiff - 129) - (-150 - 129)
 	sbca	#>-150-129
-	jlt	__f32zeros	; underflow (can't expressed even in subnormal)
+	jlt	__f32zeros	; expdiff < -150
 ;
 	ldx	__fp_ix
 ;
-;__divf32tos03:
 	jsr	__fdiv32x32		; @long = @long / TOS, @tmp1+1:AB = rem
 	orab	@tmp1+1                 ; Set sticky bit if any remainder.
 	staa	@tmp1
@@ -1468,7 +1435,6 @@ ____divf32_norem:
 	tst	long
 	bmi	__divf32tos04		; if MSB==1 needn't shift
 ;
-;__divf32_0301:
 	subb	#1			; exp--
 	sbca	#0
 	asl	long+3
@@ -1481,7 +1447,7 @@ ____divf32_norem:
 __divf32tos04:
 	subb	#<-126			; subnormal?
 	sbca	#>-126
-	jge	__divf32tos20		; no, it's normal number
+	jge	__divf32tos20	; expdiff >= -126
 ;
 __divf32tos05:
 	lsr	long
@@ -1489,15 +1455,15 @@ __divf32tos05:
 	ror	long+2
 	ror	long+3
 	bcc	__divf32tos06
-	ldaa	@long+3			; keep the bit shifted out as sticky
+	ldaa	@long+3	; sticky
 	oraa	#$01
 	staa	@long+3
 __divf32tos06:
 	incb
 	bne	__divf32tos05
 ;
-;					; round up check (subnormal)
-	bsr	__divf32_rup_check	; if C==1, need round up
+;	subnormal
+	bsr	__divf32_rup_check	; C = round up
 	ldab	#<-127			; subnormal's exp
 	ldaa	#>-127
 	bcc	__divf32_done
@@ -1519,7 +1485,7 @@ __divf32tos20:				; round up check (normal)
 	ldx	__expdiff
 	cpx	#128
 	jeq	__f32Infs
-	ldab	__expdiff+1		; ldab and ldaa keep C
+	ldab	__expdiff+1
 	ldaa	__expdiff
 	tst	long+3			; if normal numbers, only G needed
 	bpl	__divf32_done		; G==0, skip round up.
@@ -1547,7 +1513,7 @@ __divf32_done:
 	staa	@long
 	rts
 ;
-__divf32_rup_check:			; round up check, @tmp4 and @tmp4+1
+__divf32_rup_check:	; C = G && (LSB || R || S)
 	ldab	@long+3
 	bpl	__divf32_rup_none	; G==0, no round up
 	andb	#$7F
@@ -1576,35 +1542,35 @@ __divf32_rup_none:
 ;
 ;
 __fdiv32x32:
-        ldab 3,x
-        stab @tmp4
-        ldab 2,x
-        stab @tmp3+1
-        ldab 1,x
-        stab @tmp3
+	ldab 3,x
+	stab @tmp4
+	ldab 2,x
+	stab @tmp3+1
+	ldab 1,x
+	stab @tmp3
 ;
 	ldab @long+1	; tmp1+1:AccAB <- @long+1 24bit
 	stab @tmp1+1
 	ldaa @long+2
 	ldab @long+3
 ;
-        ldx #$0101
-        stx @long
-        ldx #$0140      ; $40 -> $80 -> end
-        stx @long+2
-        ldx #long
+	ldx #$0101
+	stx @long
+	ldx #$0140      ; $40 -> $80 -> end
+	stx @long+2
+	ldx #long
 ;
-        bra  loop_begin
+	bra  loop_begin
 ;
 loop:
-	aslb		; shift reminder
+	aslb	; shift remainder
 	rola
 	rol  tmp1+1
-        bcs loop_begin_1
-        bmi loop_begin
-        rol 0,x
-        bcc loop
-        bra nextbyte
+	bcs loop_begin_1
+	bmi loop_begin
+	rol 0,x
+	bcc loop
+	bra nextbyte
 loop_begin_1:		; rem >= 2^24 > divisor
 	subb @tmp4	; dividend - divisor
 	sbca @tmp3+1
@@ -1613,7 +1579,7 @@ loop_begin_1:		; rem >= 2^24 > divisor
 	sbcb @tmp3
 	stab @tmp1+1
 	ldab @tmp2
-        sec
+	sec
 	bra  next
 loop_begin:
 	subb @tmp4	; dividend - divisor
@@ -1624,8 +1590,7 @@ loop_begin:
 	bcs  skip
 	stab @tmp1+1	; subtracted.
 	ldab @tmp2
-;	inc  0,x	; set the lower bit of the quotient
-        sec
+	sec
 	bra  next
 skip:
 	ldab @tmp2	; restore remainder
@@ -1641,21 +1606,19 @@ nextbyte:
 	bne loop
 ;
 	stab @tmp2
-	ldab @long+3    ; b7:G b6:R
+	ldab @long+3	; b1:G b0:R
 	rorb
 	rorb
 	rorb
 	andb #$C0
-	stab @long+3
+	stab @long+3	; b7:G b6:R
 	ldab @tmp2
 ret:
 	rts
 ;
-;	change subnormal mantissa into normal form.
-;	unbiased exp is returned in AccAB.
-;	bit 23 turn on (| 0x00800000)
-;	parameter:
-;	  (0,x) - (3,x): subnormal float
+;	entry:	0-3,x	normal or subnormal
+;	exit:	1-3,x	mant (b23=1)
+;		AccAB	unbiased exp
 ;
 __adj_subnormal:
 	ldaa	1,x
@@ -1663,7 +1626,7 @@ __adj_subnormal:
 	asla
 	rolb		; get exp in b
 	bne	__adj_subn_ret
-	ldab	#<-126	; least minimum normal number
+	ldab	#<-126	; min normal exp
 	ldaa	#>-126
 __adj_subn_01:
 	subb	#1
@@ -1761,9 +1724,9 @@ __cmpf32x_slow:
 	jsr	__f32isNaNorInfx ; if (0-3,x) is NaN, C=1
 	bcs	__cmpf32x_ret
 ;
-        jsr     __f32iszero	; @long == 0.0 ?
+	jsr     __f32iszero	; @long == 0.0 ?
 	bne	__cmpf32_x	; branch if @long!=0.0
-        jsr     __f32iszerox
+	jsr     __f32iszerox
 	bne	__cmpf32_x
 	clrb			; ±0.0==±0.0? return eq
 	clra
@@ -1773,7 +1736,7 @@ __cmpf32x_ret:
 ;
 ;	cmpf32_x:  @long cmp (0-3,x)
 ;	cmpf32_x2: @long cmp (2-5,x)
-;
+;	NaN, ±0: __cmpf32x
 ;	@long == (0,x)	B:$00	C=0,Z=1,N=0
 ;	@long <  (0,x)	B:$FF	C=0,Z=0,N=1
 ;	@long >  (0,x)	B:$01	C=0,Z=0,N=0
@@ -1781,7 +1744,6 @@ __cmpf32x_ret:
 __cmpf32_x2:			; compare @long and 2,x. destroys IX
 	inx
 	inx
-				; handle NaN and ±0.0 before call cmpf32_x/x2
 __cmpf32_x:			; compare @long and 0,x
 	ldab	@long
 	bpl	__cmpf32_x_p	; jump if @long >= 0
@@ -1826,7 +1788,7 @@ __cmpf32_x_s:
 	ldab	@long+3
 	cmpb	3,x
 __cmpf32_x_sret:
-	rts			; when @long>0 && TOS>0
-				; @long == TOS : C=0, Z=1
-				; @long <  TOS : C=1, Z=0
-				; @long >  TOS : C=0, Z=0
+	rts
+;	abs(@long) == abs(TOS)	C=0, Z=1
+;	abs(@long) <  abs(TOS)	C=1, Z=0
+;	abs(@long) >  abs(TOS)	C=0, Z=0
