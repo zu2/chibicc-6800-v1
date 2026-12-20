@@ -85,10 +85,10 @@ __ldexpf_03:
 __ldexpf_07:
         subb    #128            ; exp >= 128 ?
         sbca    #0
-        jge     __f32Infs       ; return ±INF
+	jge	__f32Infl		; return +Inf, -Inf
         subb    #<-150-128      ; exp < -150 ?
         sbca    #>-150-128
-        jmi     __f32zeros      ; Underflow, return ±0.0
+	jmi	__f32Zerol		; return +0.0, -0.0
 ;
         subb    #24             ; normal ?
         sbca    #0

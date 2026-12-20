@@ -46,10 +46,14 @@
 	.export __setup_zin
 	.export __f32NaN
 	.export __f32NaNx
-	.export __f32zerox
-	.export __f32zeros
-	.export __f32ones
-	.export	__f32Infs
+	.export __f32pZero
+	.export __f32Zeros
+	.export __f32Zerol
+	.export __f32Zerolx
+	.export __f32Infs
+	.export __f32Infl
+	.export __f32mOne
+	.export __f32Onel
 	.export __adj_subnormal
 	.export __sign
 	.export __fp_work
@@ -149,7 +153,7 @@ __i16tof32:
 	tstb
 	bne	__i16tof32_1
 	tsta
-	jeq	__f32zero	; load 0.0 and return
+	jeq	__f32pZero	; load 0.0 and return
 	;
 __i16tof32_1:
 	staa	__sign
@@ -198,7 +202,7 @@ __u16tof32:
 	tstb
 	bne	__u16tof32_1
 	tsta
-	jeq	__f32zero	; load 0.0 and return
+	jeq	__f32pZero	; load 0.0 and return
 	;
 __u16tof32_1:
 	stab	@long+2
@@ -225,7 +229,7 @@ __i32tof32x:
 	orab	1,x
 	orab	2,x
 	orab	3,x
-	jeq	__f32zero	;   return +0.0
+	jeq	__f32pZero	;   return +0.0
 	ldab	0,x
 	andb	#$80
 	stab	__sign		; b7:sign bit
@@ -295,7 +299,7 @@ __u32tof32x:
 	orab	1,x
 	orab	2,x
 	orab	3,x
-	jeq	__f32zero	;   return +0.0
+	jeq	__f32pZero	;   return +0.0
 ;
 	ldaa	0,x
 	beq	__u32tof32_left	; need left shift
@@ -401,39 +405,49 @@ __f32tou32_6:
 	stab	@long+3
 	ldx	#0
 	stx	@long
+__f32tou32_ret:
 	rts
 ;
-__f32zerox:
-	ldab	__sign
+;	__f32pXXX	+0.0, +1.0, +Inf
+;	__f32mXXX	-0.0, -1.0, -Inf
+;
+;			sign (b7)
+;	__f32XXX	AccB
+;	__f32XXXs	__sign
+;	__f32XXXl	@long
+;
+__f32Zerolx:			; (X) = +0.0, -0.0
+	ldab	@long
 	andb	#$80
 	stab	0,x
 	clrb
 	stab	1,x
 	stab	2,x
 	stab	3,x
-__f32tou32_ret:
 	rts
-__f32mZero:
-	ldab	#$80
-	bra	__f32zeros_3
-__f32zeros:
+;
+__f32Zerol:
+	ldab	@long
+	bra	__f32Zero
+__f32Zeros:
 	ldab	__sign
-	andb	#$80
-__f32zeros_3:
-	stab	@long
-	clrb
-	stab	@long+3
-	stab	@long+2
-	stab	@long+1
-	rts
+__f32Zero:
+	tstb
+	bmi	__f32mZero
 __f32pZero:
-__f32zero:
 __i32zero:
 __u32zero:
 	ldx	#0
 	stx	@long+2
 	stx	@long
 	rts
+__f32mZero:
+	ldx	#$8000
+	stx	@long
+	ldx	#0
+	stx	@long+2
+	rts
+;
 __f32_ffffffff:
 __i32_ffffffff:
 __u32_ffffffff:
@@ -453,9 +467,14 @@ __i32_80000000:
 	ldx	#$8000
 	stx	@long
 	rts
+;
+__f32Infl:
+	ldab	@long
+	bra	__f32Inf
 __f32Infs:
 	ldab	__sign
-__f32Inf:		; N=0: +Inf, N=1: -Inf
+__f32Inf:
+	tstb
 	bmi	__f32mInf
 __f32pInf:
 	ldx	#$7F80
@@ -467,8 +486,9 @@ __f32Inf_2:
 __f32mInf:
 	ldx	#$FF80
 	bra	__f32Inf_2
-__f32ones:
-	tst	__sign
+;
+__f32Onel:
+	ldab	@long
 	bpl	__f32pOne
 __f32mOne:
 	ldx	#$BF80
@@ -1153,7 +1173,7 @@ __mulf32x:
 	jmp	__f32NaN	; Inf * 0
 ;
 __mulf32_s10:
-	jmp	__f32zeros	; 0 * x
+	jmp	__f32Zeros	; 0 * x
 __mulf32tos4_s:
 	jsr	__fp_settos
 	jsr	__adj_subnormal
@@ -1195,7 +1215,7 @@ __mulf32tos4_e:
 ;
 	subb	#<-151-128	; (exp1 + exp2 - 128) - (-151 - 128)
 	sbca	#>-151-128
-	jlt	__f32zeros	; exp1 + exp2 < -151
+	jlt	__f32Zeros	; exp1 + exp2 < -151
 ;
 ;	mant * mant (24 x 24 -> 48 bits)
 	clra                    ; __fp_work+1
@@ -1347,7 +1367,7 @@ __mulf32tos74:
 	ldab	__fp_work+2
 	orab	__fp_work+1
 	orab	__fp_work
-	jeq	__f32zeros
+	jeq	__f32Zeros
 __mulf32tos75:
 	ldab	__fp_work+2
 	stab	@long+3
@@ -1386,14 +1406,14 @@ __divf32x:
 	beq	__divf32_s10
 	bitb	#$04		; @long is Inf too?
 	jne	__f32NaN	; Inf / Inf
-	jmp	__f32zeros	; x / Inf
+	jmp	__f32Zeros	; x / Inf
 ;
 __divf32_s10:
 	jmp	__f32Infs	; Inf / x
 ;
 __divf32_s20:
 	bitb	#$20		; TOS == 0.0?
-	jeq	__f32zeros	; 0 / x
+	jeq	__f32Zeros	; 0 / x
 	bitb	#$10		; @long == 0.0 too?
 	jne	__f32NaN	; 0 / 0
 	jmp	__f32Infs	; x / 0
@@ -1417,7 +1437,7 @@ __divf32tos01:
 ;
 	subb	#<-150-129	; (expdiff - 129) - (-150 - 129)
 	sbca	#>-150-129
-	jlt	__f32zeros	; expdiff < -150
+	jlt	__f32Zeros	; expdiff < -150
 ;
 	ldx	__fp_ix
 ;

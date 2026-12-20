@@ -32,9 +32,9 @@ _nearbyintf:
 	orab	@long+2
 	orab	@long+3
 	beq	__nbintf_zeros
-	jmp	__f32ones
+	jmp	__f32Onel
 __nbintf_zeros:
-	jmp	__f32zeros
+	jmp	__f32Zerol
 __nbintf_ret:
 	rts
 ;

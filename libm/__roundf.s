@@ -29,9 +29,9 @@ _roundf:
 	bcc	__round_ge1		; exp>126? (fabsf(@long)>=1.0f)
 	cmpb	#$FF			; exp==126? (0.5<=fabsf(@long)<1.0f)
 	bne	__round_zero
-	jmp	__f32ones		; return +-1.0f
+	jmp	__f32Onel		; return +1.0, -1.0
 __round_zero:
-	jmp	__f32zeros		; return +-0.0f, keeps the sign
+	jmp	__f32Zerol		; return +0.0, -0.0
 __round_ret:
 	rts
 ;

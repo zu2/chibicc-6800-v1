@@ -27,11 +27,11 @@ _floorf:
 	bcc	__floor_ret		; return @long
 	subb	#127
 	bcc	__floor_ge1		; exp>126? (fabsf(@long)>=1.0f)
-	ldab	__sign			; exp<=126, check sign
-	jpl	__f32zeros		; if @long>=0.0f return +0.0f
+	ldab	@long			; exp<=126, check sign
+	jpl	__f32pZero		; if @long>=0.0f return +0.0f
 	jsr	__f32iszero
 	beq	__floor_ret		; -0.0f
-	jmp	__f32ones		; if @long<0.0f  return -1.0f
+	jmp	__f32mOne		; if @long<0.0f  return -1.0f
 __floor_ret:
 	rts
 ;

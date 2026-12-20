@@ -26,7 +26,7 @@ _truncf:
 	cmpb	#150
 	bcc	__truncf_ret		; if exp>=150 return @long itself
 	subb	#127
-	jcs	__f32zeros		; if exp<=126 return ±0.0f
+	jcs	__f32Zerol		; if exp<=126 return +0.0, -0.0
 	jsr	__fracmask
 	jmp	__and_not_fmask
 __truncf_ret:

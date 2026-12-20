@@ -54,10 +54,14 @@
 	.export __setup_zin
 	.export __f32NaN
 	.export __f32NaNx
-	.export __f32zerox
-	.export __f32zeros
-	.export __f32ones
-	.export	__f32Infs
+	.export __f32pZero
+	.export __f32Zeros
+	.export __f32Zerol
+	.export __f32Zerolx
+	.export __f32Infs
+	.export __f32Infl
+	.export __f32mOne
+	.export __f32Onel
 	.export __adj_subnormal
 ;
 	.export	_fabsf
@@ -118,10 +122,14 @@ __setup_long:
 __setup_zin:
 __f32NaN:
 __f32NaNx:
-__f32zerox:
-__f32zeros:
-__f32ones:
+__f32pZero:
+__f32Zeros:
+__f32Zerol:
+__f32Zerolx:
 __f32Infs:
+__f32Infl:
+__f32mOne:
+__f32Onel:
 __adj_subnormal:
 ;
 _fabsf:

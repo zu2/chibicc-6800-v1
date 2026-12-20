@@ -39,7 +39,7 @@ _modff:
 ;
 	tsx
 	ldx	2,x
-	jmp	__f32zerox		; *int_part = 0.0, and return
+	jmp	__f32Zerolx		; *int_part = +0.0, -0.0
 ;
 __modff_NaN:				; @long is NaN, *int_part = NaN
 	tsx
@@ -50,13 +50,13 @@ __modff_mask:
 	cmpb	#23
 	bcs	__modff_make_mask
 ;
-__modff_ret_long:			; int_part = @long, return +0.0 or -0.0
+__modff_ret_long:			; int_part = @long, return +0.0, -0.0
 	tsx
 	ldx	2,x
 	jsr	__store32x		; (0-3,x) = @long
 ;
 ;__modff_ret_zero:
-	jmp	__f32zeros		; return +0.0 or -0.0
+	jmp	__f32Zerol		; return +0.0, -0.0
 ;
 __modff_make_mask:
 	ldx	@long+2			; save @long

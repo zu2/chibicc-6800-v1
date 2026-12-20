@@ -78,7 +78,7 @@ __fmodf_01:
 	rts
 ;
 __fmodf_zeros:
-	jmp	__f32zeros
+	jmp	__f32Zeros
 ;
 __fmodf_02:                             ; Here, fabsf(@long)>fabsf(TOS)
 ;
