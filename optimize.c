@@ -878,12 +878,12 @@ Node *optimize_expr(Node *node)
     }
     if (is_integer_constant(node->lhs,&val)) {
       Node *new = new_num((val==0),node->tok);
-      new->ty = ty_bool;
+      new->ty = node->ty;
       return new;
     }
     if (is_flonum_constant(node->lhs,&fval)) {
       Node *new = new_num((fval==0.0),node->tok);
-      new->ty = ty_bool;
+      new->ty = node->ty;
       return new;
     }
     Node *new = optimize_demorgan(node->lhs);
