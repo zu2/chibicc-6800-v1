@@ -966,8 +966,11 @@ bool gen_jump_if_false(Node *node, char *if_false)
         if (lhs->ty->is_unsigned) {
           println("; uint > 0 is true for any value other than zero.");
           node->kind = ND_NE;
-        } else {
-          println("\ttsta");
+        } else {  // int>0 is int>=1
+          println("\tsubb #<1");
+          println("\tsbca #>1");
+          println("\tjlt %s",if_false);
+          return true;
         }
         break;
       case ND_GE:
@@ -1794,8 +1797,11 @@ bool gen_jump_if_true(Node *node, char *if_true)
         if (lhs->ty->is_unsigned) {
           println("; uint > 0 is true for any value other than zero.");
           node->kind = ND_NE;
-        } else {
-          println("\ttsta");
+        } else {  // int>0 is int>=1
+          println("\tsubb #<1");
+          println("\tsbca #>1");
+          println("\tjge %s",if_true);
+          return true;
         }
         break;
       case ND_GE:
