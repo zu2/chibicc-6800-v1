@@ -68,15 +68,6 @@ Type *is_byte(Node *node)
   return NULL;
 }
 
-Node *is_array_base(Node *node)
-{
-  if (node->kind == ND_CAST
-  &&  node->ty->kind == TY_PTR
-  &&  node->lhs->kind == ND_ADD)
-    return node->lhs;
-  return NULL;
-}
-
 bool is_global_var_with_cast(Node *node)
 {
   if (node->kind == ND_CAST

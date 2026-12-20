@@ -829,15 +829,15 @@ Node *optimize_expr(Node *node)
       }
     }
     return optimize_const_expr(node);
-  case ND_ADD: {
-    int64_t val;
-    int64_t val2;
+  case ND_ADD:
+  case ND_SUB: {
+    int64_t val, val2;
     Node *new;
-    Node *base;
 
-    node = optimize_lr_swap(node);
+    node = node->kind == ND_ADD ? optimize_lr_swap(node) : optimize_lr(node);
 
-    if (is_int16(node->ty)
+    if (node->kind == ND_ADD
+    &&  is_int16(node->ty)
     &&  is_compare_or_not(node->lhs)
     &&  is_compare_or_not(node->rhs)) {
       Node *new = new_copy(node);
@@ -850,23 +850,42 @@ Node *optimize_expr(Node *node)
     &&  is_integer_constant(node->rhs,&val2)) {
       return optimize_const_expr(node);
     }
-    if (is_integer_constant(node->rhs,&val)) {
-      if (node->lhs->kind == ND_ADD
-      &&  is_integer_constant(node->lhs->rhs,&val2)) {
-        new = new_copy(node->lhs);
-        new->rhs = new_num(val+val2,node->tok);
-        new->rhs->ty = node->lhs->rhs->ty;
-        return new;
-      }
-      if (node->lhs->kind == ND_SUB
-      &&  is_integer_constant(node->lhs->rhs,&val2)) {
-        new = new_copy(node->lhs);
-        new->kind = ND_ADD;
-        new->rhs = new_num(val-val2,node->tok);
-        new->rhs->ty = node->lhs->rhs->ty;
+
+    if (node->kind == ND_SUB) {
+      if (is_ptr_or_array(node->rhs->ty))
+        return node;
+      if (is_integer(node->ty)
+      &&  node->ty->kind != TY_LONG
+      &&  is_integer_constant(node->lhs,&val)
+      &&  val == 0) {
+        new = new_copy(node);
+        new->kind = ND_NEG;
+        new->lhs = node->rhs;
+        new->rhs = NULL;
         return new;
       }
     }
+
+    Node *lhs = node->lhs;
+    if ((lhs->kind == ND_ADD || lhs->kind == ND_SUB)
+    &&  is_integer(lhs->rhs->ty) && is_integer(node->rhs->ty)
+    &&  is_integer_constant(lhs->rhs,&val)
+    &&  is_integer_constant(node->rhs,&val2)) {
+      val = node->kind == lhs->kind ? val + val2 : val - val2;
+      Type *ty = lhs->rhs->ty;
+      if (fit_to_type(val,ty) != val)
+        return node;
+
+      new = new_copy(node);
+      new->kind = lhs->kind;
+      new->lhs = lhs->lhs;
+      new->rhs = new_num(val,node->tok);
+      new->rhs->ty = ty;
+      return new;
+    }
+    if (node->kind == ND_SUB)
+      return node;
+
     // (+ arr (- V C)) -> (+ arr (+ V -C))
     if (is_global_array(node->rhs)
     &&  node->lhs->kind == ND_SUB
@@ -893,108 +912,6 @@ Node *optimize_expr(Node *node)
       new->lhs->lhs->rhs = new_num(-val,node->tok);
       new->lhs->lhs->rhs->ty = node->lhs->lhs->rhs->ty;
       return optimize_expr(new);
-    }
-    // (+ (ND_CAST TY_PTR (+ arr V)) C) -> (+ (ND_CAST TY_PTR (+ arr C)) V)
-    if (is_integer_constant(node->rhs,&val)
-    &&  (base = is_array_base(node->lhs))) {
-      Node *arr  = is_global_array(base->lhs) ? base->lhs :
-                   is_global_array(base->rhs) ? base->rhs : NULL;
-      if (arr) {
-        Node *idx = (arr == base->lhs) ? base->rhs : base->lhs;
-        if (is_integer(idx->ty)
-        && !is_integer_constant(idx,&val2)) {
-          Node *add = new_copy(base);
-          add->lhs = arr;
-          add->rhs = node->rhs;
-          new = new_copy(node);
-          new->lhs = new_copy(node->lhs);
-          new->lhs->lhs = add;
-          new->rhs = idx;
-          return new;
-        }
-      }
-    }
-    // (+ (ND_CAST TY_PTR (+ arr c1)) c2) -> (ND_CAST TY_PTR (+ arr (c1+c2)))
-    if (is_integer_constant(node->rhs,&val)
-    &&  (base = is_array_base(node->lhs))
-    &&  is_integer_constant(base->rhs,&val2)) {
-      Node *add  = new_copy(node->lhs->lhs);
-      add->rhs   = new_num(val2+val,node->tok);
-      add->rhs->ty = node->lhs->lhs->rhs->ty;
-      new        = new_copy(node->lhs);
-      new->lhs   = add;
-      return new;
-    }
-    return node;
-  } // ND_ADD
-  case ND_SUB: {
-    int64_t val;
-    int64_t val2;
-    Node *new;
-    Node *base;
-
-    node = optimize_lr(node);
-    if (is_integer_constant(node->lhs,&val)
-    &&  is_integer_constant(node->rhs,&val2)) {
-      return optimize_const_expr(node);
-    }
-    if (is_integer(node->ty)
-    &&  node->ty->kind != TY_LONG
-    &&  is_integer_constant(node->lhs,&val)
-    &&  val == 0) {
-      new = new_copy(node);
-      new->kind = ND_NEG;
-      new->lhs = node->rhs;
-      new->rhs = NULL;
-      return new;
-    }
-    if (is_integer_constant(node->rhs,&val)) {
-      if (node->lhs->kind == ND_ADD
-      &&  is_integer_constant(node->lhs->rhs,&val2)) {
-        new = new_copy(node->lhs);
-        new->rhs = new_num(val2-val,node->tok);
-        new->rhs->ty = node->lhs->rhs->ty;
-        return new;
-      }
-      if (node->lhs->kind == ND_SUB
-      &&  is_integer_constant(node->lhs->rhs,&val2)) {
-        new = new_copy(node->lhs);
-        new->rhs = new_num(val+val2,node->tok);
-        new->rhs->ty = node->lhs->rhs->ty;
-        return new;
-      }
-    }
-    // (- (ND_CAST TY_PTR (+ arr V)) C) -> (+ (ND_CAST TY_PTR (+ arr -C)) V)
-    if (is_integer_constant(node->rhs,&val)
-    &&  (base = is_array_base(node->lhs))) {
-      Node *arr  = is_global_array(base->lhs) ? base->lhs :
-                   is_global_array(base->rhs) ? base->rhs : NULL;
-      Node *idx  = (arr == base->lhs) ? base->rhs : base->lhs;
-      if (arr
-      &&  is_integer(idx->ty)
-      && !is_integer_constant(idx,&val2)) {
-        Node *add = new_copy(base);
-        add->lhs = arr;
-        add->rhs = new_num(-val,node->tok);
-        add->rhs->ty = node->rhs->ty;
-        new = new_copy(node);
-        new->kind = ND_ADD;
-        new->lhs = new_copy(node->lhs);
-        new->lhs->lhs = add;
-        new->rhs = idx;
-        return new;
-      }
-    }
-    // (- (ND_CAST TY_PTR (+ arr c1)) c2) -> (ND_CAST TY_PTR (+ arr (c1-c2)))
-    if (is_integer_constant(node->rhs,&val)
-    &&  (base = is_array_base(node->lhs))
-    &&  is_integer_constant(base->rhs,&val2)) {
-      Node *add  = new_copy(node->lhs->lhs);
-      add->rhs   = new_num(val2-val,node->tok);
-      add->rhs->ty = node->lhs->lhs->rhs->ty;
-      new        = new_copy(node->lhs);
-      new->lhs   = add;
-      return new;
     }
     return node;
   }

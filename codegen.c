@@ -5958,6 +5958,19 @@ void gen_expr(Node *node)
     return;
   } // ND_ADD
   case ND_SUB:
+    if ((node->ty->kind == TY_PTR || node->ty->kind == TY_ARRAY)
+    &&  is_int16(node->rhs->ty)
+    &&  is_integer_constant(node->rhs,NULL)) {
+      int64_t off = 0;
+      Node *index = NULL;
+      Node *base = find_addr_expr_base(node, &off, &index);
+      int addr_off = gen_base_off(base, index, off);
+      if (addr_off) {
+        println("\taddb #<%d",addr_off);
+        println("\tadca #>%d",addr_off);
+      }
+      return;
+    }
     if (is_int8(node->ty)) {
       if (can_direct_8bit(node->rhs)){
         gen_expr(node->lhs);
