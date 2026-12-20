@@ -1062,6 +1062,7 @@ Node *optimize_expr(Node *node)
       Node *new = new_copy(node);
       new->ty  = ty_uchar;
       new->lhs = new_cast(node->lhs,ty_uchar);
+      new->rhs = new_cast(node->rhs,ty_uchar);
       return optimize_expr(new_cast(new,node->ty));
     }
     return node;
