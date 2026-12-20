@@ -47,8 +47,8 @@ __lt16s:
 	clra
 	rts
 ;
-;       a-b < 0
-;       If a < b, C becomes 1 and is moved to b's LSB.
+;	a-b < 0
+;	If a < b, C becomes 1 and is moved to b's LSB.
 ;
 __lt16u:
 	ldaa	#0
@@ -113,14 +113,10 @@ __ge16s:
 	clra
 	rts
 ;
-;       If ! a >= b, C becomes 1 and !C moved to b's LSB.
+;	If ! a >= b, C becomes 1 and !C moved to b's LSB.
 ;
 __ge16u:
 	ldaa	#0
-	ldab	#1
-	sbcb	#0
+	tab
+	sbcb	#$FF
 	rts
-;	bcc	__true
-;	clrb
-;	clra
-;	rts

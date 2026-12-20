@@ -42,7 +42,7 @@ __false:
 __lt8u:
 	ldaa	#0	; 2 2
 	tab		; 2 1
-	adcb	#0	; 2 2
+	rolb		; 2 1
 	rts
 ;	bcs	__true	; 4 2
 ;	clrb		; 2 1
@@ -89,8 +89,8 @@ __ge8s:
 ;
 __ge8u:
 	ldaa	#0
-	ldab	#1
-	sbcb	#0
+	tab
+	sbcb	#$FF
 	rts
 ;	bcc	__true
 ;	clrb

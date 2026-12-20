@@ -31,26 +31,26 @@ __ne8_zero:
 	rts
 ;
 __lt8s_zero:
-	tstb
-        blt     __true_z
-        clrb
-        clra
-        rts
+	clra
+	aslb
+	tab
+	rolb
+	rts
 ;
 __ge8s_zero:
-	tstb
-        bge     __true_z
-__false_z:
-        clrb
-        clra
-        rts
+	clra
+	aslb
+	tab
+	sbcb #$FF
+	rts
 ;
 __le8s_zero:
 	tstb
-        ble     __true_z
-        clrb
-        clra
-        rts
+	ble     __true_z
+__false_z:
+	clrb
+	clra
+	rts
 ;
 __gt8s_zero:
 	tstb

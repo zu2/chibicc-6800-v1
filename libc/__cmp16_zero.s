@@ -32,19 +32,19 @@ __ne16_zero:
 ;	AccAB < 0 ?
 ;
 __lt16s_zero:
-	tsta
-	bmi     __true_z
 	clrb
-	clra
+	asla
+	tba
+	rolb
 	rts
 ;
 ;	AccAB >= 0 ?
 ;
 __ge16s_zero:
-	tsta
-	bpl     __true_z
 	clrb
-	clra
+	asla
+	tba
+	sbcb #$FF
 	rts
 ;
 ;	AccAB <= 0 ?
