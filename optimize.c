@@ -1374,7 +1374,8 @@ Node *optimize_expr(Node *node)
     }
 
     if (node->kind == ND_LE || node->kind == ND_GT) {
-      if (node->lhs->ty->kind != TY_CHAR
+      if (node->rhs->kind != ND_NUM
+      &&  node->lhs->ty->kind != TY_CHAR
       && ( node_cost(node->lhs) == node_cost(node->rhs)
       ||   test_addr_ix(node->lhs)
       || test_addr_imm(node->lhs))) {
@@ -1503,6 +1504,32 @@ Node *optimize_expr(Node *node)
   return node;
 }
 
+// x < hi && x >= lo -> x >= lo && x < hi
+// x >= hi || x < lo -> x < lo || x >= hi
+static Node *optimize_range_condition(Node *node)
+{
+  Node *lhs = node->lhs;
+  Node *rhs = node->rhs;
+
+  if (node->kind == ND_LOGAND) {
+    if (lhs->kind != ND_LT && lhs->kind != ND_LE) return node;
+    if (rhs->kind != ND_GT && rhs->kind != ND_GE) return node;
+  }else{
+    if (lhs->kind != ND_GT && lhs->kind != ND_GE) return node;
+    if (rhs->kind != ND_LT && rhs->kind != ND_LE) return node;
+  }
+  if (!is_integer_constant(lhs->rhs, NULL)) return node;
+  if (!is_integer_constant(rhs->rhs, NULL)) return node;
+
+  Node *lhs_var = skip_integral_promotion(lhs->lhs);
+  Node *rhs_var = skip_integral_promotion(rhs->lhs);
+  if (lhs_var->kind != ND_VAR || rhs_var->kind != ND_VAR) return node;
+  if (lhs_var->var != rhs_var->var) return node;
+  if (lhs_var->ty->kind != TY_CHAR && !is_int16(lhs_var->ty)) return node;
+
+  return swap_lr(node);
+}
+
 Node *optimize_condition(Node *node)
 {
   int64_t val;
@@ -1519,7 +1546,7 @@ Node *optimize_condition(Node *node)
   case ND_LOGOR:
     node->lhs = optimize_condition(node->lhs);
     node->rhs = optimize_condition(node->rhs);
-    break;
+    return optimize_range_condition(node);
   }
   // if (x-y) -> if (x!=y)
   if (node->kind == ND_SUB
