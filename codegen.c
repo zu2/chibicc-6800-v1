@@ -2976,9 +2976,9 @@ static int push_args(Node *node)
 {
   int reg_passable = !node->ret_buffer;
   int stack = 0;
-  Type *param_ty = node->lhs->ty->params;
+  Type *param_ty = node->func_ty->params;
   for (Node *arg = node->args; arg; arg = arg->next) {
-    bool is_va_arg = !param_ty && node->lhs->ty->is_variadic;
+    bool is_va_arg = !param_ty && node->func_ty->is_variadic;
     if (param_ty)
       param_ty = param_ty->next;
     // check first parameter
@@ -3007,7 +3007,7 @@ static int push_args(Node *node)
       break;
     }
   }
-  push_args2(node->args,node->lhs->ty->params,node->lhs->ty->is_variadic);
+  push_args2(node->args,node->func_ty->params,node->func_ty->is_variadic);
 
   if (node->ret_buffer) { // && node->ty->size > 16)
     println("; return type is struct/union, the caller passes a pointer");
