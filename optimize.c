@@ -595,10 +595,6 @@ Node *optimize_expr(Node *node)
         node->lhs = node->lhs->lhs;
       }
     }
-    if (node->ty->kind==TY_BOOL
-    &&  is_boolean_result(node->lhs)){
-      return node->lhs;
-    }
     if (is_int8(node->ty)) {
       switch(node->lhs->kind) {
       case ND_LOGAND:
@@ -692,14 +688,14 @@ Node *optimize_expr(Node *node)
         &&  is_compare_or_not(node->lhs->rhs)) {
           node->lhs->lhs = skip_byte_to_int(node->lhs->lhs);
           node->lhs->rhs->ty = node->lhs->lhs->ty;
-          node->lhs->ty      = node->lhs->lhs->ty;
+          node->lhs->ty      = node->ty;
           return optimize_const_expr(node->lhs);
         }
         if (is_byte_to_int(node->lhs->rhs)
         &&  is_compare_or_not(node->lhs->lhs)) {
           node->lhs->rhs = skip_byte_to_int(node->lhs->rhs);
           node->lhs->lhs->ty = node->lhs->rhs->ty;
-          node->lhs->ty      = node->lhs->rhs->ty;
+          node->lhs->ty      = node->ty;
           return optimize_const_expr(node->lhs);
         }
         if (is_compare_or_not(node->lhs->lhs)
@@ -912,16 +908,16 @@ Node *optimize_expr(Node *node)
     node->rhs = skip_integral_promotion(node->rhs);
     if (is_integer_constant(node->lhs,&val)) {
       if (val==0) {
-        node = new_num(0,node->tok);
-        node->ty = ty_int;
-        return node;
+        Node *new = new_num(0,node->tok);
+        new->ty = node->ty;
+        return new;
       }else if (is_integer_constant(node->rhs,&val)) {
-        node = new_num((val!=0),node->tok);
-        node->ty = ty_int;
-        return node;
+        Node *new = new_num((val!=0),node->tok);
+        new->ty = node->ty;
+        return new;
       }else{
         // C99 6.5.13p3: && yields int 0 or 1 (6.3.1.2: scalar to _Bool) 
-        return optimize_expr(new_cast(new_cast(node->rhs,ty_bool),ty_int));
+        return optimize_expr(new_cast(new_cast(node->rhs,ty_bool),node->ty));
       }
     }
     return optimize_const_expr(node);
@@ -932,15 +928,15 @@ Node *optimize_expr(Node *node)
     node->rhs = skip_integral_promotion(node->rhs);
     if (is_integer_constant(node->lhs,&val)) {
       if (val!=0) {
-        node = new_num(1,node->tok);
-        node->ty = ty_int;
-        return node;
+        Node *new = new_num(1,node->tok);
+        new->ty = node->ty;
+        return new;
       }else if (is_integer_constant(node->rhs,&val)) {
-        node = new_num((val!=0),node->tok);
-        node->ty = ty_int;
-        return node;
+        Node *new = new_num((val!=0),node->tok);
+        new->ty = node->ty;
+        return new;
       }else{
-        return optimize_expr(new_cast(new_cast(node->rhs,ty_bool),ty_int));
+        return optimize_expr(new_cast(new_cast(node->rhs,ty_bool),node->ty));
       }
     }
     return optimize_const_expr(node);
@@ -1392,8 +1388,10 @@ Node *optimize_expr(Node *node)
 
     if (is_integer_constant(node->rhs,&val)) {
       if (val==0) {
-        return node->lhs;
-      } else if (val>=(node->ty->size)*8) { // TODO: bit field
+        return new_cast(node->lhs,node->ty);
+      } else if (val >= node->ty->size * 8
+             && (node->kind == ND_SHL || node->ty->is_unsigned)
+             && !has_side_effect(node->lhs)) { // TODO: bit field
 //      warn_tok(node->tok,"shift count negative or too big, undefined behavior");
         Node *new = new_num(0,node->tok);
         new->ty   = node->ty;
@@ -1414,7 +1412,8 @@ Node *optimize_expr(Node *node)
 // (>> TY_INT(4) (ND_CAST TY_INT(4) (ND_VAR ty_uchar _L_1 global)) (ND_CAST TY_CHAR(2) (ND_VAR ty_int _L_5 global)))
     if (node->kind == ND_SHR
     &&  node->ty->kind == TY_INT
-    &&  is_integral_promotion(node->lhs)) {
+    &&  is_integral_promotion(node->lhs)
+    &&  (!is_integer_constant(node->rhs,&val) || val < 8)) {
       Node *n1 = new_copy(node);
       n1->lhs = node->lhs->lhs;
       n1->rhs = node->rhs;
