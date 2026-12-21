@@ -536,6 +536,29 @@ Node *optimize_bitop_integral_promotion(Node *node)
   return optimize_const_expr(node);
 }
 
+//
+// make new comma expr.
+// return (lhs,val) if lhs has side effects
+// return val       if lhs has no side effects
+//
+static Node *new_comma_num(Node *node, int64_t val)
+{
+  assert(is_integer(node->ty));
+  assert(node->lhs);
+  assert(!node->rhs || node->rhs->kind == ND_NUM);
+
+  Node *new = new_num(fit_to_type(val,node->ty),node->tok);
+  new->ty = node->ty;
+
+  if (!has_side_effect(node->lhs)) return new;
+
+  node->kind = ND_COMMA;
+  node->lhs->retval_unused = true;
+  node->rhs = new;
+
+  return node;
+}
+
 Node *optimize_expr(Node *node)
 {
   int64_t val;
@@ -1241,21 +1264,29 @@ Node *optimize_expr(Node *node)
         node->rhs->ty = ty_uchar;
       }
     }
-    // x <= MAX, x >= MIN -> 1
-    // x >  MAX, x <  MIN -> 0
-    if (is_integer(node->lhs->ty) && is_integer_constant(node->rhs, &val)) {
-      if (((node->kind == ND_LE || node->kind == ND_GT) && val == ty_max_value(node->lhs->ty))
-      ||  ((node->kind == ND_GE || node->kind == ND_LT) && val == ty_min_value(node->lhs->ty))) {
-        Node *result = new_num(node->kind == ND_LE || node->kind == ND_GE, node->tok);
-        result->ty = node->ty;
-        if (!has_side_effect(node->lhs)) return result;
 
-        node->kind = ND_COMMA;
-        node->lhs->retval_unused = true;
-        node->rhs = result;
-        return node;
+    if (is_integer(node->lhs->ty) && is_integer_constant(node->rhs,&val)) {
+      // x <= MAX -> 1
+      if (node->kind == ND_LE && val == ty_max_value(node->lhs->ty)) {
+        return new_comma_num(node,1);
+      }
+
+      // x >= MIN -> 1
+      if (node->kind == ND_GE && val == ty_min_value(node->lhs->ty)) {
+        return new_comma_num(node,1);
+      }
+
+      // x > MAX -> 0
+      if (node->kind == ND_GT && val == ty_max_value(node->lhs->ty)) {
+        return new_comma_num(node,0);
+      }
+
+      // x < MIN -> 0
+      if (node->kind == ND_LT && val == ty_min_value(node->lhs->ty)) {
+        return new_comma_num(node,0);
       }
     }
+
     //  x <= C -> x <  C+1
     //  x >  C -> x >= C+1
     if ((node->kind==ND_LE || node->kind==ND_GT)
