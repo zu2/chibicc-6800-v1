@@ -48,7 +48,6 @@ bool opt_fbuiltin_isinf = true;
 bool opt_fbuiltin_isfinite = true;
 bool opt_fbuiltin_fabsf = true;
 bool opt_fbuiltin_copysignf = true;
-bool opt_fwrapv = false;
 bool opt_fdouble_as_float = true;
 bool opt_foptimize = true;
 
@@ -281,7 +280,7 @@ static void parse_args(int argc, char **argv) {
       continue;
     }
     if (!strcmp(argv[i], "-fwrapv")) {
-      opt_fwrapv = true;
+      // Signed addition, subtraction and multiplication always wrap.
       continue;
     }
     if (!strcmp(argv[i], "-fdouble-as-float")) {
