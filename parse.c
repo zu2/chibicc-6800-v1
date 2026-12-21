@@ -1683,6 +1683,10 @@ write_gvar_data(Relocation *cur, Initializer *init, Type *ty, char *buf, int off
     return cur;
   }
 
+  // Only 16-bit relocations. See ztest/5048-addr-cast.c.
+  if (!is_int16_or_ptr(ty))
+    error_tok(init->expr->tok, "relocatable initializer requires a 16-bit object");
+
   Relocation *rel = calloc(1, sizeof(Relocation));
   rel->offset = offset;
   rel->label = label;
@@ -2294,7 +2298,11 @@ int64_t eval2(Node *node, char ***label) {
     return eval_bool(node->lhs) || eval_bool(node->rhs);
   case ND_CAST: {
     if (node->ty->kind == TY_BOOL) return eval_bool(node->lhs);
-    return fit_to_type(eval2(node->lhs, label),node->ty);
+    int64_t val = eval2(node->lhs, label);
+    // Check intermediate casts too. See ztest/5048-addr-cast.c.
+    if (label && *label && !is_int16_or_ptr(node->ty))
+      error_tok(node->tok, "cannot cast a relocatable address to this type");
+    return fit_to_type(val, node->ty);
   }
   case ND_ADDR:
     return eval_rval(node->lhs, label);
