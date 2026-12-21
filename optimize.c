@@ -1,3 +1,8 @@
+//
+// optimize_expr(): for expr, keep value and type
+// optimize_condition(): for conditon
+//
+
 #include "chibicc.h"
 
 // use TY_CHAR not is_int8: (_Bool)(1^3) is 1, but (_Bool)1 ^ (_Bool)3 is 0
@@ -1318,6 +1323,23 @@ Node *optimize_condition(Node *node)
     return node;
 
   if (!opt_foptimize) return node;
+
+  switch (node->kind) {
+  case ND_NEG:
+  case ND_SUB:
+  case ND_BITAND:
+  case ND_EQ:
+  case ND_NE:
+  case ND_NOT:
+  case ND_LOGAND:
+  case ND_LOGOR:
+  case ND_CAST:
+  case ND_COND:
+  case ND_COMMA:
+    break;
+  default:
+    break;
+  }
 
   node = optimize_expr(node);
 
