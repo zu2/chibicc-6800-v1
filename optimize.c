@@ -753,7 +753,6 @@ Node *optimize_expr(Node *node)
     if (can_negate_compare(node->lhs)) {
       node->kind = negate_kind(node->lhs->kind);
       node->rhs  = node->lhs->rhs;
-      node->ty   = node->lhs->ty;
       node->lhs  = node->lhs->lhs; // must be last
       return optimize_expr(node);
     }
