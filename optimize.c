@@ -1213,102 +1213,116 @@ Node *optimize_expr(Node *node)
   case ND_LE:
   case ND_GT:
   case ND_GE: {
-    int64_t val;
-
-    node->lhs = optimize_expr(node->lhs);
-    node->rhs = optimize_expr(node->rhs);
+    node = optimize_lr(node);
 
     if (node_cost(node->lhs) < node_cost(node->rhs)) {
       node = swap_lr_condition(swap_lr(node));
     }
 
-    if (is_integral_promotion(node->lhs)
-    &&  is_integral_promotion(node->rhs)
-    &&  node->lhs->lhs->ty->is_unsigned == node->rhs->lhs->ty->is_unsigned) {
-      node->lhs = skip_integral_promotion(node->lhs);
-      node->rhs = skip_integral_promotion(node->rhs);
-    }
+    node = optimize_const_expr(node);
+    if (node->kind == ND_NUM) return node;
+    if (is_flonum(node->lhs->ty)) return node;
 
-    if (is_integral_promotion(node->lhs)
-    &&  node->rhs->kind==ND_NUM) {
-      if (is_uchar_or_u8num(node->lhs->lhs)
-      &&  is_uchar_or_u8num(node->rhs)) {
+    // Below: integer or pointer
+    if (node->rhs->kind != ND_NUM) {
+      // (int)uchar op (int)uchar -> uchar op uchar
+      // (int)schar op (int)schar -> schar op schar
+      if (is_integral_promotion(node->lhs)
+      &&  is_integral_promotion(node->rhs)
+      &&  node->lhs->lhs->ty->is_unsigned == node->rhs->lhs->ty->is_unsigned) {
         node->lhs = skip_integral_promotion(node->lhs);
         node->rhs = skip_integral_promotion(node->rhs);
-        if (node->lhs->kind == ND_NUM) {
-          node->lhs->ty = ty_uchar;
+      }
+
+      // 8-bit comparisons can use all branch conditions
+      if (is_int8(node->lhs->ty)) return node;
+
+      // x <= y -> y >= x
+      // x >  y -> y <  x
+      if (node->kind == ND_LE || node->kind == ND_GT) {
+        if (node_cost(node->lhs) == node_cost(node->rhs)
+        ||  test_addr_ix(node->lhs)
+        ||  test_addr_imm(node->lhs)) {
+          node = swap_lr_condition(swap_lr(node));
         }
-        if (node->rhs->kind == ND_NUM) {
-          node->rhs->ty = ty_uchar;
-        }
-      }else if (is_schar_or_s8num(node->lhs->lhs)
-      &&  is_schar_or_s8num(node->rhs)) {
-        node->lhs = skip_integral_promotion(node->lhs);
-        node->rhs = skip_integral_promotion(node->rhs);
-        if (node->lhs->kind == ND_NUM) {
-          node->lhs->ty = ty_char;
-        }
-        if (node->rhs->kind == ND_NUM) {
-          node->rhs->ty = ty_char;
-        }
+      }
+      return node;
+    }
+
+    // Below: rhs is a constant
+    int64_t val = node->rhs->val;
+
+    // (int)uchar  op C -> uchar op (uchar)C
+    // (uint)uchar op C -> uchar op (uchar)C
+    // (int)schar  op C -> schar op (schar)C
+    if (is_byte_to_int(node->lhs) && node->lhs->lhs->ty->kind == TY_CHAR) {
+      Type *ty = node->lhs->lhs->ty;
+      if (ty_min_value(ty) <= val && val <= ty_max_value(ty)) {
+        node->lhs = skip_byte_to_int(node->lhs);
+        node->rhs->ty = ty;
       }
     }
 
-    // uchar op 8 bit constant
-    if (is_byte_to_uint(node->lhs)
-    &&  node->rhs->kind == ND_NUM) {
-      if (is_uchar_or_u8num(node->lhs->lhs)
-      &&  is_uchar_or_u8num(node->rhs)) {
-        node->lhs = skip_byte_to_uint(node->lhs);
-        if (node->lhs->kind == ND_NUM) {
-          node->lhs->ty = ty_uchar;
-        }
-        node->rhs->ty = ty_uchar;
+    // Below: comparison width is fixed
+    int64_t min = ty_min_value(node->lhs->ty);
+    int64_t max = ty_max_value(node->lhs->ty);
+
+    // x <= MAX -> 1
+    if (node->kind == ND_LE && val == max) {
+      return new_comma_num(node,1);
+    }
+
+    // x >= MIN -> 1
+    if (node->kind == ND_GE && val == min) {
+      return new_comma_num(node,1);
+    }
+
+    // x > MAX -> 0
+    if (node->kind == ND_GT && val == max) {
+      return new_comma_num(node,0);
+    }
+
+    // x < MIN -> 0
+    if (node->kind == ND_LT && val == min) {
+      return new_comma_num(node,0);
+    }
+
+    if (!is_int8(node->lhs->ty)) {
+      // x < MAX -> x != MAX
+      if (node->kind == ND_LT && val == max) {
+        node->kind = ND_NE;
+      }
+
+      // x >= MAX -> x == MAX
+      if (node->kind == ND_GE && val == max) {
+        node->kind = ND_EQ;
+      }
+
+      // x > MIN -> x != MIN
+      if (node->kind == ND_GT && val == min) {
+        node->kind = ND_NE;
+      }
+
+      // x <= MIN -> x == MIN
+      if (node->kind == ND_LE && val == min) {
+        node->kind = ND_EQ;
       }
     }
 
-    if (is_integer(node->lhs->ty) && is_integer_constant(node->rhs,&val)) {
-      // x <= MAX -> 1
-      if (node->kind == ND_LE && val == ty_max_value(node->lhs->ty)) {
-        return new_comma_num(node,1);
+    if (val != 0 && val < max) {
+      // x <= C -> x < C+1
+      if (node->kind == ND_LE) {
+        node->kind = ND_LT;
+        node->rhs->val++;
       }
 
-      // x >= MIN -> 1
-      if (node->kind == ND_GE && val == ty_min_value(node->lhs->ty)) {
-        return new_comma_num(node,1);
-      }
-
-      // x > MAX -> 0
-      if (node->kind == ND_GT && val == ty_max_value(node->lhs->ty)) {
-        return new_comma_num(node,0);
-      }
-
-      // x < MIN -> 0
-      if (node->kind == ND_LT && val == ty_min_value(node->lhs->ty)) {
-        return new_comma_num(node,0);
+      // x > C -> x >= C+1
+      if (node->kind == ND_GT) {
+        node->kind = ND_GE;
+        node->rhs->val++;
       }
     }
-
-    //  x <= C -> x <  C+1
-    //  x >  C -> x >= C+1
-    if ((node->kind==ND_LE || node->kind==ND_GT)
-    &&  is_integer_constant(node->rhs,&val)
-    &&  val != 0
-    &&  val < ty_max_value(node->lhs->ty)) {
-      node->rhs->val++;
-      node->kind = (node->kind==ND_LE)? ND_LT: ND_GE;
-    }
-
-    if (node->kind == ND_LE || node->kind == ND_GT) {
-      if (node->rhs->kind != ND_NUM
-      &&  node->lhs->ty->kind != TY_CHAR
-      && ( node_cost(node->lhs) == node_cost(node->rhs)
-      ||   test_addr_ix(node->lhs)
-      || test_addr_imm(node->lhs))) {
-        node = swap_lr_condition(swap_lr(node));
-      }
-    }
-    return optimize_const_expr(node);
+    return node;
   } // relative op
 
   case ND_SHL:
