@@ -2174,7 +2174,7 @@ int64_t eval(Node *node) {
 
 int64_t fit_to_type(int64_t val, Type *ty)
 {
-  if (!ty || !is_integer(ty))
+  if (!ty || !is_integer_or_ptr(ty))
     return val;
 
   // C99 6.3.1.2: a value becomes 1 if it is not 0.
@@ -2331,7 +2331,7 @@ int64_t eval2(Node *node, char ***label) {
       error_tok(node->tok, "not a compile-time constant");
     if (node->ty->kind != TY_ARRAY)
       error_tok(node->tok, "invalid initializer");
-    return eval_rval(node->lhs, label) + node->member->offset;
+    return eval_rval(node, label);
   case ND_VAR:
     if (!label)
       error_tok(node->tok, "not a compile-time constant");
@@ -2356,7 +2356,7 @@ static int64_t eval_rval(Node *node, char ***label) {
   case ND_DEREF:
     return eval2(node->lhs, label);
   case ND_MEMBER:
-    return eval_rval(node->lhs, label) + node->member->offset;
+    return (uint16_t)(eval_rval(node->lhs, label) + node->member->offset);
   }
 
   error_tok(node->tok, "invalid initializer");

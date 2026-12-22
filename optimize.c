@@ -203,6 +203,7 @@ int64_t ty_min_value(Type *ty)
 {
   switch(ty->kind){
   case TY_BOOL: return 0;
+  case TY_PTR: return 0;
   case TY_CHAR: return ty->is_unsigned? 0: INT8_MIN;
   case TY_SHORT:
   case TY_INT:
@@ -217,6 +218,7 @@ int64_t ty_max_value(Type *ty)
 {
   switch(ty->kind){
   case TY_BOOL: return 1;
+  case TY_PTR: return UINT16_MAX;
   case TY_CHAR: return ty->is_unsigned? UINT8_MAX: INT8_MAX;
   case TY_SHORT:
   case TY_INT:
