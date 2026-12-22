@@ -3599,7 +3599,7 @@ static void opeq(Node *node)
       return;
 
     case TY_CHAR: {
-      Node *new = new_cast(new_copy(rhs), lhs->ty);
+      Node *new = new_cast_if_needed(new_copy(rhs), lhs->ty);
       if (can_direct_8bit_imm_ext(new)) {
         MemOperand *mem = gen_addr_to_ext_ix(lhs);
         op_mem(mem, lhs->ty, "ldab", NULL);
@@ -3734,7 +3734,7 @@ static void opeq(Node *node)
       return;
 
     case TY_CHAR: {
-        Node *new = new_cast(new_copy(rhs), lhs->ty);
+        Node *new = new_cast_if_needed(new_copy(rhs), lhs->ty);
         if (can_direct_8bit_imm_ext(new)) {
           MemOperand *mem = gen_addr_to_ext_ix(lhs);
           if (node->retval_unused && is_integer_constant(rhs,&val)) {
@@ -4022,7 +4022,7 @@ static void opeq(Node *node)
       switch (rhs->ty->kind) {
       case TY_BOOL:
       case TY_CHAR:
-        node->rhs = new_cast(node->rhs,node->ty);
+        node->rhs = new_cast_if_needed(node->rhs,node->ty);
         rhs = node->rhs;
         opeq_setup_operands(node);
         if (rhs->ty->is_unsigned) {
@@ -4173,7 +4173,7 @@ static void opeq(Node *node)
       switch (rhs->ty->kind) {
       case TY_BOOL:
       case TY_CHAR:
-        node->rhs = new_cast(node->rhs,node->ty);
+        node->rhs = new_cast_if_needed(node->rhs,node->ty);
         rhs = node->rhs;
         opeq_setup_operands(node);
         if (rhs->ty->is_unsigned) {
@@ -4317,7 +4317,7 @@ static void opeq(Node *node)
         return;
       } // bool ^= rhs
     case TY_CHAR: {
-      Node *new = new_cast(new_copy(node->rhs), lhs->ty);
+      Node *new = new_cast_if_needed(new_copy(node->rhs), lhs->ty);
       if (can_direct_8bit_imm_ext(new)) {
         MemOperand *mem = gen_addr_to_ext_ix(lhs);
         op_mem(mem, lhs->ty, "ldab", NULL);
@@ -4978,7 +4978,7 @@ void gen_expr(Node *node)
       &&  lhs->rhs->ty->array_len<=256
       &&  !is_integer_constant(lhs->lhs,&val)) {
         char *offset = new_label("L_%d");
-        gen_expr(optimize_expr(new_cast(skip_integral_promotion(lhs->lhs),ty_uchar)));
+        gen_expr(optimize_expr(new_cast_if_needed(skip_integral_promotion(lhs->lhs),ty_uchar)));
         gen_ldx_imm(lhs->rhs);
         println("\tstab %s+1    ; XXX !",offset);
         println("%s:",offset);
@@ -4991,7 +4991,7 @@ void gen_expr(Node *node)
       &&  lhs->lhs->ty->array_len<=256
       &&  !is_integer_constant(lhs->rhs,&val)) {
         char *offset = new_label("L_%d");
-        gen_expr(optimize_expr(new_cast(skip_integral_promotion(lhs->rhs),ty_uchar)));
+        gen_expr(optimize_expr(new_cast_if_needed(skip_integral_promotion(lhs->rhs),ty_uchar)));
         gen_ldx_imm(lhs->lhs);
         println("\tstab %s+1    ; XXX !",offset);
         println("%s:",offset);
@@ -6934,7 +6934,7 @@ static void gen_stmt(Node *node)
       }
     }
     if (need_integral_promotion) {
-      node->cond = new_cast(node->cond,ty_int);
+      node->cond = new_cast_if_needed(node->cond,ty_int);
     }
 
     for (Node *n = node->case_next; n; n = n->case_next) {

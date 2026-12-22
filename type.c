@@ -274,25 +274,25 @@ void int_promotion(Node **node) {
     int int_width = ty_int->size * 8;	// byte:8bit
 
     if (mem->bit_width == int_width && ty->is_unsigned) {
-      *node = new_cast(*node, ty_uint);
+      *node = new_cast_if_needed(*node, ty_uint);
     } else if (mem->bit_width <= int_width) {
-      *node = new_cast(*node, ty_int);
+      *node = new_cast_if_needed(*node, ty_int);
     } else {
-      *node = new_cast(*node, ty);
+      *node = new_cast_if_needed(*node, ty);
     }
     return;
   }
 
   if (ty->size < ty_int->size) {
-    *node = new_cast(*node, ty_int);
+    *node = new_cast_if_needed(*node, ty_int);
     return;
   }
 
   if (ty->size == ty_int->size && int_rank(ty) < int_rank(ty_int)) {
     if (ty->is_unsigned)
-      *node = new_cast(*node, ty_uint);
+      *node = new_cast_if_needed(*node, ty_uint);
     else
-      *node = new_cast(*node, ty_int);
+      *node = new_cast_if_needed(*node, ty_int);
     return;
   }
 }
@@ -343,8 +343,8 @@ Type *get_common_type(Type *ty1, Type *ty2) {
 // This operation is called the "usual arithmetic conversion".
 void usual_arith_conv(Node **lhs, Node **rhs) {
   Type *ty = get_common_type((*lhs)->ty, (*rhs)->ty);
-  *lhs = new_cast(*lhs, ty);
-  *rhs = new_cast(*rhs, ty);
+  *lhs = new_cast_if_needed(*lhs, ty);
+  *rhs = new_cast_if_needed(*rhs, ty);
 }
 
 bool is_lvalue(Node *node)
@@ -456,7 +456,7 @@ void add_type(Node *node) {
       error_tok(node->rhs->tok, "assignment to a floating point number from a pointer");
     }
     if (node->rhs->ty->kind == TY_FUNC) {
-      node->rhs = new_cast(node->rhs, pointer_to(node->rhs->ty));
+      node->rhs = new_cast_if_needed(node->rhs, pointer_to(node->rhs->ty));
     }
     // int f(void); void *p; p = f;
     if (node->lhs->ty->base && node->rhs->ty->base) {
@@ -476,7 +476,7 @@ void add_type(Node *node) {
       }
     }
     if (node->lhs->ty->kind != TY_STRUCT && node->lhs->ty->kind != TY_UNION)
-      node->rhs = new_cast(node->rhs, node->lhs->ty);
+      node->rhs = new_cast_if_needed(node->rhs, node->lhs->ty);
     node->ty = node->lhs->ty;
     return;
   case ND_ADDEQ:
@@ -493,8 +493,8 @@ void add_type(Node *node) {
       int_promotion(&node->rhs);
     }
 #else
-    node->rhs = new_cast(node->rhs,
-                        get_common_type(node->lhs->ty,node->rhs->ty));
+    node->rhs = new_cast_if_needed(node->rhs,
+                                  get_common_type(node->lhs->ty,node->rhs->ty));
 #endif
     node->ty = node->lhs->ty;
     return;
@@ -504,7 +504,7 @@ void add_type(Node *node) {
       error_tok(node->lhs->tok, "invalid operand");
     if (!is_numeric(node->rhs->ty))
       error_tok(node->rhs->tok, "invalid operand");
-    node->rhs = new_cast(node->rhs, get_common_type(node->lhs->ty, node->rhs->ty));
+    node->rhs = new_cast_if_needed(node->rhs, get_common_type(node->lhs->ty, node->rhs->ty));
     node->ty = node->lhs->ty;
     return;
   case ND_MODEQ:
@@ -512,8 +512,8 @@ void add_type(Node *node) {
       error_tok(node->lhs->tok, "invalid operand");
     if (!is_integer(node->rhs->ty))
       error_tok(node->rhs->tok, "invalid operand");
-    node->rhs = new_cast(node->rhs,
-                        get_common_type(node->lhs->ty,node->rhs->ty));
+    node->rhs = new_cast_if_needed(node->rhs,
+                                  get_common_type(node->lhs->ty,node->rhs->ty));
     node->ty = node->lhs->ty;
     return;
   case ND_ANDEQ:
@@ -524,8 +524,8 @@ void add_type(Node *node) {
     if (!is_integer(node->rhs->ty))
       error_tok(node->rhs->tok, "invalid operand");
 #if 1
-    node->rhs = new_cast(node->rhs,
-                        get_common_type(node->lhs->ty,node->rhs->ty));
+    node->rhs = new_cast_if_needed(node->rhs,
+                                  get_common_type(node->lhs->ty,node->rhs->ty));
     node->ty = node->lhs->ty;
 #else
     if (is_integer(node->rhs->ty)) {
@@ -540,17 +540,17 @@ void add_type(Node *node) {
       error_tok(node->lhs->tok, "invalid operand");
     if (!is_integer(node->rhs->ty))
       error_tok(node->rhs->tok, "invalid operand");
-    node->rhs = new_cast(node->rhs, ty_uchar);
+    node->rhs = new_cast_if_needed(node->rhs, ty_uchar);
     node->ty = node->lhs->ty;
     return;
   case ND_EQ:
   case ND_NE:
   // C99 6.3.2.1p4: a function designator becomes a pointer to function.
     if (node->lhs->ty->kind == TY_FUNC){
-      node->lhs = new_cast(node->lhs, pointer_to(node->lhs->ty));
+      node->lhs = new_cast_if_needed(node->lhs, pointer_to(node->lhs->ty));
     }
     if (node->rhs->ty->kind == TY_FUNC){
-      node->rhs = new_cast(node->rhs, pointer_to(node->rhs->ty));
+      node->rhs = new_cast_if_needed(node->rhs, pointer_to(node->rhs->ty));
     }
     if (is_numeric(node->lhs->ty) && is_numeric(node->rhs->ty)) {
       usual_arith_conv(&node->lhs, &node->rhs);
@@ -631,7 +631,7 @@ void add_type(Node *node) {
     if (!is_integer(node->rhs->ty))
       error_tok(node->rhs->tok, "invalid operand");
     int_promotion(&node->lhs);
-    node->rhs = new_cast(node->rhs, ty_uchar);
+    node->rhs = new_cast_if_needed(node->rhs, ty_uchar);
     node->ty = node->lhs->ty;
     return;
   case ND_VAR:
@@ -640,10 +640,10 @@ void add_type(Node *node) {
     return;
   case ND_COND:
     if (node->then->ty->kind == TY_FUNC){
-      node->then = new_cast(node->then, pointer_to(node->then->ty));
+      node->then = new_cast_if_needed(node->then, pointer_to(node->then->ty));
     }
     if (node->els->ty->kind == TY_FUNC){
-      node->els = new_cast(node->els, pointer_to(node->els->ty));
+      node->els = new_cast_if_needed(node->els, pointer_to(node->els->ty));
     }
     if (node->then->ty->kind == TY_VOID && node->els->ty->kind == TY_VOID) {
       node->ty = ty_void;

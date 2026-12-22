@@ -274,28 +274,31 @@ static Node *new_vla_ptr(Obj *var, Token *tok) {
 Node *new_cast(Node *expr, Type *ty) {
   add_type(expr);
 
-  if (is_redundant_cast(expr, ty)) {	// add from slimcc
-    expr->ty = ty;
-    return expr;
-  }
-  if (is_integer(expr->ty) && is_integer(ty)
-  &&  ty->kind != TY_ENUM
-  &&  expr->ty->kind == ty->kind
-  &&  expr->ty->is_unsigned == ty->is_unsigned
-  &&  !get_bitfield_member(expr)) {
-    return expr;
-  }
-  if (is_flonum(expr->ty) && is_flonum(ty)
-  &&  expr->ty->kind == ty->kind) {
-      return expr;
-  }
-
   Node *node = calloc(1, sizeof(Node));
   node->kind = ND_CAST;
   node->tok = expr->tok;
   node->lhs = expr;
   node->ty = copy_type(ty);
   return node;
+}
+
+Node *new_cast_if_needed(Node *expr, Type *ty) {
+  add_type(expr);
+
+  while (is_redundant_cast(expr, ty)) {
+    expr = expr->lhs;
+  }
+
+  if (is_integer(ty) && ty->kind != TY_ENUM
+  &&  expr->ty->kind == ty->kind
+  &&  expr->ty->is_unsigned == ty->is_unsigned
+  &&  !get_bitfield_member(expr)) {
+    return expr;
+  }
+
+  if (is_flonum(ty) && expr->ty->kind == ty->kind) return expr;
+
+  return new_cast(expr, ty);
 }
 
 static VarScope *push_scope(char *name) {
@@ -1776,7 +1779,7 @@ static Node *stmt(Token **rest, Token *tok) {
     if (ty->kind != TY_VOID && exp->ty->kind == TY_VOID)
       error_tok(tok, "return of a void value");
     if (ty->kind != TY_STRUCT && ty->kind != TY_UNION)
-      exp = new_cast(exp, current_fn->ty->return_ty);
+      exp = new_cast_if_needed(exp, current_fn->ty->return_ty);
 
     node->lhs = exp;
     return node;
@@ -3050,7 +3053,7 @@ static Node *new_add(Node *lhs, Node *rhs, Token *tok) {
     rhs = new_binary(ND_MUL, rhs, new_var_node(lhs->ty->base->vla_size, tok), tok);
     add_type(rhs);
     if (rhs->ty->kind!=TY_INT)
-      rhs = new_cast(rhs, ty_int);
+      rhs = new_cast_if_needed(rhs, ty_int);
     return new_binary(ND_ADD, lhs, rhs, tok);
   }
 
@@ -3065,7 +3068,7 @@ static Node *new_add(Node *lhs, Node *rhs, Token *tok) {
     }
     add_type(rhs);
     if (rhs->ty->kind!=TY_INT)
-      rhs = new_cast(rhs, ty_int);
+      rhs = new_cast_if_needed(rhs, ty_int);
     Node *node = new_binary(ND_ADD, lhs, rhs, tok);
     node->ty = is_decay_type(lhs->ty) ? pointer_to(lhs->ty->base) : lhs->ty;
     return node;
@@ -3095,7 +3098,7 @@ static Node *new_sub(Node *lhs, Node *rhs, Token *tok) {
     rhs = new_binary(ND_MUL, rhs, new_var_node(lhs->ty->base->vla_size, tok), tok);
     add_type(rhs);
     if (rhs->ty->kind!=TY_INT)
-      rhs = new_cast(rhs, ty_int);
+      rhs = new_cast_if_needed(rhs, ty_int);
     Node *node = new_binary(ND_SUB, lhs, rhs, tok);
     node->ty = lhs->ty;
     return node;
@@ -3112,7 +3115,7 @@ static Node *new_sub(Node *lhs, Node *rhs, Token *tok) {
     }
     add_type(rhs);
     if (rhs->ty->kind!=TY_INT)
-      rhs = new_cast(rhs, ty_int);
+      rhs = new_cast_if_needed(rhs, ty_int);
     Node *node = new_binary(ND_SUB, lhs, rhs, tok);
     node->ty = is_decay_type(lhs->ty) ? pointer_to(lhs->ty->base) : lhs->ty;
     return node;
@@ -3128,8 +3131,8 @@ static Node *new_sub(Node *lhs, Node *rhs, Token *tok) {
     if (lhs->ty->base->kind == TY_VLA) {
       assert(lhs->ty->base->vla_size);
       return new_binary(ND_DIV, node,
-                        new_cast(new_var_node(lhs->ty->base->vla_size, tok),
-                                 ty_int), tok);
+                        new_cast_if_needed(new_var_node(lhs->ty->base->vla_size, tok),
+                                           ty_int), tok);
     }
     if (lhs->ty->base->size==1)
       return node;
@@ -3268,8 +3271,10 @@ static Node *unary(Token **rest, Token *tok) {
     add_type(node);
     if (!is_numeric(node->ty))
       error_tok(tok, "invalid operand");
-    if (is_integer(node->ty))
+    if (is_integer(node->ty)) {
       int_promotion(&node);
+    }
+    if (is_lvalue(node)) return new_cast(node, node->ty);
     return node;
   }
 
@@ -3726,7 +3731,7 @@ static Node *funcall(Token **rest, Token *tok, Node *fn) {
 
     if (param_ty) {
       if (param_ty->kind != TY_STRUCT && param_ty->kind != TY_UNION)
-        arg = new_cast(arg, param_ty);
+        arg = new_cast_if_needed(arg, param_ty);
       param_ty = param_ty->next;
     } else if (arg->ty->kind == TY_FLOAT) {
       // If parameter type is omitted (e.g. in "..."), float

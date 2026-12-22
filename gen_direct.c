@@ -31,7 +31,7 @@ static Node *new_cast_long_to_char(Node *node)
   Node *addr = new_unary(ND_ADDR, node, node->tok);
   addr->ty = pointer_to(node->ty);
  
-  Node *ptr = new_cast(addr, pointer_to(ty_uchar));
+  Node *ptr = new_cast_if_needed(addr, pointer_to(ty_uchar));
   Node *off = new_int(3, node->tok);
 
   Node *add = new_binary(ND_ADD, ptr, off, node->tok);
@@ -55,13 +55,13 @@ static Node *new_cast_long_to_int(Node *node)
   Node *addr = new_unary(ND_ADDR, node, node->tok);
   addr->ty = pointer_to(node->ty);
 
-  Node *ptr = new_cast(addr, pointer_to(ty_uchar));
+  Node *ptr = new_cast_if_needed(addr, pointer_to(ty_uchar));
   Node *off = new_int(2, node->tok);
 
   Node *add = new_binary(ND_ADD, ptr, off, node->tok);
   add->ty = ptr->ty;
 
-  Node *low = new_unary(ND_DEREF, new_cast(add, pointer_to(ty_int)), node->tok);
+  Node *low = new_unary(ND_DEREF, new_cast_if_needed(add, pointer_to(ty_int)), node->tok);
   low->ty = ty_int;
 
   return low;

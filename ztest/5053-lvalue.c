@@ -53,10 +53,6 @@ int main(void)
   sizeof(&(a = b));
   sizeof(&(i ? a : b));
   sizeof(&(i, f));
-#endif
-
-#if 0
-  // Known bugs: still accepted
   sizeof((int)i = 1);
   sizeof(+i = 1);
   sizeof(&(int)i);
