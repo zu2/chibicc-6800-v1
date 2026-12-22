@@ -281,8 +281,9 @@ Node *new_cast(Node *expr, Type *ty) {
   if (is_integer(expr->ty) && is_integer(ty)
   &&  ty->kind != TY_ENUM
   &&  expr->ty->kind == ty->kind
-  &&  expr->ty->is_unsigned == ty->is_unsigned){
-      return expr;
+  &&  expr->ty->is_unsigned == ty->is_unsigned
+  &&  !get_bitfield_member(expr)) {
+    return expr;
   }
   if (is_flonum(expr->ty) && is_flonum(ty)
   &&  expr->ty->kind == ty->kind) {
