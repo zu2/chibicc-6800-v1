@@ -755,18 +755,13 @@ void gen_shl(Type *ty, uint64_t val)
   assert(is_int8(ty)||is_int16(ty));
   if (val==0) return;
 
-  if (val>=ty->size*8){     // TODO: bit field
-    switch(ty->size) {
-    case 1: println("\tclrb");
-            return;
-    case 2: println("\tclrb");
-            println("\tclra");
-            return;
-    default:assert(0);
-    }
-  }
   switch(ty->size){
   case 1:
+    if (val >= 8) {
+      println("\tclrb");
+      return;
+    }
+
     switch(val) {
     case 6:                 // 8cyc, 5bytes
       println("\trorb");
@@ -774,6 +769,7 @@ void gen_shl(Type *ty, uint64_t val)
       println("\trorb");
       println("\tandb #$C0");
       return;
+
     case 7:                 // 6cyc, 4bytes
       println("\trorb");
       println("\trorb");
@@ -782,9 +778,16 @@ void gen_shl(Type *ty, uint64_t val)
     }
     for (int i=0; i<val; i++) {   // 1-5,  2*n cyc, n bytes
       println("\taslb");
-    } 
+    }
     return;
-  case 2: {
+
+  case 2:
+    if (val >= 16) {        // TODO: bit field
+      println("\tclrb");
+      println("\tclra");
+      return;
+    }
+
     switch(val) {
     case 6:                 // 22cyc, 10bytes
       println("\tpsha");    // exchange A<->B
@@ -797,6 +800,7 @@ void gen_shl(Type *ty, uint64_t val)
       println("\trorb");
       println("\tandb #$C0");
       return;
+
     case 7:                 // 10cyc, 6bytes
       println("\tlsra");
       println("\ttba");
@@ -804,30 +808,35 @@ void gen_shl(Type *ty, uint64_t val)
       println("\trorb");
       println("\tandb #$80");
       return;
+
+    case 8:                 // 4cyc,  2bytes
+    case 9:                 // 6cyc,  3bytes
+    case 10:                // 8cyc,  4bytes
+    case 11:                // 10cyc, 5bytes
+    case 12:                // 12cyc, 6bytes
+    case 13:                // 14cyc, 7bytes
+      println("\ttba");
+      println("\tclrb");
+      for (int i=8; i<val; i++) {
+        println("\tasla");
+      }
+      return;
+
     case 14:                // 12cyc, 6bytes
     case 15:                // 8cyc,  4bytes
       println("\tclra");
-      for (int i=0; i<16-val; i++) {
+      for (int i=val; i<=15; i++) {
         println("\tlsrb");
         println("\trora");
       }
       println("\tclrb");
       return;
     }
-    if (val>=8) {                 // 8-13, 2*(n-8)+4 cyc, (n-8)+2 bytes
-      println("\ttba");
-      println("\tclrb");
-      for (int i=0; i<val-8; i++) {
-        println("\tasla");
-      }
-      return;
-    }
     for (int i=0; i<val; i++) {   // 1-5, 4*n cyc, 2*n bytes
       println("\taslb");
       println("\trola");
-    } 
+    }
     return;
-  }
   }
   assert(0); // ty->size!=1 && !=2
 }
