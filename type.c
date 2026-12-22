@@ -350,8 +350,6 @@ void usual_arith_conv(Node **lhs, Node **rhs) {
 bool is_modifiable_lvalue(Node *node)
 {
   switch (node->kind) {
-  case ND_VLA_PTR:
-    return true;
   case ND_VAR:
   case ND_DEREF:
   case ND_MEMBER:
@@ -432,11 +430,6 @@ void add_type(Node *node) {
     return;
   }
   case ND_ASSIGN:
-    // check error.
-    // int a[3]; a = 0;
-    if (!is_modifiable_lvalue(node->lhs)) {
-      error_tok(node->lhs->tok, "not a modifiable lvalue");
-    }
     // void v(void); int x; x = v();
     if (node->rhs->ty->kind == TY_VOID) {
       error_tok(node->rhs->tok, "assignment from a void value");
@@ -490,8 +483,6 @@ void add_type(Node *node) {
     return;
   case ND_ADDEQ:
   case ND_SUBEQ:
-    if (!is_modifiable_lvalue(node->lhs))
-      error_tok(node->lhs->tok, "not a modifiable lvalue");
     if (node->lhs->ty->kind == TY_PTR) {
       if (!is_integer(node->rhs->ty)) {
         error_tok(node->lhs->tok, "invalid operands");
@@ -511,8 +502,6 @@ void add_type(Node *node) {
     return;
   case ND_MULEQ:
   case ND_DIVEQ:
-    if (!is_modifiable_lvalue(node->lhs))
-      error_tok(node->lhs->tok, "not a modifiable lvalue");
     if (!is_numeric(node->lhs->ty))
       error_tok(node->lhs->tok, "invalid operand");
     if (!is_numeric(node->rhs->ty))
@@ -521,8 +510,6 @@ void add_type(Node *node) {
     node->ty = node->lhs->ty;
     return;
   case ND_MODEQ:
-    if (!is_modifiable_lvalue(node->lhs))
-      error_tok(node->lhs->tok, "not a modifiable lvalue");
     if (!is_integer(node->lhs->ty))
       error_tok(node->lhs->tok, "invalid operand");
     if (!is_integer(node->rhs->ty))
@@ -534,8 +521,6 @@ void add_type(Node *node) {
   case ND_ANDEQ:
   case ND_OREQ:
   case ND_XOREQ:
-    if (!is_modifiable_lvalue(node->lhs))
-      error_tok(node->lhs->tok, "not a modifiable lvalue");
     if (!is_integer(node->lhs->ty))
       error_tok(node->lhs->tok, "invalid operand");
     if (!is_integer(node->rhs->ty))
@@ -553,8 +538,6 @@ void add_type(Node *node) {
     return;
   case ND_SHLEQ:
   case ND_SHREQ:
-    if (!is_modifiable_lvalue(node->lhs))
-      error_tok(node->lhs->tok, "not a modifiable lvalue");
     if (!is_integer(node->lhs->ty))
       error_tok(node->lhs->tok, "invalid operand");
     if (!is_integer(node->rhs->ty))

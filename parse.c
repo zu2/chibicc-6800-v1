@@ -2652,185 +2652,195 @@ static bool opeq_ok(Type *lty,Type *rty)
 // Address generation is traded against save/restore costs.
 //
 static Node *assign(Token **rest, Token *tok) {
-  Node *node = conditional(&tok, tok);
+  Node *lhs = conditional(&tok, tok);
 
-  if (equal(tok, "=")) {
-    Node *rhs = assign(rest, tok->next);
-    return new_binary(ND_ASSIGN, node, rhs, tok);
+  NodeKind kind;
+  if      (equal(tok, "="))   kind = ND_ASSIGN;
+  else if (equal(tok, "+="))  kind = ND_ADDEQ;
+  else if (equal(tok, "-="))  kind = ND_SUBEQ;
+  else if (equal(tok, "*="))  kind = ND_MULEQ;
+  else if (equal(tok, "/="))  kind = ND_DIVEQ;
+  else if (equal(tok, "%="))  kind = ND_MODEQ;
+  else if (equal(tok, "&="))  kind = ND_ANDEQ;
+  else if (equal(tok, "|="))  kind = ND_OREQ;
+  else if (equal(tok, "^="))  kind = ND_XOREQ;
+  else if (equal(tok, "<<=")) kind = ND_SHLEQ;
+  else if (equal(tok, ">>=")) kind = ND_SHREQ;
+  else {
+    *rest = tok;
+    return lhs;
   }
 
-  if (equal(tok, "+=")) {
-    Node *rhs = assign(rest, tok->next);
-    add_type(node);
-    add_type(rhs);
-    if (is_bitfield(node)) {
-      return to_assign(new_add(node, rhs, tok));
+  add_type(lhs);
+  if (!is_modifiable_lvalue(lhs)) {
+    error_tok(lhs->tok, "not a modifiable lvalue");
+  }
+
+  Node *rhs = assign(rest, tok->next);
+  add_type(rhs);
+
+  switch (kind) {
+  case ND_ASSIGN:
+    return new_binary(ND_ASSIGN, lhs, rhs, tok);
+
+  case ND_ADDEQ:
+    if (is_bitfield(lhs)) {
+      return to_assign(new_add(lhs, rhs, tok));
     }
-    if (node->ty->kind != TY_LONG && is_simple_var(node)) {
-      return new_binary(ND_ASSIGN,node,new_add(node,rhs,tok),tok);
+
+    // x += y -> x = x + y
+    if (lhs->ty->kind != TY_LONG && is_simple_var(lhs)) {
+      return new_binary(ND_ASSIGN, lhs, new_add(lhs, rhs, tok), tok);
     }
-    if (!opeq_ok(node->ty,rhs->ty)) {
-      return to_assign(new_add(node, rhs, tok));
+
+    if (!opeq_ok(lhs->ty, rhs->ty)) {
+      return to_assign(new_add(lhs, rhs, tok));
     }
-    if (node->ty->kind == TY_PTR) {
-      Type *base = node->ty->base;
+
+    // ptr += n -> ptr += n * sizeof(*ptr)
+    if (lhs->ty->kind == TY_PTR) {
+      Type *base = lhs->ty->base;
       if (base->kind == TY_VLA) {
         rhs = new_binary(ND_MUL, rhs, new_var_node(base->vla_size, tok), tok);
       } else if (base->size != 1) {
         rhs = new_binary(ND_MUL, rhs, new_int(base->size, tok), tok);
       }
     }
-    return new_binary(ND_ADDEQ, node, rhs, tok);
-  }
+    return new_binary(ND_ADDEQ, lhs, rhs, tok);
 
-  if (equal(tok, "-=")) {
-    Node *rhs = assign(rest, tok->next);
-    add_type(node);
-    add_type(rhs);
-    if (is_bitfield(node)) {
-      return to_assign(new_sub(node, rhs, tok));
+  case ND_SUBEQ:
+    if (is_bitfield(lhs)) {
+      return to_assign(new_sub(lhs, rhs, tok));
     }
-    if (node->ty->kind != TY_LONG && is_simple_var(node)) {
-      return new_binary(ND_ASSIGN,node,new_sub(node,rhs,tok),tok);
+
+    // x -= y -> x = x - y
+    if (lhs->ty->kind != TY_LONG && is_simple_var(lhs)) {
+      return new_binary(ND_ASSIGN, lhs, new_sub(lhs, rhs, tok), tok);
     }
-    if (!opeq_ok(node->ty,rhs->ty)) {
-      return to_assign(new_sub(node, rhs, tok));
+
+    if (!opeq_ok(lhs->ty, rhs->ty)) {
+      return to_assign(new_sub(lhs, rhs, tok));
     }
-    if (node->ty->kind == TY_PTR) {
-      Type *base = node->ty->base;
+
+    // ptr -= n -> ptr -= n * sizeof(*ptr)
+    if (lhs->ty->kind == TY_PTR) {
+      Type *base = lhs->ty->base;
       if (base->kind == TY_VLA) {
         rhs = new_binary(ND_MUL, rhs, new_var_node(base->vla_size, tok), tok);
       } else if (base->size != 1) {
         rhs = new_binary(ND_MUL, rhs, new_int(base->size, tok), tok);
       }
     }
-    return new_binary(ND_SUBEQ, node, rhs, tok);
-  }
+    return new_binary(ND_SUBEQ, lhs, rhs, tok);
 
-  if (equal(tok, "*=")) {
-    Node *rhs = assign(rest, tok->next);
-    add_type(node);
-    add_type(rhs);
-    if (is_bitfield(node)) {
-      return to_assign(new_binary(ND_MUL, node, rhs, tok));
+  case ND_MULEQ:
+    if (is_bitfield(lhs)) {
+      return to_assign(new_binary(ND_MUL, lhs, rhs, tok));
     }
-    if (is_simple_var(node)) {
-      return new_binary(ND_ASSIGN,node,new_binary(ND_MUL,node,rhs,tok),tok);
+
+    // x *= y -> x = x * y
+    if (is_simple_var(lhs)) {
+      return new_binary(ND_ASSIGN, lhs, new_binary(ND_MUL, lhs, rhs, tok), tok);
     }
+
     // opeq() also handles _Bool *= float.
-    if (node->ty->kind != TY_BOOL
-    &&  !opeq_ok(node->ty, rhs->ty)) {
-      return to_assign(new_binary(ND_MUL, node, rhs, tok));
+    if (lhs->ty->kind != TY_BOOL && !opeq_ok(lhs->ty, rhs->ty)) {
+      return to_assign(new_binary(ND_MUL, lhs, rhs, tok));
     }
-    return new_binary(ND_MULEQ, node, rhs, tok);
-  }
 
-  if (equal(tok, "/=")) {
-    Node *rhs = assign(rest, tok->next);
-    add_type(node);
-    add_type(rhs);
-    if (is_bitfield(node)) {
-      return to_assign(new_binary(ND_DIV, node, rhs, tok));
-    }
-    if (is_simple_var(node)) {
-      return new_binary(ND_ASSIGN,node,new_binary(ND_DIV,node,rhs,tok),tok);
-    }
-    if (!opeq_ok(node->ty, rhs->ty)) {
-      return to_assign(new_binary(ND_DIV, node, rhs, tok));
-    }
-    return new_binary(ND_DIVEQ, node, rhs, tok);
-  }
+    return new_binary(ND_MULEQ, lhs, rhs, tok);
 
-  if (equal(tok, "%=")) {
-    Node *rhs = assign(rest, tok->next);
-    add_type(node);
-    add_type(rhs);
-    if (is_bitfield(node)) {
-      return to_assign(new_binary(ND_MOD, node, rhs, tok));
+  case ND_DIVEQ:
+    if (is_bitfield(lhs)) {
+      return to_assign(new_binary(ND_DIV, lhs, rhs, tok));
     }
-    if (is_simple_var(node)) {
-      return new_binary(ND_ASSIGN,node,new_binary(ND_MOD,node,rhs,tok),tok);
-    }
-    if (!opeq_ok(node->ty, rhs->ty)) {
-      return to_assign(new_binary(ND_MOD, node, rhs, tok));
-    }
-    return new_binary(ND_MODEQ, node, rhs, tok);
-  }
 
-  if (equal(tok, "&=")) {
-    Node *rhs = assign(rest, tok->next);
-    add_type(node);
-    add_type(rhs);
-    if (is_bitfield(node)) {
-      return to_assign(new_binary(ND_BITAND, node, rhs, tok));
+    // x /= y -> x = x / y
+    if (is_simple_var(lhs)) {
+      return new_binary(ND_ASSIGN, lhs, new_binary(ND_DIV, lhs, rhs, tok), tok);
     }
-    if (node->ty->kind != TY_LONG && is_simple_var(node)) {
-      return new_binary(ND_ASSIGN,node,new_binary(ND_BITAND,node,rhs,tok),tok);
-    }
-    if (!opeq_ok(node->ty, rhs->ty)) {
-      return to_assign(new_binary(ND_BITAND, node, rhs, tok));
-    }
-    return new_binary(ND_ANDEQ, node, rhs, tok);
-  }
 
-  if (equal(tok, "|=")) {
-    Node *rhs = assign(rest, tok->next);
-    add_type(node);
-    add_type(rhs);
-    if (is_bitfield(node)) {
-      return to_assign(new_binary(ND_BITOR, node, rhs, tok));
+    if (!opeq_ok(lhs->ty, rhs->ty)) {
+      return to_assign(new_binary(ND_DIV, lhs, rhs, tok));
     }
-    if (node->ty->kind != TY_LONG && is_simple_var(node)) {
-      return new_binary(ND_ASSIGN,node,new_binary(ND_BITOR,node,rhs,tok),tok);
-    }
-    if (!opeq_ok(node->ty, rhs->ty)) {
-      return to_assign(new_binary(ND_BITOR, node, rhs, tok));
-    }
-    return new_binary(ND_OREQ, node, rhs, tok);
-  }
 
-  if (equal(tok, "^=")) {
-    Node *rhs = assign(rest, tok->next);
-    add_type(node);
-    add_type(rhs);
-    if (is_bitfield(node)) {
-      return to_assign(new_binary(ND_BITXOR, node, rhs, tok));
-    }
-    if (node->ty->kind != TY_LONG && is_simple_var(node)) {
-      return new_binary(ND_ASSIGN,node,new_binary(ND_BITXOR,node,rhs,tok),tok);
-    }
-    if (!opeq_ok(node->ty, rhs->ty)) {
-      return to_assign(new_binary(ND_BITXOR, node, rhs, tok));
-    }
-    return new_binary(ND_XOREQ, node, rhs, tok);
-  }
+    return new_binary(ND_DIVEQ, lhs, rhs, tok);
 
-  if (equal(tok, "<<=")) {
-    add_type(node);
-    Node *rhs = assign(rest, tok->next);
-    if (is_bitfield(node)) {
-      return to_assign(new_binary(ND_SHL, node, rhs, tok));
+  case ND_MODEQ:
+    if (is_bitfield(lhs)) {
+      return to_assign(new_binary(ND_MOD, lhs, rhs, tok));
     }
-    if (node->ty->kind == TY_LONG && is_simple_var(node)) {
-      return new_binary(ND_ASSIGN,node,new_binary(ND_SHL,node,rhs,tok),tok);
-    }
-    return new_binary(ND_SHLEQ, node, rhs, tok);
-  }
 
-  if (equal(tok, ">>=")) {
-    add_type(node);
-    Node *rhs = assign(rest, tok->next);
-    if (is_bitfield(node)) {
-      return to_assign(new_binary(ND_SHR, node, rhs, tok));
+    // x %= y -> x = x % y
+    if (is_simple_var(lhs)) {
+      return new_binary(ND_ASSIGN, lhs, new_binary(ND_MOD, lhs, rhs, tok), tok);
     }
-    if (node->ty->kind == TY_LONG && is_simple_var(node)) {
-      return new_binary(ND_ASSIGN,node,new_binary(ND_SHR,node,rhs,tok),tok);
-    }
-    return new_binary(ND_SHREQ, node, rhs, tok);
-  }
 
-  *rest = tok;
-  return node;
+    return new_binary(ND_MODEQ, lhs, rhs, tok);
+
+  case ND_ANDEQ:
+    if (is_bitfield(lhs)) {
+      return to_assign(new_binary(ND_BITAND, lhs, rhs, tok));
+    }
+
+    // x &= y -> x = x & y
+    if (lhs->ty->kind != TY_LONG && is_simple_var(lhs)) {
+      return new_binary(ND_ASSIGN, lhs, new_binary(ND_BITAND, lhs, rhs, tok), tok);
+    }
+
+    return new_binary(ND_ANDEQ, lhs, rhs, tok);
+
+  case ND_OREQ:
+    if (is_bitfield(lhs)) {
+      return to_assign(new_binary(ND_BITOR, lhs, rhs, tok));
+    }
+
+    // x |= y -> x = x | y
+    if (lhs->ty->kind != TY_LONG && is_simple_var(lhs)) {
+      return new_binary(ND_ASSIGN, lhs, new_binary(ND_BITOR, lhs, rhs, tok), tok);
+    }
+
+    return new_binary(ND_OREQ, lhs, rhs, tok);
+
+  case ND_XOREQ:
+    if (is_bitfield(lhs)) {
+      return to_assign(new_binary(ND_BITXOR, lhs, rhs, tok));
+    }
+
+    // x ^= y -> x = x ^ y
+    if (lhs->ty->kind != TY_LONG && is_simple_var(lhs)) {
+      return new_binary(ND_ASSIGN, lhs, new_binary(ND_BITXOR, lhs, rhs, tok), tok);
+    }
+
+    return new_binary(ND_XOREQ, lhs, rhs, tok);
+
+  case ND_SHLEQ:
+    if (is_bitfield(lhs)) {
+      return to_assign(new_binary(ND_SHL, lhs, rhs, tok));
+    }
+
+    // x <<= y -> x = x << y
+    if (lhs->ty->kind == TY_LONG && is_simple_var(lhs)) {
+      return new_binary(ND_ASSIGN, lhs, new_binary(ND_SHL, lhs, rhs, tok), tok);
+    }
+
+    return new_binary(ND_SHLEQ, lhs, rhs, tok);
+
+  case ND_SHREQ:
+    if (is_bitfield(lhs)) {
+      return to_assign(new_binary(ND_SHR, lhs, rhs, tok));
+    }
+
+    // x >>= y -> x = x >> y
+    if (lhs->ty->kind == TY_LONG && is_simple_var(lhs)) {
+      return new_binary(ND_ASSIGN, lhs, new_binary(ND_SHR, lhs, rhs, tok), tok);
+    }
+
+    return new_binary(ND_SHREQ, lhs, rhs, tok);
+
+  default:
+    unreachable();
+  }
 }
 
 // conditional = logor ("?" expr? ":" conditional)?
