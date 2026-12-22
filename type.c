@@ -90,32 +90,34 @@ bool is_bitfield(Node *node) {
   return node->kind == ND_MEMBER && node->member->is_bitfield;
 }
 
-bool is_bitfield2(Node *node, int *width) {
+Member *get_bitfield_member(Node *node) {
   switch (node->kind) {
   case ND_ASSIGN:
   case ND_PRE_INCDEC:
   case ND_POST_INCDEC:
-    return is_bitfield2(node->lhs, width);
+    return get_bitfield_member(node->lhs);
+
   case ND_COMMA:
   case ND_COMPLIT:
-    return is_bitfield2(node->rhs, width);
+    return get_bitfield_member(node->rhs);
+
   case ND_STMT_EXPR: {
-    if (!node->body)
-      return false;
+    if (!node->body) return NULL;
     Node *stmt = node->body;
-    while (stmt->next)
+    while (stmt->next) {
       stmt = stmt->next;
-    if (stmt->kind == ND_EXPR_STMT)
-      return is_bitfield2(stmt->lhs, width);
-    return false;
+    }
+    if (stmt->kind == ND_EXPR_STMT) {
+      return get_bitfield_member(stmt->lhs);
+    }
+    return NULL;
   }
+
   case ND_MEMBER:
-    if (!node->member->is_bitfield)
-      return false;
-    *width = node->member->bit_width;
-    return true;
+    if (!is_bitfield(node)) return NULL;
+    return node->member;
   }
-  return false;
+  return NULL;
 }
 
 // add from slimcc
@@ -266,14 +268,14 @@ Type *struct_type(void) {
 
 void int_promotion(Node **node) {
   Type *ty = (*node)->ty;
-  int bit_width;
+  Member *mem = get_bitfield_member(*node);
 
-  if (is_bitfield2(*node, &bit_width)) {
+  if (mem) {
     int int_width = ty_int->size * 8;	// byte:8bit
 
-    if (bit_width == int_width && ty->is_unsigned) {
+    if (mem->bit_width == int_width && ty->is_unsigned) {
       *node = new_cast(*node, ty_uint);
-    } else if (bit_width <= int_width) {
+    } else if (mem->bit_width <= int_width) {
       *node = new_cast(*node, ty_int);
     } else {
       *node = new_cast(*node, ty);

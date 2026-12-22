@@ -1814,11 +1814,11 @@ static Node *stmt(Token **rest, Token *tok) {
     node->then = stmt(rest, tok);
 
     Type *case_label_type = node->cond->ty;
-    int bit_width;
-    if (is_bitfield2(node->cond, &bit_width)) {
-      if (bit_width == 16 && case_label_type->is_unsigned) {
+    Member *mem = get_bitfield_member(node->cond);
+    if (mem) {
+      if (mem->bit_width == 16 && case_label_type->is_unsigned) {
         case_label_type = ty_uint;
-      } else if (bit_width <= 16) {
+      } else if (mem->bit_width <= 16) {
         case_label_type = ty_int;
       }
     } else if (case_label_type->size < ty_int->size) {
@@ -2605,11 +2605,6 @@ static Node *to_assign(Node *binary) {
   return new_binary(ND_COMMA, expr1, expr2, tok);
 }
 
-static bool is_bitfield_member(Node *node)
-{
-  return node->kind == ND_MEMBER && node->member->is_bitfield;
-}
-
 //
 // For simple x, x op=y can be rewritten as x =x op y (e.g., a local variable).
 //
@@ -2667,7 +2662,7 @@ static Node *assign(Token **rest, Token *tok) {
     Node *rhs = assign(rest, tok->next);
     add_type(node);
     add_type(rhs);
-    if (is_bitfield_member(node)) {
+    if (is_bitfield(node)) {
       return to_assign(new_add(node, rhs, tok));
     }
     if (node->ty->kind != TY_LONG && is_simple_var(node)) {
@@ -2691,7 +2686,7 @@ static Node *assign(Token **rest, Token *tok) {
     Node *rhs = assign(rest, tok->next);
     add_type(node);
     add_type(rhs);
-    if (is_bitfield_member(node)) {
+    if (is_bitfield(node)) {
       return to_assign(new_sub(node, rhs, tok));
     }
     if (node->ty->kind != TY_LONG && is_simple_var(node)) {
@@ -2715,7 +2710,7 @@ static Node *assign(Token **rest, Token *tok) {
     Node *rhs = assign(rest, tok->next);
     add_type(node);
     add_type(rhs);
-    if (is_bitfield_member(node)) {
+    if (is_bitfield(node)) {
       return to_assign(new_binary(ND_MUL, node, rhs, tok));
     }
     if (is_simple_var(node)) {
@@ -2733,7 +2728,7 @@ static Node *assign(Token **rest, Token *tok) {
     Node *rhs = assign(rest, tok->next);
     add_type(node);
     add_type(rhs);
-    if (is_bitfield_member(node)) {
+    if (is_bitfield(node)) {
       return to_assign(new_binary(ND_DIV, node, rhs, tok));
     }
     if (is_simple_var(node)) {
@@ -2749,7 +2744,7 @@ static Node *assign(Token **rest, Token *tok) {
     Node *rhs = assign(rest, tok->next);
     add_type(node);
     add_type(rhs);
-    if (is_bitfield_member(node)) {
+    if (is_bitfield(node)) {
       return to_assign(new_binary(ND_MOD, node, rhs, tok));
     }
     if (is_simple_var(node)) {
@@ -2765,7 +2760,7 @@ static Node *assign(Token **rest, Token *tok) {
     Node *rhs = assign(rest, tok->next);
     add_type(node);
     add_type(rhs);
-    if (is_bitfield_member(node)) {
+    if (is_bitfield(node)) {
       return to_assign(new_binary(ND_BITAND, node, rhs, tok));
     }
     if (node->ty->kind != TY_LONG && is_simple_var(node)) {
@@ -2781,7 +2776,7 @@ static Node *assign(Token **rest, Token *tok) {
     Node *rhs = assign(rest, tok->next);
     add_type(node);
     add_type(rhs);
-    if (is_bitfield_member(node)) {
+    if (is_bitfield(node)) {
       return to_assign(new_binary(ND_BITOR, node, rhs, tok));
     }
     if (node->ty->kind != TY_LONG && is_simple_var(node)) {
@@ -2797,7 +2792,7 @@ static Node *assign(Token **rest, Token *tok) {
     Node *rhs = assign(rest, tok->next);
     add_type(node);
     add_type(rhs);
-    if (is_bitfield_member(node)) {
+    if (is_bitfield(node)) {
       return to_assign(new_binary(ND_BITXOR, node, rhs, tok));
     }
     if (node->ty->kind != TY_LONG && is_simple_var(node)) {
@@ -2812,7 +2807,7 @@ static Node *assign(Token **rest, Token *tok) {
   if (equal(tok, "<<=")) {
     add_type(node);
     Node *rhs = assign(rest, tok->next);
-    if (is_bitfield_member(node)) {
+    if (is_bitfield(node)) {
       return to_assign(new_binary(ND_SHL, node, rhs, tok));
     }
     if (node->ty->kind == TY_LONG && is_simple_var(node)) {
@@ -2824,7 +2819,7 @@ static Node *assign(Token **rest, Token *tok) {
   if (equal(tok, ">>=")) {
     add_type(node);
     Node *rhs = assign(rest, tok->next);
-    if (is_bitfield_member(node)) {
+    if (is_bitfield(node)) {
       return to_assign(new_binary(ND_SHR, node, rhs, tok));
     }
     if (node->ty->kind == TY_LONG && is_simple_var(node)) {
@@ -3272,7 +3267,7 @@ static Node *unary(Token **rest, Token *tok) {
   if (equal(tok, "&")) {
     Node *lhs = cast(rest, tok->next);
     add_type(lhs);
-    if (lhs->kind == ND_MEMBER && lhs->member->is_bitfield)
+    if (is_bitfield(lhs))
       error_tok(tok, "cannot take address of bitfield");
     if (!is_addressable(lhs))
       error_tok(lhs->tok, "not an lvalue");

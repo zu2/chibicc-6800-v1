@@ -1370,8 +1370,7 @@ static MemOperand *gen_addr_ext_sub(Node *node, bool test)
   Node *index = NULL;
   Node *base;
 
-  if (node->kind == ND_MEMBER
-  &&  node->member->is_bitfield) {
+  if (is_bitfield(node)) {
     return NULL;
   }
   base = find_addr_off(node, &off, &index);
@@ -1534,8 +1533,7 @@ static bool gen_expr_x_sub(Node *node,bool test)
   int off;
   int64_t val;
 
-  if (node->kind == ND_MEMBER
-  &&  node->member->is_bitfield) {
+  if (is_bitfield(node)) {
     return false;
   }
   if (!is_int16_or_ptr(node->ty)) {
@@ -1806,7 +1804,7 @@ static void gen_expr_to_x(Node *node)
   }
   if (is_int16_or_ptr(node->ty)
   &&  (node->kind == ND_VAR || node->kind == ND_DEREF
-    || (node->kind == ND_MEMBER && !node->member->is_bitfield))) {
+    || (node->kind == ND_MEMBER && !is_bitfield(node)))) {
     ldx_nX_mem(gen_addr_to_ix(node));
     return;
   }
@@ -2079,8 +2077,7 @@ static MemOperand *gen_addr_ix_sub(Node *node,bool test)
 {
 //Node *rhs = node->rhs;
 
-  if (node->kind == ND_MEMBER
-  &&  node->member->is_bitfield) {
+  if (is_bitfield(node)) {
     return NULL;
   }
   switch (node->kind) {
@@ -4677,7 +4674,7 @@ void gen_expr(Node *node)
     assert(rhs->kind == ND_NUM);
     int val = rhs->val;
 
-    if (lhs->kind == ND_MEMBER && lhs->member->is_bitfield) {
+    if (is_bitfield(lhs)) {
       post_inc_dec_bitfield(node);
       return;
     }
@@ -4837,7 +4834,7 @@ void gen_expr(Node *node)
     assert(rhs->kind == ND_NUM);
     int val = rhs->val;
 
-    if (lhs->kind == ND_MEMBER && lhs->member->is_bitfield) {
+    if (is_bitfield(lhs)) {
       pre_inc_dec_bitfield(node);
       return;
     }
@@ -4965,15 +4962,13 @@ void gen_expr(Node *node)
   case ND_VAR:
     load_var(node);
     return;
-  case ND_MEMBER: {
-    Member *mem = node->member;
-    if (mem->is_bitfield) {
+  case ND_MEMBER:
+    if (is_bitfield(node)) {
       load_bitfield(node);
       return;
     }
     load_var(node);
     return;
-  }
   case ND_DEREF: {
     Node *lhs = node->lhs;
     if (opt('O','3')) {
@@ -5125,7 +5120,7 @@ void gen_expr(Node *node)
 
     }
     // bit-field
-    if (node->lhs->kind == ND_MEMBER && node->lhs->member->is_bitfield) {
+    if (is_bitfield(node->lhs)) {
       assign_to_bitfield(node);
       return;
     } // ND_MEMBER, bit-field
