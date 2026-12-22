@@ -471,7 +471,7 @@ Type *struct_type(void);
 void int_promotion(Node **node);
 Type *get_common_type(Type *ty1, Type *ty2);
 void usual_arith_conv(Node **lhs, Node **rhs);
-bool is_modifiable_lvalue(Node *node);
+bool is_lvalue(Node *node);
 void add_type(Node *node);
 
 //

@@ -347,25 +347,23 @@ void usual_arith_conv(Node **lhs, Node **rhs) {
   *rhs = new_cast(*rhs, ty);
 }
 
-bool is_modifiable_lvalue(Node *node)
+bool is_lvalue(Node *node)
 {
+  if (node->ty->kind == TY_VOID) return false;
+  if (node->ty->kind == TY_FUNC) return false;
+
   switch (node->kind) {
   case ND_VAR:
   case ND_DEREF:
-  case ND_MEMBER:
   case ND_COMPLIT:
-    break;
+    return true;
+
+  case ND_MEMBER:
+    return is_lvalue(node->lhs);
+
   default:
     return false;
   }
-  switch (node->ty->kind) {
-  case TY_VOID:
-  case TY_FUNC:
-  case TY_ARRAY:
-  case TY_VLA:
-    return false;
-  }
-  return node->ty->size >= 0;
 }
 
 void add_type(Node *node) {
@@ -692,8 +690,6 @@ void add_type(Node *node) {
     node->ty = node->member->ty;
     return;
   case ND_ADDR:
-    if (node->lhs->kind == ND_COMMA)
-      error_tok(node->lhs->tok, "not an lvalue");
     node->ty = pointer_to(node->lhs->ty);
     return;
   case ND_DEREF:

@@ -2606,6 +2606,18 @@ static Node *to_assign(Node *binary) {
   return new_binary(ND_COMMA, expr1, expr2, tok);
 }
 
+static bool is_modifiable_lvalue(Node *node)
+{
+  if (!is_lvalue(node)) return false;
+
+  switch (node->ty->kind) {
+  case TY_ARRAY:
+  case TY_VLA:
+    return false;
+  }
+  return node->ty->size >= 0;
+}
+
 //
 // For simple x, x op=y can be rewritten as x =x op y (e.g., a local variable).
 //
@@ -3239,22 +3251,11 @@ static Node *new_pre_inc_dec(Token **rest, Token *tok, int addend) {
 
 static bool is_addressable(Node *node)
 {
-  while (node->kind == ND_MEMBER)
-    node = node->lhs;
+  if (node->kind == ND_VAR && node->ty->kind == TY_FUNC) return true;
+  if (node->kind == ND_DEREF) return true;
+  if (is_bitfield(node)) return false;
 
-  switch (node->kind) {
-  case ND_VAR:
-  case ND_DEREF:
-  case ND_COMPLIT:
-  case ND_VLA_PTR:
-    return true;
-  case ND_FUNCALL:
-    return node->ret_buffer != NULL;
-  case ND_ASSIGN:
-  case ND_COND:
-    return node->ty->kind == TY_STRUCT || node->ty->kind == TY_UNION;
-  }
-  return false;
+  return is_lvalue(node);
 }
 
 // unary = ("+" | "-" | "*" | "&" | "!" | "~") cast
@@ -3278,10 +3279,12 @@ static Node *unary(Token **rest, Token *tok) {
   if (equal(tok, "&")) {
     Node *lhs = cast(rest, tok->next);
     add_type(lhs);
-    if (is_bitfield(lhs))
-      error_tok(tok, "cannot take address of bitfield");
-    if (!is_addressable(lhs))
+    if (!is_addressable(lhs)) {
+      if (is_bitfield(lhs)) {
+        error_tok(tok, "cannot take address of bitfield");
+      }
       error_tok(lhs->tok, "not an lvalue");
+    }
     return new_unary(ND_ADDR, lhs, tok);
   }
 

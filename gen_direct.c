@@ -26,7 +26,7 @@ bool is_store(char *opb)
 static Node *new_cast_long_to_char(Node *node)
 {
   assert(node->ty->kind == TY_LONG);
-  assert(is_modifiable_lvalue(node));
+  assert(is_lvalue(node));
 
   Node *addr = new_unary(ND_ADDR, node, node->tok);
   addr->ty = pointer_to(node->ty);
@@ -50,7 +50,7 @@ static Node *new_cast_long_to_char(Node *node)
 static Node *new_cast_long_to_int(Node *node)
 {
   assert(node->ty->kind == TY_LONG);
-  assert(is_modifiable_lvalue(node));
+  assert(is_lvalue(node));
 
   Node *addr = new_unary(ND_ADDR, node, node->tok);
   addr->ty = pointer_to(node->ty);
@@ -167,7 +167,7 @@ static bool gen_direct_8bit_ext_sub(Node *node, char *opb, bool test)
     if (!is_integer_or_ptr(node->lhs->ty)) return false;
 
     if (node->lhs->ty->kind == TY_LONG
-    &&  is_modifiable_lvalue(node->lhs)) {
+    &&  is_lvalue(node->lhs)) {
       Node *lhs = new_cast_long_to_char(node->lhs);
 
       if (can_direct_8bit_ext(lhs)) {
@@ -250,7 +250,7 @@ static bool gen_direct_8bit_ix_sub(Node *node, char *opb, bool test)
     if (!is_integer_or_ptr(node->lhs->ty)) return false;
 
     if (node->lhs->ty->kind == TY_LONG
-    &&  is_modifiable_lvalue(node->lhs)) {
+    &&  is_lvalue(node->lhs)) {
       Node *lhs = new_cast_long_to_char(node->lhs);
 
       if (can_direct_8bit_ix(lhs)) {
@@ -563,7 +563,7 @@ static bool gen_direct_ext_sub(Node *node,char *opb, char *opa, bool test)
 
     if (is_int16(node->ty)
     &&  node->lhs->ty->kind == TY_LONG
-    &&  is_modifiable_lvalue(node->lhs)) {
+    &&  is_lvalue(node->lhs)) {
       Node *lhs = new_cast_long_to_int(node->lhs);
 
       if (can_direct_ext(lhs)) {
@@ -671,7 +671,7 @@ static bool gen_direct_ix_sub(Node *node,char *opb, char *opa, bool test)
     }
     if (is_int16(node->ty)
     &&  node->lhs->ty->kind == TY_LONG
-    &&  is_modifiable_lvalue(node->lhs)) {
+    &&  is_lvalue(node->lhs)) {
       Node *lhs = new_cast_long_to_int(node->lhs);
 
       if (can_direct_ix(lhs)) {
