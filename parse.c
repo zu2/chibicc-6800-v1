@@ -2263,22 +2263,40 @@ int64_t eval2(Node *node, char ***label) {
       return fit_to_type((uint64_t)eval(node->lhs) >> eval(node->rhs),node->ty);
     return fit_to_type(eval(node->lhs) >> eval(node->rhs),node->ty);
   case ND_EQ:
+    if (is_flonum(node->lhs->ty)) {
+      return eval_double(node->lhs) == eval_double(node->rhs);
+    }
     return eval(node->lhs) == eval(node->rhs);
   case ND_NE:
+    if (is_flonum(node->lhs->ty)) {
+      return eval_double(node->lhs) != eval_double(node->rhs);
+    }
     return eval(node->lhs) != eval(node->rhs);
   case ND_LT:
+    if (is_flonum(node->lhs->ty)) {
+      return eval_double(node->lhs) < eval_double(node->rhs);
+    }
     if (node->lhs->ty->is_unsigned)
       return (uint64_t)eval(node->lhs) < eval(node->rhs);
     return eval(node->lhs) < eval(node->rhs);
   case ND_LE:
+    if (is_flonum(node->lhs->ty)) {
+      return eval_double(node->lhs) <= eval_double(node->rhs);
+    }
     if (node->lhs->ty->is_unsigned)
       return (uint64_t)eval(node->lhs) <= eval(node->rhs);
     return eval(node->lhs) <= eval(node->rhs);
   case ND_GT:
+    if (is_flonum(node->lhs->ty)) {
+      return eval_double(node->lhs) > eval_double(node->rhs);
+    }
     if (node->lhs->ty->is_unsigned)
       return (uint64_t)eval(node->lhs) > eval(node->rhs);
     return eval(node->lhs) > eval(node->rhs);
   case ND_GE:
+    if (is_flonum(node->lhs->ty)) {
+      return eval_double(node->lhs) >= eval_double(node->rhs);
+    }
     if (node->lhs->ty->is_unsigned)
       return (uint64_t)eval(node->lhs) >= eval(node->rhs);
     return eval(node->lhs) >= eval(node->rhs);
@@ -2370,7 +2388,7 @@ bool is_const_expr(Node *node) {
   case ND_COND:
     if (!is_const_expr(node->cond))
       return false;
-    return is_const_expr(eval(node->cond) ? node->then : node->els);
+    return is_const_expr(eval_bool(node->cond) ? node->then : node->els);
   case ND_NEG:
   case ND_NOT:
   case ND_BITNOT:
@@ -2454,7 +2472,7 @@ double eval_double(Node *node) {
   case ND_NEG:
     return -eval_double(node->lhs);
   case ND_COND:
-    return eval_double(node->cond) ? eval_double(node->then) : eval_double(node->els);
+    return eval_bool(node->cond) ? eval_double(node->then) : eval_double(node->els);
   case ND_COMMA:
   case ND_COMPLIT:
     return eval_double(node->rhs);
