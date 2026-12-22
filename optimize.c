@@ -1325,54 +1325,61 @@ Node *optimize_expr(Node *node)
     return node;
   } // relative op
 
-  case ND_SHL:
-  case ND_SHR: {
+  case ND_SHL: {
+    // (<< TY_CHAR(2) (ND_CAST TY_INT(4) (ND_VAR ty_uchar _L_36 global)) (ND_CAST ty_char (- ty_char (ND_NUM ty_char 8) (ND_VAR ty_uchar _L_35 global))))
     int64_t val;
-    node->lhs = optimize_expr(node->lhs);
-    node->rhs = optimize_expr(new_cast(node->rhs,ty_uchar));
+    node = optimize_lr(node);
 
     if (is_integer_constant(node->rhs,&val)) {
-      if (val==0) {
-        return new_cast(node->lhs,node->ty);
-      } else if (val >= node->ty->size * 8
-             && (node->kind == ND_SHL || node->ty->is_unsigned)
-             && !has_side_effect(node->lhs)) { // TODO: bit field
-        // warn_tok(node->tok,"shift count negative or too big, undefined behavior");
-        Node *new = new_num(0,node->tok);
-        new->ty   = node->ty;
-        return new;
+      // x << 0 -> (T)x
+      if (val == 0) return new_cast(node->lhs,node->ty);
+
+      // x << C -> 0  (C >= width)
+      if (val >= node->ty->size * 8) {
+        return new_comma_num(node,0);
+      }
+
+      // cmp << C -> (T)((uchar)cmp << C)  (1 <= C <= 7)
+      if (is_int16(node->ty)
+      &&  is_compare_or_not(node->lhs)
+      &&  val <= 7) {
+        Node *new = new_copy(node);
+        new->ty = ty_uchar;
+        new->lhs = new_copy(node->lhs);
+        new->lhs->ty = ty_uchar;
+        return optimize_expr(new_cast(new,node->ty));
       }
     }
 
-    // (cmp) << 0..7 -> (T)((uchar)cmp << 0..7)
-    if (node->kind == ND_SHL
-    &&  is_int16(node->ty)
-    &&  is_compare_or_not(node->lhs)
-    &&  is_integer_constant(node->rhs,&val)
-    &&  0 <= val && val <= 7) {
-      Node *new = new_copy(node);
-      new->ty  = ty_uchar;
-      new->lhs->ty = ty_uchar;
-      return optimize_expr(new_cast(new,node->ty));
-    }
-
-    // (>> TY_INT(4) (ND_CAST TY_INT(4) (ND_VAR ty_uchar _L_1 global)) (ND_CAST TY_CHAR(2) (ND_VAR ty_int _L_5 global)))
-    if (node->kind == ND_SHR
-    &&  node->ty->kind == TY_INT
-    &&  is_integral_promotion(node->lhs)
-    &&  (!is_integer_constant(node->rhs,&val) || val < 8)) {
-      Node *n1 = new_copy(node);
-      n1->lhs = node->lhs->lhs;
-      n1->rhs = node->rhs;
-      n1->ty = node->lhs->lhs->ty;
-      Node *n2 = new_copy(node->lhs);
-      n2->lhs = n1;
-      return n2;
-    }
-
-    // (<< TY_CHAR(2) (ND_CAST TY_INT(4) (ND_VAR ty_uchar _L_36 global)) (ND_CAST ty_char (- ty_char (ND_NUM ty_char 8) (ND_VAR ty_uchar _L_35 global))))
     return optimize_const_expr(node);
-  } // ND_SHL, ND_SHR
+  } // ND_SHL
+
+  case ND_SHR: {
+    int64_t val;
+    node = optimize_lr(node);
+
+    if (is_integer_constant(node->rhs,&val)) {
+      // x >> 0 -> (T)x
+      if (val == 0) return new_cast(node->lhs,node->ty);
+
+      // unsigned x >> C -> 0  (C >= width)
+      if (node->ty->is_unsigned && val >= node->ty->size * 8) {
+        return new_comma_num(node,0);
+      }
+    }
+
+    // (int)uchar >> n -> (int)(uchar >> n)
+    // (int)schar >> n -> (int)(schar >> n)
+    // (>> TY_INT(4) (ND_CAST TY_INT(4) (ND_VAR ty_uchar _L_1 global)) (ND_CAST TY_CHAR(2) (ND_VAR ty_int _L_5 global)))
+    if (node->ty->kind == TY_INT && is_integral_promotion(node->lhs)) {
+      Node *new = new_copy(node);
+      new->lhs = skip_integral_promotion(node->lhs);
+      new->ty = new->lhs->ty;
+      return new_cast(new,node->ty);
+    }
+
+    return optimize_const_expr(node);
+  } // ND_SHR
 
   case ND_POST_INCDEC:
   case ND_PRE_INCDEC:
