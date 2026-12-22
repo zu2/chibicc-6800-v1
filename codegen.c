@@ -837,59 +837,70 @@ void gen_shr(Type *ty, uint64_t val)
   assert (is_int8(ty)||is_int16(ty));
   if (val==0) return;
 
-  if (val>=ty->size*8) {
-    if (ty->is_unsigned) {
-      switch(ty->size) {
-      case 1: println("\tclrb");
-              return;
-      case 2: println("\tclrb");
-              println("\tclra");
-              return;
-      default:assert(0);
-      }
-    }else{ // signed
-      switch(ty->size) {
-      case 1: println("\taslb");
-              println("\tldab #0");
-              println("\tsbcb #0");
-              return;
-      case 2: println("\tclrb");
-              println("\tasla");
-              println("\tsbcb #0");
-              println("\ttba");
-              return;
-      default:assert(0);
-      }
-    }
-    return;
-  }
   switch(ty->size){
   case 1:
-    for (int i=0; i<val; i++) {
-      if (ty->is_unsigned) {
+    if (ty->is_unsigned) {
+      if (val >= 8) {
+        println("\tclrb");
+        return;
+      }
+
+      switch(val) {
+      case 6:   // 8cyc, 5bytes
+        println("\taslb");
+        println("\trolb");
+        println("\trolb");
+        println("\tandb #$03");
+        return;
+
+      case 7:   // 6cyc, 4bytes
+        println("\taslb");
+        println("\trolb");
+        println("\tandb #$01");
+        return;
+      }
+      for (int i=0; i<val; i++) {   // 2*n cyc, n bytes
         println("\tlsrb");
-      }else{
+      }
+    }else{
+      if (val >= 7) {   // 6cyc, 5bytes
+        println("\taslb");
+        println("\tldab #0");
+        println("\tsbcb #0");
+        return;
+      }
+
+      switch(val) {
+      case 6:   // 10cyc, 7bytes
+        if (opt('O','s')) break;
+
+        // B=abcdefgh -> B=cdefgh0a, C=b -> B=aaaaaaab
+        println("\taslb");
+        println("\trolb");
+        println("\tdecb");
+        println("\tandb #$02");
+        println("\tadcb #$FE");
+        return;
+      }
+      for (int i=0; i<val; i++) {   // 2*n cyc, n bytes
         println("\tasrb");
-      } 
+      }
     }
     return;
+
   case 2:
-    if (val>4) {
-      println("; %s %ld", ty->is_unsigned? "lsrd": "asrd", val);
-    }
     if (ty->is_unsigned) {
-      switch(val) {
-      case 1:  // 4cyc,  2bytes
-      case 2:  // 8cyc,  4bytes
-      case 3:  // 12cyc, 6bytes
-      case 4:  // 16cyc, 8bytes
-      case 5:  // 20cyc, 10bytes
-        for (int i=0; i<val; i++) {
-          println("\tlsra");
-          println("\trorb");
-        }
+      if (val >= 16) {
+        println("\tclrb");
+        println("\tclra");
         return;
-      case 6:   // 18cyc, 10bytes
+      }
+      if (val > 4) {
+        println("; lsrd %d",(int)val);
+      }
+
+      switch(val) {
+      case 6:   // 22cyc, 10bytes
         println("\taslb");
         println("\trola");
         println("\trolb");
@@ -900,6 +911,7 @@ void gen_shr(Type *ty, uint64_t val)
         println("\tpula");
         println("\tanda #$03");
         return;
+
       case 7:   // 10cyc, 6bytes
         println("\taslb");
         println("\trola");
@@ -907,18 +919,20 @@ void gen_shr(Type *ty, uint64_t val)
         println("\trola");
         println("\tanda #$01");
         return;
-      case 8:   // 4cyc,  4bytes
-      case 9:   // 6cyc,  5bytes
-      case 10:  // 8cyc,  6bytes
-      case 11:  // 10cyc, 7bytes
-      case 12:  // 12cyc, 7bytes
-      case 13:  // 14cyc, 8bytes
+
+      case 8:   // 4cyc,  2bytes
+      case 9:   // 6cyc,  3bytes
+      case 10:  // 8cyc,  4bytes
+      case 11:  // 10cyc, 5bytes
+      case 12:  // 12cyc, 6bytes
+      case 13:  // 14cyc, 7bytes
         println("\ttab");
         for (int i=8; i<val; i++) {
           println("\tlsrb");
         }
         println("\tclra");
         return;
+
       case 14:  // 12cyc, 6bytes
       case 15:  // 8cyc,  4bytes
         println("\tclrb");
@@ -929,19 +943,23 @@ void gen_shr(Type *ty, uint64_t val)
         println("\tclra");
         return;
       }
-    } else {
-      switch(val) {
-      case 1:  // 4cyc,  2bytes
-      case 2:  // 8cyc,  4bytes
-      case 3:  // 12cyc, 6bytes
-      case 4:  // 16cyc, 8bytes
-      case 5:  // 20cyc, 10bytes
-      case 6:  // 24cyc, 12bytes
-        for (int i=0; i<val; i++) {
-          println("\tasra");
-          println("\trorb");
-        }
+      for (int i=0; i<val; i++) {   // 4*n cyc, 2*n bytes
+        println("\tlsra");
+        println("\trorb");
+      }
+    }else{
+      if (val >= 15) {   // 8cyc, 5bytes
+        println("\tclrb");
+        println("\tasla");
+        println("\tsbcb #0");
+        println("\ttba");
         return;
+      }
+      if (val > 4) {
+        println("; asrd %d",(int)val);
+      }
+
+      switch(val) {
       case 7:   // 10cyc, 6bytes
         println("\taslb");
         println("\trola");
@@ -949,25 +967,43 @@ void gen_shr(Type *ty, uint64_t val)
         println("\tsbca #0");
         println("\tsba");
         return;
-      // https://www.zukeran.org/shin/d/2024/12/30/6800-programing-11/
-      case 8:   // 10cyc,  5bytes.
-      case 9:   // 12cyc,  6bytes
-      case 10:  // 14cyc,  7bytes
-      case 11:  // 16cyc,  8bytes
-      case 12:  // 18cyc,  9bytes
-      case 13:  // 20cyc,  10bytes
-      {
-        char *label = new_jump_label();
-        println("\ttab");
-        println("\tbpl %s",label);
-        println("\tdeca");
-        println("%s:",label);
-        println("\tsba");
+
+      case 8:   // 8cyc,  6bytes
+      case 9:   // 10cyc, 7bytes
+      case 10:  // 12cyc, 8bytes
+      case 11:  // 14cyc, 9bytes
+      case 12:  // 16cyc, 10bytes
+        if (opt('O','s')) {   // -1 byte, +2cyc if negative
+          // https://www.zukeran.org/shin/d/2024/12/30/6800-programing-11/
+          char *label = new_jump_label();
+          println("\ttab");
+          println("\tbpl %s",label);
+          println("\tdeca");
+          println("%s:",label);
+          println("\tsba");
+        }else{
+          println("\ttab");
+          println("\tasla");
+          println("\tldaa #0");
+          println("\tsbca #0");
+        }
         for (int i=8; i<val; i++) {
           println("\tasrb");
         }
         return;
-      }
+
+      case 13:  // 18cyc, 10bytes
+        println("\tclrb");
+        println("\tasla");
+        println("\tsbcb #0");
+        println("\tasla");
+        println("\trolb");
+        println("\tasla");
+        println("\ttba");
+        println("\trolb");
+        println("\tasra");
+        return;
+
       case 14:  // 12cyc, 7bytes
         println("\tclrb");
         println("\tasla");
@@ -976,12 +1012,10 @@ void gen_shr(Type *ty, uint64_t val)
         println("\ttba");
         println("\trolb");
         return;
-      case 15:  // 8cyc,  5bytes
-        println("\tclrb");
-        println("\tasla");
-        println("\tsbcb #0");
-        println("\ttba");
-        return;
+      }
+      for (int i=0; i<val; i++) {   // 4*n cyc, 2*n bytes
+        println("\tasra");
+        println("\trorb");
       }
     }
     return;
