@@ -346,25 +346,28 @@ static int node_cost(Node *node)
   return 2000;
 }
 
+static Node *optimize_expr_sub(Node *node);
+static Node *optimize_condition_sub(Node *node);
+
 static Node *optimize_lr(Node *node)
 {
-  node->lhs = optimize_expr(node->lhs);
-  node->rhs = optimize_expr(node->rhs);
+  node->lhs = optimize_expr_sub(node->lhs);
+  node->rhs = optimize_expr_sub(node->rhs);
 
   return node;
 }
 
 static Node *optimize_l(Node *node)
 {
-  node->lhs = optimize_expr(node->lhs);
+  node->lhs = optimize_expr_sub(node->lhs);
 
   return node;
 }
 
 static Node *optimize_lr_swap(Node *node)
 {
-  node->lhs = optimize_expr(node->lhs);
-  node->rhs = optimize_expr(node->rhs);
+  node->lhs = optimize_expr_sub(node->lhs);
+  node->rhs = optimize_expr_sub(node->rhs);
 
   if (node_cost(node->lhs) < node_cost(node->rhs)) {
     return swap_lr(node);
@@ -391,11 +394,11 @@ Node *optimize_const_expr(Node *node)
 Node *optimize_args(Node *args)
 {
   if (!args->next) {
-    return optimize_expr(args);
+    return optimize_expr_sub(args);
   }
   Node *new;
 
-  new = optimize_expr(args);
+  new = optimize_expr_sub(args);
   new->next = optimize_args(args->next);
   return new;
 }
@@ -561,13 +564,12 @@ static Node *new_comma_num(Node *node, int64_t val)
   return node;
 }
 
-Node *optimize_expr(Node *node)
+static Node *optimize_expr_sub(Node *node)
 {
   int64_t val;
   double fval;
 
   if (!node) return node;
-  if (!opt_foptimize) return node;
 
   node = optimize_const_expr(node);
 
@@ -601,11 +603,11 @@ Node *optimize_expr(Node *node)
     return optimize_l(node);
 
   case ND_DEREF:
-    node->lhs = optimize_expr(node->lhs);
+    node->lhs = optimize_expr_sub(node->lhs);
     return node;
 
   case ND_ADDR:
-    node->lhs = optimize_expr(node->lhs);
+    node->lhs = optimize_expr_sub(node->lhs);
     if (node->lhs->kind == ND_DEREF) {
 
       Node *lhs = node->lhs->lhs;
@@ -657,10 +659,10 @@ Node *optimize_expr(Node *node)
 
   case ND_CAST: {
     if (node->ty->kind == TY_VOID) {
-      node->lhs = optimize_expr(node->lhs);
+      node->lhs = optimize_expr_sub(node->lhs);
       return node;
     }
-    node->lhs = optimize_expr(node->lhs);
+    node->lhs = optimize_expr_sub(node->lhs);
 
     if (node->lhs->kind == ND_CAST) {
       if (node->ty->kind == TY_PTR
@@ -674,7 +676,7 @@ Node *optimize_expr(Node *node)
       case ND_LOGOR:
       case ND_NOT:
         node->lhs->ty = node->ty;
-        return optimize_expr(node->lhs);
+        return optimize_expr_sub(node->lhs);
       }
     }
 
@@ -736,7 +738,7 @@ Node *optimize_expr(Node *node)
         node->lhs->lhs = new_cast(node->lhs->lhs,node->ty);
       }
       node->lhs->ty = node->ty;
-      return optimize_expr(node->lhs);
+      return optimize_expr_sub(node->lhs);
     }
     if (node->ty->kind == TY_CHAR
     &&  is_integer(node->lhs->ty)
@@ -749,7 +751,7 @@ Node *optimize_expr(Node *node)
       node->lhs->lhs = new_cast(skip_byte_to_int(node->lhs->lhs), node->ty);
       node->lhs->rhs = new_cast(skip_byte_to_int(node->lhs->rhs), node->ty);
       node->lhs->ty = node->ty;
-      return optimize_expr(node->lhs);
+      return optimize_expr_sub(node->lhs);
     }
     if (node->ty->kind == TY_CHAR
     &&  node->lhs->kind == ND_DIV
@@ -780,7 +782,7 @@ Node *optimize_expr(Node *node)
           node->lhs->rhs = new_cast(node->lhs->rhs,ty_char);
         }
         node->lhs->ty = node->ty;
-        return optimize_expr(node->lhs);
+        return optimize_expr_sub(node->lhs);
       }
     }
 
@@ -794,15 +796,15 @@ Node *optimize_expr(Node *node)
         node->lhs->lhs = new_cast(node->lhs->lhs,node->ty);
         node->lhs->rhs = new_cast(node->lhs->rhs,node->ty);
         node->lhs->ty = node->ty;
-        return optimize_expr(node->lhs);
+        return optimize_expr_sub(node->lhs);
       }
     }
 
     if (node->ty->kind == TY_CHAR
     &&  node->lhs->kind == ND_COND) {
       node->lhs->ty = node->ty;
-      node->lhs->then = optimize_expr(new_cast(node->lhs->then,node->ty));
-      node->lhs->els  = optimize_expr(new_cast(node->lhs->els ,node->ty));
+      node->lhs->then = optimize_expr_sub(new_cast(node->lhs->then,node->ty));
+      node->lhs->els  = optimize_expr_sub(new_cast(node->lhs->els ,node->ty));
       return node->lhs;
     }
 
@@ -822,13 +824,13 @@ Node *optimize_expr(Node *node)
     return node;
 
   case ND_COND:
-    node->cond = optimize_condition(node->cond);
-    node->then = optimize_expr(node->then);
-    node->els  = optimize_expr(node->els);
+    node->cond = optimize_condition_sub(node->cond);
+    node->then = optimize_expr_sub(node->then);
+    node->els  = optimize_expr_sub(node->els);
     return node;
 
   case ND_FUNCALL:
-    node->lhs = optimize_expr(node->lhs);
+    node->lhs = optimize_expr_sub(node->lhs);
     Node *top = new_num(0,node->tok);
     top->next = node->args;
     node->args = optimize_args(top)->next;
@@ -838,19 +840,19 @@ Node *optimize_expr(Node *node)
     return node;
 
   case ND_NOT: {
-    node->lhs = optimize_expr(node->lhs);
+    node->lhs = optimize_expr_sub(node->lhs);
     node->lhs = skip_integral_promotion(node->lhs);
 
     if (can_negate_compare(node->lhs)) {
       node->kind = negate_kind(node->lhs->kind);
       node->rhs  = node->lhs->rhs;
       node->lhs  = node->lhs->lhs; // must be last
-      return optimize_expr(node);
+      return optimize_expr_sub(node);
     }
 
     if (node->lhs->kind == ND_NOT) {
       Node *new = new_cast(new_cast(node->lhs->lhs, ty_bool), node->ty);
-      return optimize_expr(new);
+      return optimize_expr_sub(new);
     }
 
     if (is_integer_constant(node->lhs,&val)) {
@@ -868,7 +870,7 @@ Node *optimize_expr(Node *node)
     Node *new = optimize_demorgan(node->lhs);
     if (new) {
       new->ty = node->ty;
-      return optimize_expr(new);
+      return optimize_expr_sub(new);
     }
 
     if (opt('O','s') && is_integer_or_ptr(node->lhs->ty)) {  // Smaller, but slower
@@ -905,7 +907,7 @@ Node *optimize_expr(Node *node)
         return new;
       }else{
         // C99 6.5.13p3: && yields int 0 or 1 (6.3.1.2: scalar to _Bool)
-        return optimize_expr(new_cast(new_cast(node->rhs,ty_bool),node->ty));
+        return optimize_expr_sub(new_cast(new_cast(node->rhs,ty_bool),node->ty));
       }
     }
 
@@ -926,7 +928,7 @@ Node *optimize_expr(Node *node)
         new->ty = node->ty;
         return new;
       }else{
-        return optimize_expr(new_cast(new_cast(node->rhs,ty_bool),node->ty));
+        return optimize_expr_sub(new_cast(new_cast(node->rhs,ty_bool),node->ty));
       }
     }
     return optimize_const_expr(node);
@@ -946,7 +948,7 @@ Node *optimize_expr(Node *node)
       new->ty  = ty_uchar;
       new->lhs->ty = ty_uchar;
       new->rhs->ty = ty_uchar;
-      return optimize_expr(new_cast(new,node->ty));
+      return optimize_expr_sub(new_cast(new,node->ty));
     }
     if (is_integer_constant(node->lhs,&val)
     &&  is_integer_constant(node->rhs,&val2)) {
@@ -998,7 +1000,7 @@ Node *optimize_expr(Node *node)
       new->lhs->rhs = new_num(-val,node->tok);
       new->lhs->rhs->ty = node->lhs->rhs->ty;
 
-      return optimize_expr(new);
+      return optimize_expr_sub(new);
     }
     // (+ arr (ND_CAST int (- V C))) -> (+ arr (ND_CAST int (+ V -C)))
     if (is_global_array(node->rhs)
@@ -1014,7 +1016,7 @@ Node *optimize_expr(Node *node)
       new->lhs->lhs->rhs = new_num(-val,node->tok);
       new->lhs->lhs->rhs->ty = node->lhs->lhs->rhs->ty;
 
-      return optimize_expr(new);
+      return optimize_expr_sub(new);
     }
     return node;
   }
@@ -1039,7 +1041,7 @@ Node *optimize_expr(Node *node)
       new->rhs = new_num(fit_to_type((uint64_t)val*val2,node->ty), node->tok);
       new->rhs->ty = node->ty;
 
-      return optimize_expr(new);
+      return optimize_expr_sub(new);
     }
 
     //  arr[i+1]:  (x ± c1) * c2 -> x * c2 ± c1 * c2
@@ -1067,7 +1069,7 @@ Node *optimize_expr(Node *node)
       new->rhs  = new_num(exact_log2(val),node->rhs->tok);
       new->rhs->ty = ty_uchar;
 
-      return optimize_expr(new);
+      return optimize_expr_sub(new);
     }
 
     return node;
@@ -1092,7 +1094,7 @@ Node *optimize_expr(Node *node)
       new->kind = ND_SHR;
       new->rhs  = new_num(exact_log2(val),node->rhs->tok);
       new->rhs->ty = ty_uchar;
-      return optimize_expr(new);
+      return optimize_expr_sub(new);
     }
 
     // unsigned x % 2**n -> x & (2**n -1)
@@ -1105,7 +1107,7 @@ Node *optimize_expr(Node *node)
       new->kind = ND_BITAND;
       new->rhs  = new_num(val-1,node->rhs->tok);
       new->rhs->ty = node->rhs->ty;
-      return optimize_expr(new);
+      return optimize_expr_sub(new);
     }
 
     if (node->kind == ND_MOD
@@ -1117,7 +1119,7 @@ Node *optimize_expr(Node *node)
       new->ty  = ty_uchar;
       new->lhs = new_cast(node->lhs,ty_uchar);
       new->rhs = new_cast(node->rhs,ty_uchar);
-      return optimize_expr(new_cast(new,node->ty));
+      return optimize_expr_sub(new_cast(new,node->ty));
     }
 
     if (node->kind == ND_MOD
@@ -1131,7 +1133,7 @@ Node *optimize_expr(Node *node)
       new->lhs = new_cast(node->lhs,ty_char);
       new->rhs = new_cast(node->rhs,ty_char);
 
-      return optimize_expr(new_cast(new,node->ty));
+      return optimize_expr_sub(new_cast(new,node->ty));
     }
 
     if (node->kind == ND_DIV
@@ -1143,7 +1145,7 @@ Node *optimize_expr(Node *node)
       new->lhs = new_cast(node->lhs,ty_uchar);
       new->rhs = new_cast(node->rhs,ty_uchar);
 
-      return optimize_expr(new_cast(new,node->ty));
+      return optimize_expr_sub(new_cast(new,node->ty));
     }
 
     if (node->kind == ND_DIV
@@ -1156,7 +1158,7 @@ Node *optimize_expr(Node *node)
       new->lhs = new_cast(node->lhs,ty_uchar);
       new->rhs = new_cast(node->rhs,ty_uchar);
 
-      return optimize_expr(new_cast(new,node->ty));
+      return optimize_expr_sub(new_cast(new,node->ty));
     }
 
     return node;
@@ -1174,7 +1176,7 @@ Node *optimize_expr(Node *node)
       new->ty  = ty_uchar;
       new->lhs = new_cast(node->lhs,ty_uchar);
       new->rhs = new_cast(node->rhs,ty_uchar);
-      return optimize_expr(new_cast(new,node->ty));
+      return optimize_expr_sub(new_cast(new,node->ty));
     }
 
     node = optimize_bitop_integral_promotion(node);
@@ -1188,7 +1190,7 @@ Node *optimize_expr(Node *node)
       new->ty  = ty_uchar;
       new->lhs = new_cast(node->lhs,ty_uchar);
       new->rhs = new_cast(node->rhs,ty_uchar);
-      return optimize_expr(new_cast(new,node->ty));
+      return optimize_expr_sub(new_cast(new,node->ty));
     }
     return node;
   }
@@ -1203,7 +1205,7 @@ Node *optimize_expr(Node *node)
       new->ty  = ty_uchar;
       new->lhs = new_cast(node->lhs,ty_uchar);
       new->rhs = new_cast(node->rhs,ty_uchar);
-      return optimize_expr(new_cast(new,node->ty));
+      return optimize_expr_sub(new_cast(new,node->ty));
     }
     return optimize_bitop_integral_promotion(node);
 
@@ -1347,7 +1349,7 @@ Node *optimize_expr(Node *node)
         new->ty = ty_uchar;
         new->lhs = new_copy(node->lhs);
         new->lhs->ty = ty_uchar;
-        return optimize_expr(new_cast(new,node->ty));
+        return optimize_expr_sub(new_cast(new,node->ty));
       }
     }
 
@@ -1505,12 +1507,11 @@ static Node *optimize_range_condition(Node *node)
   return swap_lr(node);
 }
 
-Node *optimize_condition(Node *node)
+static Node *optimize_condition_sub(Node *node)
 {
   int64_t val;
 
   if (!node) return node;
-  if (!opt_foptimize) return node;
 
   switch (node->kind) {
   case ND_NEG:
@@ -1530,13 +1531,13 @@ Node *optimize_condition(Node *node)
     break;
   }
 
-  node = optimize_expr(node);
+  node = optimize_expr_sub(node);
 
   switch (node->kind) {
   case ND_LOGAND:
   case ND_LOGOR:
-    node->lhs = optimize_condition(node->lhs);
-    node->rhs = optimize_condition(node->rhs);
+    node->lhs = optimize_condition_sub(node->lhs);
+    node->rhs = optimize_condition_sub(node->rhs);
     return optimize_range_condition(node);
   }
 
@@ -1554,7 +1555,7 @@ Node *optimize_condition(Node *node)
 
   // !!x -> x
   if (node->kind == ND_NOT && node->lhs->kind == ND_NOT) {
-    node = optimize_condition(node->lhs->lhs);
+    node = optimize_condition_sub(node->lhs->lhs);
   }
 
   // x==0 -> !x
@@ -1563,7 +1564,7 @@ Node *optimize_condition(Node *node)
   &&  is_integer_constant(node->rhs,&val)
   &&  val==0 ) {
     Token *tok = node->tok;
-    node = optimize_condition(node->lhs);
+    node = optimize_condition_sub(node->lhs);
     if (node->kind == ND_NOT) {
       node = node->lhs;       // !!x -> x
     }else{
@@ -1577,12 +1578,12 @@ Node *optimize_condition(Node *node)
   &&  is_integer_or_ptr(node->lhs->ty)
   &&  is_integer_constant(node->rhs,&val)
   &&  val==0 ) {
-    node = optimize_condition(node->lhs);
+    node = optimize_condition_sub(node->lhs);
   }
 
   if (node->kind == ND_CAST
   &&  node->ty->kind == TY_BOOL) {
-    node = optimize_condition(node->lhs);
+    node = optimize_condition_sub(node->lhs);
   }
 
   if (node->kind == ND_CAST
@@ -1593,6 +1594,101 @@ Node *optimize_condition(Node *node)
   }
 
   return node;
+}
+
+static bool has_bitfield(Node *node)
+{
+  if (!node) return false;
+
+  switch (node->kind) {
+  case ND_NULL_EXPR:
+  case ND_NUM:
+  case ND_VAR:
+  case ND_VLA_PTR:
+  case ND_LABEL_VAL:
+  case ND_MEMZERO:
+  case ND_BULKINIT:
+    return false;
+
+  case ND_MEMBER:
+    return is_bitfield(node) || has_bitfield(node->lhs);
+
+  case ND_NEG:
+  case ND_NOT:
+  case ND_BITNOT:
+  case ND_CAST:
+  case ND_ADDR:
+  case ND_DEREF:
+    return has_bitfield(node->lhs);
+
+  case ND_ADD:
+  case ND_SUB:
+  case ND_MUL:
+  case ND_DIV:
+  case ND_MOD:
+  case ND_BITAND:
+  case ND_BITOR:
+  case ND_BITXOR:
+  case ND_SHL:
+  case ND_SHR:
+  case ND_EQ:
+  case ND_NE:
+  case ND_LT:
+  case ND_LE:
+  case ND_GT:
+  case ND_GE:
+  case ND_LOGAND:
+  case ND_LOGOR:
+  case ND_COMMA:
+  case ND_COMPLIT:
+  case ND_ASSIGN:
+  case ND_PRE_INCDEC:
+  case ND_POST_INCDEC:
+  case ND_ADDEQ:
+  case ND_SUBEQ:
+  case ND_MULEQ:
+  case ND_DIVEQ:
+  case ND_MODEQ:
+  case ND_ANDEQ:
+  case ND_OREQ:
+  case ND_XOREQ:
+  case ND_SHLEQ:
+  case ND_SHREQ:
+    return has_bitfield(node->lhs) || has_bitfield(node->rhs);
+
+  case ND_COND:
+    return has_bitfield(node->cond)
+        || has_bitfield(node->then)
+        || has_bitfield(node->els);
+
+  case ND_FUNCALL:
+    if (has_bitfield(node->lhs)) return true;
+    for (Node *arg = node->args; arg; arg = arg->next) {
+      if (has_bitfield(arg)) return true;
+    }
+    return false;
+  }
+
+  // ND_STMT_EXPR and unknown nodes
+  return true;
+}
+
+Node *optimize_expr(Node *node)
+{
+  if (!node) return node;
+  if (!opt_foptimize) return node;
+  if (has_bitfield(node)) return node;
+
+  return optimize_expr_sub(node);
+}
+
+Node *optimize_condition(Node *node)
+{
+  if (!node) return node;
+  if (!opt_foptimize) return node;
+  if (has_bitfield(node)) return node;
+
+  return optimize_condition_sub(node);
 }
 
 Obj *optimize(Obj *prog)
