@@ -20,9 +20,9 @@
 ;	entry:	@long = x, c[0..n], n>=1
 ;	exit:	@long = r;
 ;
-	.setcpu 6800
-	.export ___polyf
-
+	.setcpu	6800
+	.export	___polyf
+;
 	.data
 __polyx:
 	.word	0
@@ -31,7 +31,7 @@ __polyc:
 	.word	0
 __polyn:
 	.byte	0
-
+;
 	.code
 ___polyf:
 	tsx
@@ -49,7 +49,7 @@ ___polyf:
 ;
 	ldx	__polyc
 	jsr	__mulf32x
-	bra	__polyadd	; c[0] * @long
+	bra	__polyadd		; c[0] * @long
 ;
 __polyloop:
 	ldx	#__polyx

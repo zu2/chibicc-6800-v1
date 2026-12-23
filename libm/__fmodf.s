@@ -14,24 +14,22 @@
 ;
 	.zp
 	.data
-	.export _fmodf
+	.export	_fmodf
 ;
 	.data
-;__zin:	.blkb	1	; TOS & @long are Zero? Inf? NaN?
 ;__exp:  .blkb   1
-__expdiff:.blkb	1	; high half of @long's exp - TOS's exp
-__expnew:.word	2	; new exp
+__expdiff:.blkb	1			; high half of @long's exp - TOS's exp
+__expnew:.word	2			; new exp
 ;
-__tos_p:.blkb	2	; points to TOS
+__tos_p:.blkb	2			; points to TOS
 ;
 	.code
 ;
-;	@long = @long % TOS
+;	@long = fmodf(@long,TOS)
 ;
 _fmodf:
 	tsx
 	jsr	__setup_zin
-;	ldab	__zin
 	bitb	#$3F			; TOS or @long is NaN,Inf,0.0 ?
 	beq	__fmodf_01		; No, do normal calculation
 ;
@@ -40,23 +38,19 @@ _fmodf:
 ;
 	bitb	#$04			; @long is Inf ?
 	bne	__fmodf_NaN		; Yes, Inf%any returns NaN
-;	bitb	#$08			; TOS is Inf?
-;	bne	__fmodf32_s15		; Yes, return num(@long) it self.
 ;
 	bitb	#$20			; TOS is 0.0 ?
-	bne	__fmodf_NaN		; Yes, any/0.0 return NaN
-;	bitb	#$10			; @long==0.0 ?
-;	beq	__fmodf32_s15		; No,  0.0%any returns 0.0 it self.
-__fmodf32_s15:
-	rts				; returns num(@long) it self.
+	bne	__fmodf_NaN		; Yes, any%0.0 returns NaN
+__fmodf32_s15:				; TOS is Inf or @long == 0.0
+	rts				; return @long
 __fmodf_NaN:
 	jmp	__f32NaN
 ;
 __fmodf_01:
-	ldab	@long			; sign of fmod(x,y) same as the x
+	ldab	@long			; sign of result = sign of @long
 	tba
 	andb	#$7F			; @long = fabsf(@long)
-	stab	@long	
+	stab	@long
 	anda	#$80
 	staa	__sign
 ;
@@ -66,11 +60,11 @@ __fmodf_01:
 	stab	2,x
 ;
 	jsr	__cmpf32_x2		; @long == TOS?
-	beq	__fmodf_zeros		; return 0.0, sign: same as the @long
+	beq	__fmodf_zeros		; return 0.0, sign saved in __sign
 	tstb				; @long < TOS? (b=$FF?)
 	bpl	__fmodf_02
 ;
-	ldab	__sign			; Yes, return x (@long) it self
+	ldab	__sign			; Yes, restore sign and return @long
 	orab	@long
 	stab	@long
 	rts
@@ -78,82 +72,82 @@ __fmodf_01:
 __fmodf_zeros:
 	jmp	__f32Zeros
 ;
-__fmodf_02:                             ; Here, fabsf(@long)>fabsf(TOS)
+__fmodf_02:				; Here, fabsf(@long)>fabsf(TOS)
 ;
 ;	@long = mx * 2^(ex-23), TOS = my * 2^(ey-23), mx and my are 24 bit
 ;	@long % TOS = (mx * 2^(ex-ey) % my) * 2^(ey-23), exact
 ;
-        tsx
-        inx
-        inx
-        stx     __tos_p                 ; save TOS's address
-        jsr     __adj_subnormal         ; do normalize,AccAB = unbiased exp
-        stab    __expnew+1
-        staa    __expnew
+	tsx
+	inx
+	inx
+	stx	__tos_p			; save TOS's address
+	jsr	__adj_subnormal		; do normalize,AccAB = unbiased exp
+	stab	__expnew+1
+	staa	__expnew
 ;
-        ldx     #long
-        jsr     __adj_subnormal
-        subb    __expnew+1
-        sbca    __expnew                ; expdiff = long's exp - TOS's exp
-        staa    __expdiff
+	ldx	#long
+	jsr	__adj_subnormal
+	subb	__expnew+1
+	sbca	__expnew		; expdiff = long's exp - TOS's exp
+	staa	__expdiff
 ;
-        clr     long
-        ldx     __tos_p
-        incb
-        inc     __expdiff
-        bra     __fmodf_cmp
+	clr	long
+	ldx	__tos_p
+	incb
+	inc	__expdiff
+	bra	__fmodf_cmp
 ;
 ;	r < 2*my, r -= my if r >= my
 ;
 __fmodf_shift:
-        asl     long+3
-        rol     long+2
-        rol     long+1
-        bcs     __fmodf_sub             ; r >= 2^24 > my
+	asl	long+3
+	rol	long+2
+	rol	long+1
+	bcs	__fmodf_sub		; r >= 2^24 > my
 __fmodf_cmp:
-        ldaa    @long+1
-        cmpa    1,x
-        bhi     __fmodf_sub
-        bcs     __fmodf_keep
-        ldaa    @long+2
-        cmpa    2,x
-        bhi     __fmodf_sub
-        bcs     __fmodf_keep
-        ldaa    @long+3
-        cmpa    3,x
-        bcs     __fmodf_keep
+	ldaa	@long+1
+	cmpa	1,x
+	bhi	__fmodf_sub
+	bcs	__fmodf_keep
+	ldaa	@long+2
+	cmpa	2,x
+	bhi	__fmodf_sub
+	bcs	__fmodf_keep
+	ldaa	@long+3
+	cmpa	3,x
+	bcs	__fmodf_keep
 __fmodf_sub:
-        ldaa    @long+3
-        suba    3,x
-        staa    @long+3
-        ldaa    @long+2
-        sbca    2,x
-        staa    @long+2
-        ldaa    @long+1
-        sbca    1,x
-        staa    @long+1
+	ldaa	@long+3
+	suba	3,x
+	staa	@long+3
+	ldaa	@long+2
+	sbca	2,x
+	staa	@long+2
+	ldaa	@long+1
+	sbca	1,x
+	staa	@long+1
 __fmodf_keep:
-        decb
-        bne     __fmodf_shift
-        dec     __expdiff
-        bne     __fmodf_shift
+	decb
+	bne	__fmodf_shift
+	dec	__expdiff
+	bne	__fmodf_shift
 ;
 ;__fmodf_rem:
 	ldab	@long+1
 	ldx	@long+2			; mod==0?
 	bne	__fmodf_ne
 	tstb
-	jeq	__fmodf_zeros           ; mod=0, return 0.0 with sign
+	jeq	__fmodf_zeros		; mod=0, return 0.0 with sign
 ;
 __fmodf_ne:
-	stx	@long+1		; r <<= 8
+	stx	@long+1			; r <<= 8
 	stab	@long
 	clr	long+3
 ;
 	ldab	__expnew+1
 	ldaa	__expnew
 	tst	long
-	bmi	__fmodf_04		; MSB==1 needn't shitft
+	bmi	__fmodf_04		; MSB==1 needn't shift
 ;
 __fmodf32_0301:
 	subb	#1			; exp--
@@ -189,7 +183,7 @@ __fmodf_05:
 __fmodf_20:
 	ldab	__expnew+1
 ;
-__fmodf32_done:				; here, AccB = expnew-shift(normalized)
+__fmodf32_done:				; AccB = exp (normal), -127 (subnormal)
 	addb	#127			; add bias
 	tba
 	ldab	@long+2			; @long >> 8

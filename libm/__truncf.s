@@ -13,12 +13,11 @@
 ;	Support:	+0.0, -0.0, subnormal, +Inf, -Inf, NaN
 ;	Exceptions:	not supported
 ;
-        .export	_truncf
-        .data
-        .code
+	.export	_truncf
+	.data
+	.code
 ;
-;       @long = truncf(@long)
-;               parameter passed by @long
+;	@long = truncf(@long)
 ;
 ;
 _truncf:

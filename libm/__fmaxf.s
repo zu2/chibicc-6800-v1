@@ -17,12 +17,15 @@
 ;
 	.data
 __max_or_min:
-	.byte	0	; max:$7F, min:$80
+	.byte	0			; max:$7F, min:$80
 ;
 	.code
 ;
-;	fmaxf(x,y)
-;	  return (x>y)? x: y;
+;	@long = fminf(@long,TOS)
+;	@long = fmaxf(@long,TOS)
+;		fminf(+0.0,-0.0) = -0.0
+;		fmaxf(+0.0,-0.0) = +0.0
+;
 _fminf:
 	ldab	#$80
 	stab	__max_or_min
@@ -33,9 +36,9 @@ _fmaxf:
 __fmaxmin_common:
 	tsx
 	jsr	__setup_zin		; TOS & @long is zero/Inf/NaN?
-	andb	#$03			; x or y is NaN ?
+	andb	#$03			; @long or TOS is NaN ?
 	beq	__fmaxmin_not_NaN	; not NaN
-	cmpb	#$03			; x and y is NaN ?
+	cmpb	#$03			; @long and TOS are NaN ?
 	jeq	__f32NaN		; return NaN
 	cmpb	#$01			; @long is NaN ?
 	beq	__fmaxmin_ret_tos	; yes, return TOS
@@ -55,7 +58,7 @@ __fmaxmin_ret:
 	rts
 ;
 __fmaxmin_not_NaN:
-	tsx				; __setup_zin leaves IX on long
+	tsx				; __setup_zin destroys IX
 	ldaa	__max_or_min
 	bmi	__fmin_comp
 ;__fmax_comp:

@@ -13,13 +13,12 @@
 ;	Support:	+0.0, -0.0, subnormal, +Inf, -Inf, NaN
 ;	Exceptions:	not supported
 ;
-        .export	_roundf
-        .data
+	.export	_roundf
+	.data
 ;
-        .code
+	.code
 ;
-;       @long = roundf(@long)
-;               parameter passed by @long
+;	@long = roundf(@long)
 ;
 _roundf:
 	jsr	__get_lexp_sign		; AccB = exp (biased)

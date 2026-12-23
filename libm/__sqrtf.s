@@ -13,49 +13,49 @@
 ;	Support:	+0.0, -0.0, subnormal, +Inf, -Inf, NaN
 ;	Exceptions:	not supported
 ;
-	.export _sqrtf
+	.export	_sqrtf
 	.data
-__exp:	.byte	0		; exp
-__r:	.byte	0,0,0		; bit mask
-__s:	.byte	0,0,0,0		; twice the partial sqrt_mantissa
-__t:	.byte	0,0		; trial
+__exp:	.byte	0			; exp
+__r:	.byte	0,0,0			; bit mask
+__s:	.byte	0,0,0,0			; twice the partial sqrt_mantissa
+__t:	.byte	0,0			; trial
 ;
 	.code
 ;
 ;	@long = sqrtf(@long)
 ;
 _sqrtf:
-	jsr	__f32isNaNorInf	; @long is NaN or Inf? C:NaN, Z:Inf
-	bcs	__sqrtf_ret	; NaN, return @long
+	jsr	__f32isNaNorInf		; @long is NaN or Inf? C:NaN, Z:Inf
+	bcs	__sqrtf_ret		; NaN, return @long
 	bne	__sqrtf_01
-	ldab	@long		; Inf, check sign
-        bpl     __sqrtf_ret     ;   +Inf, return @long
+	ldab	@long			; Inf, check sign
+	bpl	__sqrtf_ret		;   +Inf, return @long
 __sqrtf_NaN:
-	jmp	__f32NaN	;   -Inf, return NaN
+	jmp	__f32NaN		;   -Inf, return NaN
 __sqrtf_ret:
 	rts
-
-__sqrtf_01:			; @long is not NaN and Inf
-	jsr	__f32iszero	; @long == 0.0?
-	beq	__sqrtf_ret	; Yes, return @long
-	ldab	@long		; @long < 0.0?
-	bmi	__sqrtf_NaN	; Yes, return NaN
+;
+__sqrtf_01:				; @long is not NaN and Inf
+	jsr	__f32iszero		; @long == 0.0?
+	beq	__sqrtf_ret		; Yes, return @long
+	ldab	@long			; @long < 0.0?
+	bmi	__sqrtf_NaN		; Yes, return NaN
 ;
 	ldaa	@long+1
 	asla
 	ldaa	#0
-	rolb			; now, AccB is exp
+	rolb				; now, AccB is exp
 ;
-	bne	__sqrtf_05	; not subnormal
+	bne	__sqrtf_05		; not subnormal
 ;
-	incb			; subnormal's exp = -126
+	incb				; subnormal's exp = -126
 __sqrtf_03:
 	subb	#1
 	sbca	#0
-        asl     long+3
-        rol     long+2
-        rol     long+1         ; mant <<= 1
-	bpl	__sqrtf_03	; loop until hidden bit==1
+	asl	long+3
+	rol	long+2
+	rol	long+1			; mant <<= 1
+	bpl	__sqrtf_03		; loop until hidden bit==1
 ;
 __sqrtf_05:
 	subb	#127
@@ -64,13 +64,13 @@ __sqrtf_05:
 ;__sqrtf_06:			; √(m*2^e) = √m * 2^(e/2) = √(m*2)* 2^((e-1)/2)
 	asra
 	rorb
-	stab	__exp		; After a right shift, result fits in one byte
+	stab	__exp			; -75 <= floor(e/2) <= 63
 ;
 ;	F = mantissa & $7fffff
 ;	even: 2F
 ;	odd:  4F + $1000000
 	ldaa	#0
-	rola			; e & 1
+	rola				; e & 1
 	asl	long+3
 	rol	long+2
 	rol	long+1
@@ -93,7 +93,7 @@ __sqrtf_10:
 ;	s % (4*r) = 0, t = s + r = s | r
 ;	1st loop: 8 bits
 __sqrtf_12:
-	asl	long+3		; @long << 1
+	asl	long+3			; @long << 1
 	rol	long+2
 	rol	long+1
 	rol	long
@@ -124,7 +124,7 @@ __sqrtf_15:
 ;
 ;	2nd loop: 16 bits
 __sqrtf_20:
-	asl	long+3		; @long << 1
+	asl	long+3			; @long << 1
 	rol	long+2
 	rol	long+1
 	rol	long
@@ -163,7 +163,7 @@ __sqrtf_20:
 	bra	__sqrtf_26
 ;
 __sqrtf_25:
-	stx	@long+2		; restore low 16 bits
+	stx	@long+2			; restore low 16 bits
 __sqrtf_26:
 	lsr	__r+1
 	ror	__r+2
@@ -173,18 +173,18 @@ __sqrtf_26:
 	ldab	__s+3
 	ldaa	__s+2
 ;
-	lsr	__s		; __s>>1
+	lsr	__s			; __s>>1
 	ror	__s+1
 	rora
 	rorb
 ;
-	lsr	__s		; __s>>1
+	lsr	__s			; __s>>1
 	ror	__s+1
 	rora
 	rorb
-	bcc	__sqrtf_32	; G==1?
+	bcc	__sqrtf_32		; G==1?
 ;
-	addb	#1		; yes, round up.
+	addb	#1			; yes, round up.
 	adca	#0
 	bcc	__sqrtf_32
 	inc	__s+1

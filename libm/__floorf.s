@@ -13,13 +13,12 @@
 ;	Support:	+0.0, -0.0, subnormal, +Inf, -Inf, NaN
 ;	Exceptions:	not supported
 ;
-        .export	_floorf
-        .data
+	.export	_floorf
+	.data
 ;
-        .code
+	.code
 ;
-;       @long = floor(@long)
-;               parameter passed by @long
+;	@long = floorf(@long)
 ;
 _floorf:
 	jsr	__get_lexp_sign		; AccB = exp (biased)

@@ -16,13 +16,13 @@ ___isintf:
 	ldab	@long
 	ldaa	@long+1
 	asla
-	rolb			; B = exp
+	rolb				; B = exp
 	cmpb	#255
-	beq	__isintf_no	; NaN, Inf
+	beq	__isintf_no		; NaN, Inf
 	subb	#127
-	bcs	__isintf_1	; |x| < 1
+	bcs	__isintf_1		; |x| < 1
 	cmpb	#7
-	bhi	__isintf_2	; |x| >= 256
+	bhi	__isintf_2		; |x| >= 256
 ;
 	ldx	@long+2
 	bne	__isintf_no

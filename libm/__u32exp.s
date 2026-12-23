@@ -42,7 +42,7 @@
 ;	}
 ;
 ;
-	.export ___u32exp
+	.export	___u32exp
 ;
 	.data
 __y:	.byte	0,0,0,0
@@ -50,15 +50,15 @@ __tmp:	.byte	0,0,0,0
 ;
 	.code
 ___u32exp:
-	ldx	#$4000		; y = 1 << 30
+	ldx	#$4000			; y = 1 << 30
 	stx	__y
 	ldx	#0
 	stx	__y+2
-	ldaa	#1		; i = 1
+	ldaa	#1			; i = 1
 	ldx	#__table
 ;
 loop:
-	ldab	@long		; z < table[i-1] ?
+	ldab	@long			; z < table[i-1] ?
 	cmpb	0,x
 	bne	cmp
 	ldab	@long+1
@@ -70,9 +70,9 @@ loop:
 	ldab	@long+3
 	cmpb	3,x
 cmp:
-	bcs	next		; if z < table[i-1], skip
+	bcs	next			; if z < table[i-1], skip
 ;
-	ldab	@long+3		; z -= table[i-1]
+	ldab	@long+3			; z -= table[i-1]
 	subb	3,x
 	stab	@long+3
 	ldab	@long+2
@@ -89,7 +89,7 @@ cmp:
 ;
 	psha
 	cmpa	#5
-	bcs	shsmall		; i = 1..4
+	bcs	shsmall			; i = 1..4
 	ldab	__y
 	stab	__tmp+1
 	ldab	__y+1
@@ -98,10 +98,10 @@ cmp:
 	stab	__tmp+3
 	clrb
 	suba	#8
-	bmi	shprep		; i = 5..7
-	bne	shloop		; i = 9..14
+	bmi	shprep			; i = 5..7
+	bne	shloop			; i = 9..14
 shdone:
-	ldaa	__y+3		; y += y >> i
+	ldaa	__y+3			; y += y >> i
 	adda	__tmp+3
 	staa	__y+3
 	ldaa	__y+2
@@ -142,7 +142,7 @@ shloop:
 	bra	shdone
 ;
 shprep:
-	ldab	__y+3		; ((0:y) << (8-i)) >> 8
+	ldab	__y+3			; ((0:y) << (8-i)) >> 8
 	stab	__tmp
 	clrb
 shleft:
@@ -156,7 +156,7 @@ shleft:
 	bra	shdone
 ;
 finish:
-	ldab	@long+3		; z < 2^16 after 14 steps
+	ldab	@long+3			; z < 2^16 after 14 steps
 	pshb
 	ldab	@long+2
 	pshb
@@ -180,16 +180,16 @@ finish:
 	asl	__tmp
 	rolb
 	rola
-	jsr	__mul16x16u_32	; @long = AccAB * TOS ; (u*z)
+	jsr	__mul16x16u_32		; @long = AccAB * TOS ; (u*z)
 ;
 	pula
 	pulb
-	clr	__tmp		; __tmp:AccAB = z + (@long >> 16)
+	clr	__tmp			; __tmp:AccAB = z + (@long >> 16)
 	addb	@long+1
 	adca	@long
 	rol	__tmp
 ;
-	addb	__y+3		; @long = y + __tmp:AccAB
+	addb	__y+3			; @long = y + __tmp:AccAB
 	stab	@long+3
 	adca	__y+2
 	staa	@long+2
@@ -201,7 +201,7 @@ finish:
 	stab	@long
 	rts
 ;
-
+;
 	.data
 __table:
 	.byte	$19,$f3,$23,$ed		; ln(1 + 2^-1)

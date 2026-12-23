@@ -13,12 +13,11 @@
 ;	Support:	+0.0, -0.0, subnormal, +Inf, -Inf, NaN
 ;	Exceptions:	not supported
 ;
-        .export	_ceilf
-        .code
+	.export	_ceilf
+	.code
 ;
-;       @long = ceil(@long)
-;               parameter passed by @long
-;               ceil(x) == -floor(-x)
+;	@long = ceilf(@long)
+;		ceilf(x) == -floorf(-x)
 ;
 _ceilf:
 	ldaa	@long

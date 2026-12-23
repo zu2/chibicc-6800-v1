@@ -15,7 +15,7 @@
 	.zp
 	.data
 	.code
-	.export _copysignf
+	.export	_copysignf
 ;
 ;	copy sign TOS -> @long
 ;

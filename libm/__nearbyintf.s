@@ -13,11 +13,10 @@
 ;	Support:	+0.0, -0.0, subnormal, +Inf, -Inf, NaN
 ;	Exceptions:	not supported
 ;
-        .export	_nearbyintf
-        .code
+	.export	_nearbyintf
+	.code
 ;
-;       @long = nearbyintf(@long)
-;               parameter passed by @long
+;	@long = nearbyintf(@long)
 ;
 ;
 _nearbyintf:

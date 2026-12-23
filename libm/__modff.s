@@ -17,13 +17,12 @@
 __maskp:.word	0
 ;__mask:.word	0
 ;	.word	0
-__frac:	.word	0	; frac_part
+__frac:	.word	0			; frac_part
 	.word	0
 __save:	.word	0
 	.word	0
 ;
 ;	@long = modff(@long,&int_part)
-;		parameter passed by @long
 ;
 ;	stack:
 ;	+2 &int_part
@@ -34,7 +33,7 @@ _modff:
 	bcs	__modff_NaN		; if NaN, int_part=@long, return @long
 ;
 	jsr	__get_lexp_sign		; __lexp = @long's exp, __sign = sign
-	subb	#127			; exp < 0 ?  ( x<1.0 ?)
+	subb	#127			; exp < 0 ? (fabsf(@long)<1.0f)
 	bcc	__modff_mask
 ;
 	tsx
@@ -75,9 +74,7 @@ __modff_make_mask:
 	stx	__frac+2
 	ldx	@long
 	stx	__frac
-;
-;	Extract integer part by masking out the fraction bits
-;
+;					; extract integer part
 	ldx	__save+2
 	stx	@long+2
 	ldx	__save
@@ -108,14 +105,14 @@ __modff_make_mask:
 	ldaa	__lexp
 ;
 __modff_norm_loop:
-	deca			; Use a negative value to simplify later calc.
+	deca				; exp--
 	asl	__frac+3
 	rol	__frac+2
 	rol	__frac+1
 	bpl	__modff_norm_loop
 ;
-; At this point, 104 <= A <= 126
-; The following lines are no longer needed
+;	104 <= AccA <= 126
+;	No subnormal fraction
 ;
 ;	cmpa	#127
 ;	bne	__modff_normal
@@ -129,7 +126,7 @@ __modff_norm_loop:
 ;	inca
 ;	bne	__modff_denormal_loop
 ;
-;	Now, AccA is new exp (if denormal, AccA==0)
+;	AccA = new exp
 ;
 ;	Reconstruct fractional float
 ;
@@ -147,5 +144,5 @@ __modff_norm_loop:
 	pulb
 	rorb
 	stab	@long+1
-	staa	@long;
+	staa	@long
 	rts

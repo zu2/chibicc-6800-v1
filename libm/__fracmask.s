@@ -19,13 +19,13 @@
 ;
 	.export	__fmsbmask
 	.export	__fracmask
-	.export __bit_fmask
-	.export __and_fmask
-	.export __and_not_fmask
+	.export	__bit_fmask
+	.export	__and_fmask
+	.export	__and_not_fmask
 ;
 	.code
 ;
-__fmsbmask:				; IX = msb_table[3*(B%8)+2-B/8]
+__fmsbmask:				; IX = &__msb_table[3*(B%8)+2-B/8]
 	pshb
 	andb	#7			; AccB %= 8
 	tba				; AccA = AccB*3
@@ -47,7 +47,7 @@ __fmsbmask:				; IX = msb_table[3*(B%8)+2-B/8]
 ;
 ;	make fractional part mask
 ;	AccB:0-23
-;	return	IX 
+;	return	IX
 ;		AccB==0	-> $7F FF FF
 ;		AccB==1	-> $3F FF FF
 ;		AccB==2	-> $1F FF FF
@@ -55,7 +55,7 @@ __fmsbmask:				; IX = msb_table[3*(B%8)+2-B/8]
 ;		AccB==22 ->$00 00 01
 ;		AccB==23 ->$00 00 00
 ;
-__fracmask:				; IX = frac_table[3*B]
+__fracmask:				; IX = &__frac_table[3*B]
 	tba				; AccA = AccB*3
 	aba
 	aba
@@ -77,7 +77,7 @@ __msb_table:
 	.byte	$00,$00,$04
 	.byte	$00,$00,$02
 	.byte	$00,$00,$01
-	.byte	$00,$00			; __fmsbmask reads 2 bytes past the last entry
+	.byte	$00,$00			; __fmsbmask(7): $01,$00,$00
 __frac_table:
 	.byte	$7F,$FF,$FF
 	.byte	$3F,$FF,$FF
@@ -144,7 +144,7 @@ __and_not_fmask:
 	andb	@long+2
 	stab	@long+2
 	ldab	2,x
-	comb	
+	comb
 	andb	@long+3
 	stab	@long+3
 	rts
