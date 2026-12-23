@@ -39,5 +39,18 @@ __nbintf_ret:
 ;
 __nbintf_ge1:				; fabsf(@long) >= 1.0f
 	jsr	__fracmask		; make mantissa mask
-	ldaa	__lexp
-	jmp	__add_even_trunc	; round to the nearest even integer
+;	exp == 127: exp LSB == hidden bit == 1
+	ldab	2,x			; fmask+1: integer LSB mask
+	addb	#1			; addb sets C, incb does not
+	andb	@long+3			; ANDB keeps C
+	bne	__nbintf_1
+	ldab	1,x
+	adcb	#0
+	andb	@long+2
+	bne	__nbintf_1
+	ldab	0,x
+	adcb	#0
+	andb	@long+1
+__nbintf_1:
+	negb				; C = integer LSB
+	jmp	__round_add		; nearest, ties to even

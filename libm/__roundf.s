@@ -14,6 +14,7 @@
 ;	Exceptions:	not supported
 ;
 	.export	_roundf
+	.export	__round_add
 	.data
 ;
 	.code
@@ -36,5 +37,31 @@ __round_ret:
 ;
 __round_ge1:				; fabsf(@long) >= 1.0f
 	jsr	__fracmask		; make mantissa mask
-	ldaa	__lexp
-	jmp	__add_half_trunc	; +0.5, then truncate
+	sec				; (fmask >> 1) + 1
+;
+;	1 <= abs(@long) < 2^23
+;	IX:	0-2,x = fmask
+;		3-5,x = fmask >> 1
+;	C:	1		(roundf)
+;		integer LSB	(nearbyintf)
+;	@long = (@long + (fmask >> 1) + C) & ~fmask
+;
+;	fmask = %1111
+;	C	add	carry to integer
+;	0	%0111	frac >  0.5
+;	1	%1000	frac >= 0.5
+;
+__round_add:
+	ldab	5,x
+	adcb	@long+3
+	stab	@long+3
+	ldab	4,x
+	adcb	@long+2
+	stab	@long+2
+	ldab	3,x
+	adcb	@long+1
+	stab	@long+1
+	bcc	__round_trunc
+	inc	long			; carry from exp LSB
+__round_trunc:
+	jmp	__and_not_fmask

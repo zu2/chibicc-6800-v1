@@ -15,7 +15,7 @@ OBJ =	__float.o __floatlib.o __floatconst.o \
 	log1pf.o log2f.o log10f.o \
 	expm1f.o exp2f.o exp10f.o \
 	__copysignf.o __nearbyintf.o __nextafterf.o \
-	__fracmask.o __get_lexp_sign.o __add_trunc.o \
+	__fracmask.o __get_lexp_sign.o \
 	__polyf.o __u32exp.o \
 	__rem_pio2f.o __reduce_pio2f.o
 
