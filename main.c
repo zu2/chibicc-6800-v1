@@ -919,7 +919,17 @@ static void cc1(void) {
 
 int can_copt(void)
 {
-  return access(copt_path,F_OK)==0 && access(copt_path,X_OK) == 0;
+  static bool warned;
+
+  if (access(copt_path,X_OK)==0) {
+    return 1;
+  }
+  if (!warned) {
+    fprintf(stderr,"warning: %s: %s\n",copt_path,strerror(errno));
+    warned = true;
+  }
+
+  return 0;
 }
 
 char *has_copt_rules(char *path, char *file)
