@@ -8,7 +8,7 @@ OBJ =	qsort.o printf.o _printf_float.o assert.o malloc.o strdup.o
 .s.o:
 	as6800 $<
 
-.c.o:	../chibicc
+%.o: %.c ../chibicc
 	../chibicc -O2 -B../ -I../include -c $<
 	../chibicc -O2 -B../ -I../include -S $<
 

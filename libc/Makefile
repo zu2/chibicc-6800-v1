@@ -41,7 +41,7 @@ OBJ =	__mul16x16.o __div16x16s.o __div16x16u.o __div16x16.o __mul8x8u.o __mul8x8
 	as6800 $<
 
 .c.o:
-	../chibicc -c $<
+	../chibicc -O2 -B../ -I../include -c $<
 
 libc.a: $(OBJ)
 	rm -f libc.a
