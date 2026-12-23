@@ -649,8 +649,10 @@ static Node *optimize_expr_sub(Node *node)
     //  optimize_stmt(n);
     return node;
 
-  case ND_COMMA:
-  case ND_COMPLIT: {
+  case ND_COMPLIT:
+    return node;
+
+  case ND_COMMA: {
     Node *new =  optimize_lr(node);
     new->lhs->retval_unused = true;
 
@@ -1654,7 +1656,6 @@ static bool has_bitfield(Node *node)
   case ND_LOGAND:
   case ND_LOGOR:
   case ND_COMMA:
-  case ND_COMPLIT:
   case ND_ASSIGN:
   case ND_PRE_INCDEC:
   case ND_POST_INCDEC:
@@ -1669,6 +1670,9 @@ static bool has_bitfield(Node *node)
   case ND_SHLEQ:
   case ND_SHREQ:
     return has_bitfield(node->lhs) || has_bitfield(node->rhs);
+
+  case ND_COMPLIT:
+    return has_bitfield(node->rhs);
 
   case ND_COND:
     return has_bitfield(node->cond)

@@ -997,8 +997,7 @@ static Node *declaration(Token **rest, Token *tok, Type *basety, VarAttr *attr) 
       var->align = attr->align;
 
     if (equal(tok, "=")) {
-      Node *expr = lvar_initializer(&tok, tok->next, var);
-      cur = cur->next = new_unary(ND_EXPR_STMT, expr, tok);
+      cur = cur->next = lvar_initializer(&tok, tok->next, var);
     }
 
     if (var->ty->size < 0)
@@ -1464,8 +1463,8 @@ static Node *init_desg_expr(InitDesg *desg, Token *tok) {
   return new_unary(ND_DEREF, new_add(lhs, rhs, tok), tok);
 }
 
-static Node *create_lvar_init(Initializer *init, Type *ty, InitDesg *desg, Token *tok, bool skip_zero) {
-
+static Node *create_lvar_init(Node *cur, Initializer *init, Type *ty,
+                              InitDesg *desg, Token *tok, bool skip_zero) {
   // ND_BULKINIT copies to bp + var->offset, so it cannot reach a subobject.
   if (ty->kind == TY_ARRAY && init->is_bulk_init && desg->var) {
     Obj *bulk_data = new_string_literal(init->bulk_data,desg->var->ty);
@@ -1474,44 +1473,43 @@ static Node *create_lvar_init(Initializer *init, Type *ty, InitDesg *desg, Token
     node->ty  = ty;
     node->var = desg->var;
     node->bulk_data = bulk_data;
-    return node;
+    cur->next = new_unary(ND_EXPR_STMT, node, tok);
+    return cur->next;
   }
+
   if (ty->kind == TY_ARRAY) {
-    Node *node = new_node(ND_NULL_EXPR, tok);
     for (int i = 0; i < ty->array_len; i++) {
       InitDesg desg2 = {desg, i};
-      Node *rhs = create_lvar_init(init->children[i], ty->base, &desg2, tok, skip_zero);
-      node = new_binary(ND_COMMA, node, rhs, tok);
+      cur = create_lvar_init(cur, init->children[i], ty->base, &desg2, tok, skip_zero);
     }
-    return node;
+    return cur;
   }
 
   if (ty->kind == TY_STRUCT && !init->expr) {
-    Node *node = new_node(ND_NULL_EXPR, tok);
-
     for (Member *mem = ty->members; mem; mem = mem->next) {
       InitDesg desg2 = {desg, 0, mem};
-      Node *rhs = create_lvar_init(init->children[mem->idx], mem->ty, &desg2, tok, skip_zero);
-      node = new_binary(ND_COMMA, node, rhs, tok);
+      cur = create_lvar_init(cur, init->children[mem->idx], mem->ty, &desg2, tok, skip_zero);
     }
-    return node;
+    return cur;
   }
 
   if (ty->kind == TY_UNION && !init->expr) {
     Member *mem = init->mem ? init->mem : ty->members;
     InitDesg desg2 = {desg, 0, mem};
-    return create_lvar_init(init->children[mem->idx], mem->ty, &desg2, tok, skip_zero);
+    return create_lvar_init(cur, init->children[mem->idx], mem->ty, &desg2, tok, skip_zero);
   }
 
-  if (!init->expr)
-    return new_node(ND_NULL_EXPR, tok);
+  if (!init->expr) return cur;
 
   if (skip_zero && is_integer_or_ptr(ty) && is_const_expr(init->expr)
-  &&  !is_flonum(init->expr->ty) && eval(init->expr) == 0)
-    return new_node(ND_NULL_EXPR, tok);
+  &&  !is_flonum(init->expr->ty) && eval(init->expr) == 0) {
+    return cur;
+  }
 
   Node *lhs = init_desg_expr(desg, tok);
-  return new_binary(ND_ASSIGN, lhs, init->expr, tok);
+  Node *expr = new_binary(ND_ASSIGN, lhs, init->expr, tok);
+  cur->next = new_unary(ND_EXPR_STMT, expr, tok);
+  return cur->next;
 }
 
 static bool is_fully_initialized(Initializer *init, Type *ty) {
@@ -1562,9 +1560,9 @@ static bool has_side_effect_init(Initializer *init, Type *ty) {
 
 // A variable definition with an initializer is a shorthand notation
 // for a variable definition followed by assignments. This function
-// generates assignment expressions for an initializer. For example,
+// generates a block of statements for an initializer. For example,
 // `int x[2][2] = {{6, 7}, {8, 9}}` is converted to the following
-// expressions:
+// statements:
 //
 //   x[0][0] = 6;
 //   x[0][1] = 7;
@@ -1587,14 +1585,20 @@ static Node *lvar_initializer(Token **rest, Token *tok, Obj *var) {
   }
 
   bool skip_zero = cleared && !has_side_effect_init(init, var->ty);
-  Node *rhs = create_lvar_init(init, var->ty, &desg, tok, skip_zero);
-  if (!cleared)
-    return rhs;
 
-  Node *lhs = new_node(ND_MEMZERO, tok);
-  lhs->lhs = new_var_node(var, tok);
+  Node head = {};
+  Node *cur = &head;
 
-  return new_binary(ND_COMMA, lhs, rhs, tok);
+  if (cleared) {
+    Node *expr = new_unary(ND_MEMZERO, new_var_node(var, tok), tok);
+    cur = cur->next = new_unary(ND_EXPR_STMT, expr, tok);
+  }
+
+  create_lvar_init(cur, init, var->ty, &desg, tok, skip_zero);
+
+  Node *node = new_node(ND_BLOCK, tok);
+  node->body = head.next;
+  return node;
 }
 
 static uint64_t read_buf(char *buf, int sz) {

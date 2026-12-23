@@ -1320,9 +1320,13 @@ static int gen_addr_off(Node *node)
     return gen_base_off(base, index, off);
   }
   case ND_COMMA:
-  case ND_COMPLIT:
     gen_expr(node->lhs);
     return gen_addr_off(node->rhs);
+
+  case ND_COMPLIT:
+    gen_stmt(node->lhs);
+    return gen_addr_off(node->rhs);
+
   case ND_FUNCALL:
     if (node->ret_buffer) {
       gen_expr(node);
@@ -5284,8 +5288,13 @@ void gen_expr(Node *node)
     }
     return;
   case ND_COMMA:
-  case ND_COMPLIT:
     gen_expr(node->lhs);
+    node->rhs->retval_unused = node->retval_unused;
+    gen_expr(node->rhs);
+    return;
+
+  case ND_COMPLIT:
+    gen_stmt(node->lhs);
     node->rhs->retval_unused = node->retval_unused;
     gen_expr(node->rhs);
     return;
