@@ -1,13 +1,16 @@
-;	MC6800 floating point arithmetic library
+;
+;	MC6800 floating point arithmetic library for chibicc
+;	Small code size and high speed
 ;
 ;	Copyright (c) 2025-2026 by ZUKERAN, shin
 ;	Released under the MIT license
 ;
 ;	https://github.com/zu2/chibicc-6800-v1?tab=License-1-ov-file#readme
 ;
-;
-;	+, -, *, / are correctly rounded to nearest, ties to even.
-;	Inf, NaN, +0.0, -0.0, and subnormals are handled correctly.
+;	Format:		IEEE 754 binary32
+;	+, -, *, /:	correctly rounded to nearest, ties to even
+;	Support:	+0.0, -0.0, subnormal, +Inf, -Inf, NaN
+;	Exceptions:	not supported
 ;
 ;	TODO:
 ;		Exception handling
