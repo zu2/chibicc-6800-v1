@@ -36,6 +36,168 @@
 	ldx %1,x
 
 #
+# 8bit comparison
+#
+
+	jsr __eq8_zero
+=
+	clra
+	negb
+	tab
+	sbcb #$FF
+
+	jsr __ne8_zero
+=
+	clra
+	negb
+	tab
+	rolb
+
+	jsr __lt8s_zero
+=
+	clra
+	aslb
+	tab
+	rolb
+
+	jsr __ge8s_zero
+=
+	clra
+	aslb
+	tab
+	sbcb #$FF
+
+	jsr __gt8s_zero
+=
+	clra
+	negb
+	addb #127
+	tab
+	rolb
+
+	jsr __le8s_zero
+=
+	clra
+	negb
+	addb #127
+	tab
+	sbcb #$FF
+
+	subb %1
+	jsr __eq8
+=
+	subb %1
+	clra
+	negb
+	tab
+	sbcb #$FF
+
+	sba
+	jsr __eq8
+=
+	sba
+	clrb
+	nega
+	tba
+	sbcb #$FF
+
+	subb %1
+	jsr __ne8
+=
+	subb %1
+	clra
+	negb
+	tab
+	rolb
+
+	sba
+	jsr __ne8
+=
+	sba
+	clrb
+	nega
+	tba
+	rolb
+
+	jsr __lt8u
+=
+	ldaa #0
+	tab
+	rolb
+
+	jsr __ge8u
+=
+	ldaa #0
+	tab
+	sbcb #$FF
+
+	jsr __lt8s
+=
+	blt L_relop_%M
+	clra
+	clrb
+	bra L_relop_%N
+L_relop_%M:
+	clra
+	ldab #1
+L_relop_%N:
+
+	jsr __ge8s
+=
+	bge L_relop_%M
+	clra
+	clrb
+	bra L_relop_%N
+L_relop_%M:
+	clra
+	ldab #1
+L_relop_%N:
+
+	jsr __gt8s
+=
+	bgt L_relop_%M
+	clra
+	clrb
+	bra L_relop_%N
+L_relop_%M:
+	clra
+	ldab #1
+L_relop_%N:
+
+	jsr __le8s
+=
+	ble L_relop_%M
+	clra
+	clrb
+	bra L_relop_%N
+L_relop_%M:
+	clra
+	ldab #1
+L_relop_%N:
+
+	jsr __gt8u
+=
+	bhi L_relop_%M
+	clra
+	clrb
+	bra L_relop_%N
+L_relop_%M:
+	clra
+	ldab #1
+L_relop_%N:
+
+	jsr __le8u
+=
+	bls L_relop_%M
+	clra
+	clrb
+	bra L_relop_%N
+L_relop_%M:
+	clra
+	ldab #1
+L_relop_%N:
+
+#
 # PRE_INCDEC
 #
 
