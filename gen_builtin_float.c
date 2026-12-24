@@ -20,16 +20,16 @@ bool builtin_signbit(Node *node)
       ldab_i(signbit(fval) != 0);
       return true;
     }
+    const MemOperand long_mem = {.kind = MEM_EXT, .base = "@long"};
+    const MemOperand *mem = &long_mem;
+
     if (test_addr_ext_ix(node->args)) {
-      MemOperand *mem = gen_addr_ext_ix(node->args);
-      println("\tclra");
-      println("\tldab %s", make_byte_operand(mem, 0));
-      println("\tandb #$80");
-      return true;
+      mem = gen_addr_ext_ix(node->args);
+    } else {
+      gen_expr(node->args);
     }
-    gen_expr(node->args);
     println("\tclra");
-    println("\tldab @long");
+    println("\tldab %s", make_byte_operand(mem, 0));
     println("\tandb #$80");
     return true;
   }
@@ -55,39 +55,28 @@ bool builtin_isnan(Node *node)
       ldab_i(isnan(fval) != 0);
       return true;
     }
+    const MemOperand long_mem = {.kind = MEM_EXT, .base = "@long"};
+    const MemOperand *mem = &long_mem;
+
     if (test_addr_ext_ix(node->args)) {
-      MemOperand *mem = gen_addr_ext_ix(node->args);
-      println("\tldab %s", make_byte_operand(mem, 1));
-      println("\tldaa %s", make_byte_operand(mem, 0));
-      println("\taslb");
-      println("\trola");
-      println("\tadda #1");
-      char *thru = new_label("L_thru_%d");
-      println("\tbne %s", thru);
-      println("\torab %s", make_byte_operand(mem, 2));
-      println("\torab %s", make_byte_operand(mem, 3));
-      println("\tnegb");
-      println("%s:", thru);
-      println("\tldab #0");
-      println("\trolb");
-      println("\tclra");
-      return true;
+      mem = gen_addr_ext_ix(node->args);
+    } else {
+      gen_expr(node->args);
     }
-    gen_expr(node->args);
-      println("\tldab @long+1");
-      println("\tldaa @long");
-      println("\taslb");
-      println("\trola");
-      println("\tadda #1");
-      char *thru = new_label("L_thru_%d");
-      println("\tbne %s", thru);
-      println("\torab @long+2");
-      println("\torab @long+3");
-      println("\tnegb");
-      println("%s:", thru);
-      println("\tldab #0");
-      println("\trolb");
-      println("\tclra");
+    println("\tldab %s", make_byte_operand(mem, 1));
+    println("\tldaa %s", make_byte_operand(mem, 0));
+    println("\taslb");
+    println("\trola");
+    println("\tadda #1");
+    char *thru = new_label("L_thru_%d");
+    println("\tbne %s", thru);
+    println("\torab %s", make_byte_operand(mem, 2));
+    println("\torab %s", make_byte_operand(mem, 3));
+    println("\tnegb");
+    println("%s:", thru);
+    println("\tldab #0");
+    println("\trolb");
+    println("\tclra");
     return true;
   }
   return false;
@@ -112,39 +101,28 @@ bool builtin_isinf(Node *node)
       ldab_i(isinf(fval) != 0);
       return true;
     }
+    const MemOperand long_mem = {.kind = MEM_EXT, .base = "@long"};
+    const MemOperand *mem = &long_mem;
+
     if (test_addr_ext_ix(node->args)) {
-      MemOperand *mem = gen_addr_ext_ix(node->args);
-      println("\tldab %s", make_byte_operand(mem, 1));
-      println("\tldaa %s", make_byte_operand(mem, 0));
-      println("\taslb");
-      println("\trola");
-      println("\tadda #1");
-      char *thru = new_label("L_thru_%d");
-      println("\tbne %s", thru);
-      println("\torab %s", make_byte_operand(mem, 2));
-      println("\torab %s", make_byte_operand(mem, 3));
-      println("\tsubb #1");
-      println("%s:", thru);
-      println("\tldab #0");
-      println("\trolb");
-      println("\tclra");
-      return true;
+      mem = gen_addr_ext_ix(node->args);
+    } else {
+      gen_expr(node->args);
     }
-    gen_expr(node->args);
-      println("\tldab @long+1");
-      println("\tldaa @long");
-      println("\taslb");
-      println("\trola");
-      println("\tadda #1");
-      char *thru = new_label("L_thru_%d");
-      println("\tbne %s", thru);
-      println("\torab @long+2");
-      println("\torab @long+3");
-      println("\tsubb #1");
-      println("%s:", thru);
-      println("\tldab #0");
-      println("\trolb");
-      println("\tclra");
+    println("\tldab %s", make_byte_operand(mem, 1));
+    println("\tldaa %s", make_byte_operand(mem, 0));
+    println("\taslb");
+    println("\trola");
+    println("\tadda #1");
+    char *thru = new_label("L_thru_%d");
+    println("\tbne %s", thru);
+    println("\torab %s", make_byte_operand(mem, 2));
+    println("\torab %s", make_byte_operand(mem, 3));
+    println("\tsubb #1");
+    println("%s:", thru);
+    println("\tldab #0");
+    println("\trolb");
+    println("\tclra");
     return true;
   }
   return false;
@@ -169,27 +147,22 @@ bool builtin_isfinite(Node *node)
       ldab_i(isfinite(fval) != 0);
       return true;
     }
+    const MemOperand long_mem = {.kind = MEM_EXT, .base = "@long"};
+    const MemOperand *mem = &long_mem;
+
     if (test_addr_ext_ix(node->args)) {
-      MemOperand *mem = gen_addr_ext_ix(node->args);
-      println("\tldab %s", make_byte_operand(mem, 1));
-      println("\tldaa %s", make_byte_operand(mem, 0));
-      println("\taslb");
-      println("\trola");
-      println("\tcmpa #$FF");
-      println("\tldab #0");
-      println("\trolb");
-      println("\tclra");
-      return true;
+      mem = gen_addr_ext_ix(node->args);
+    } else {
+      gen_expr(node->args);
     }
-    gen_expr(node->args);
-      println("\tldab @long+1");
-      println("\tldaa @long");
-      println("\taslb");
-      println("\trola");
-      println("\tcmpa #$FF");
-      println("\tldab #0");
-      println("\trolb");
-      println("\tclra");
+    println("\tldab %s", make_byte_operand(mem, 1));
+    println("\tldaa %s", make_byte_operand(mem, 0));
+    println("\taslb");
+    println("\trola");
+    println("\tcmpa #$FF");
+    println("\tldab #0");
+    println("\trolb");
+    println("\tclra");
     return true;
   }
   return false;
