@@ -50,9 +50,9 @@ __ge16s_zero:
 ;	AccAB <= 0 ?
 ;
 __le16s_zero:
-	subb	#1
-	sbca	#0
-	blt	__true_z
+	negb
+	rola
+	bls	__true_z
 __false_z:
 	clrb
 	clra
@@ -61,9 +61,9 @@ __false_z:
 ;	AccAB > 0 ?
 ;
 __gt16s_zero:
-	subb	#1
-	sbca	#0
-	blt	__false_z
+	negb
+	rola
+	bls	__false_z
 __true_z:
 	clra
 	ldab #1

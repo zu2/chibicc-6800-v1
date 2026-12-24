@@ -31,12 +31,13 @@ __false2:
 ;
 __ne16:
 	bne	__true
-	tstb
-	beq	__ret
+	negb
+	tab
+	rolb
+	rts
 __true:
 	clra
 	ldab #1
-__ret:
 	rts
 ;
 ;	a-b < 0 ?
@@ -65,44 +66,38 @@ __lt16u:
 ;
 __gt16s:
 	bgt	__true
-	blt	__false3
-	tstb
-	bne	__true
-__false3:
-	clrb
-	clra
+	blt	__false
+	negb
+	tab
+	rolb
 	rts
 ;
 __gt16u:
 	bhi	__true
-	bcs	__false4
-	tstb
-	bne	__true
-__false4:
-	clrb
-	clra
+	bcs	__false
+	negb
+	tab
+	rolb
 	rts
 ;
 ;	a-b <= 0 ?
 ;
 __le16s:
 	blt	__true
-	bgt	__false5
-	tstb
-	beq	__true
-__false5:
-	clrb
-	clra
+	bgt	__false
+	negb
+	tab
+	rolb
+	eorb	#1
 	rts
 ;
 __le16u:
 	bcs	__true
-	bhi	__false6
-	tstb
-	beq	__true
-__false6:
-	clrb
-	clra
+	bhi	__false
+	negb
+	tab
+	rolb
+	eorb	#1
 	rts
 ;
 ;	a-b >= 0
