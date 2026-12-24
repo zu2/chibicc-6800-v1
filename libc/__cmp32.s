@@ -38,32 +38,6 @@
 ;
 ;	@long rel (0-3,x) ?
 ;
-;	@long - (0-3,x), only cc affected
-;
-__sub_l_x:
-	ldab	@long+3
-	subb	3,x
-	ldab	@long+2
-	sbcb	2,x
-	ldab	@long+1
-	sbcb	1,x
-	ldab	@long
-	sbcb	0,x
-	rts
-;
-;	(0-3,x) - @long, only cc affected
-;
-__sub_x_l:
-	ldab	3,x
-	subb	@long+3
-	ldab	2,x
-	sbcb	@long+2
-	ldab	1,x
-	sbcb	@long+1
-	ldab	0,x
-	sbcb	@long
-	rts
-;
 ;	@long == (0-3,x) ?
 ;
 __eq32bx:
@@ -109,6 +83,20 @@ __ne32x_1:
 	clra
 	ldab	#1
 	rts
+;	a <= b : a - b - 1 < 0
+;	a >= b : b - a - 1 < 0
+;
+;	@long <= (signed) (0-3,x) ?
+;
+__le32sbx:
+	clra
+__le32sdx:
+	jsr	__adx
+__le32sx:
+	sec
+	ldab	@long+3
+	sbcb	3,x
+	bra	__lt32sx_more
 ;
 ;	@long < (signed) (0-3,x) ?
 ;
@@ -117,29 +105,20 @@ __lt32sbx:
 __lt32sdx:
 	jsr	__adx
 __lt32sx:
-	jsr	__sub_l_x
+	ldab	@long+3
+	subb	3,x
+__lt32sx_more:
+	ldab	@long+2
+	sbcb	2,x
+	ldab	@long+1
+	sbcb	1,x
+	ldab	@long
+	sbcb	0,x
 	blt	__lt32sx_1
 	clra
 	clrb
 	rts
 __lt32sx_1:
-	clra
-	ldab	#1
-	rts
-;
-;	@long < (unsigned) (0-3,x) ?
-;
-__lt32ubx:
-	clra
-__lt32udx:
-	jsr	__adx
-__lt32ux:
-	jsr	__sub_l_x
-	bcs	__lt32ux_1
-	clra
-	clrb
-	rts
-__lt32ux_1:
 	clra
 	ldab	#1
 	rts
@@ -151,32 +130,10 @@ __ge32sbx:
 __ge32sdx:
 	jsr	__adx
 __ge32sx:
-	jsr	__sub_l_x
-	bge	__ge32sx_1
-	clra
-	clrb
-	rts
-__ge32sx_1:
-	clra
-	ldab	#1
-	rts
-;
-;	@long >= (unsigned) (0-3,x) ?
-;
-__ge32ubx:
-	clra
-__ge32udx:
-	jsr	__adx
-__ge32ux:
-	jsr	__sub_l_x
-	bcc	__ge32ux_1
-	clra
-	clrb
-	rts
-__ge32ux_1:
-	clra
-	ldab	#1
-	rts
+	sec
+	ldab	3,x
+	sbcb	@long+3
+	bra	__gt32sx_more
 ;
 ;	@long > (signed) (0-3,x) ?
 ;
@@ -185,46 +142,20 @@ __gt32sbx:
 __gt32sdx:
 	jsr	__adx
 __gt32sx:
-	jsr	__sub_x_l
+	ldab	3,x
+	subb	@long+3
+__gt32sx_more:
+	ldab	2,x
+	sbcb	@long+2
+	ldab	1,x
+	sbcb	@long+1
+	ldab	0,x
+	sbcb	@long
 	blt	__gt32sx_1
 	clra
 	clrb
 	rts
 __gt32sx_1:
-	clra
-	ldab	#1
-	rts
-;
-;	@long > (unsigned) (0-3,x) ?
-;
-__gt32ubx:
-	clra
-__gt32udx:
-	jsr	__adx
-__gt32ux:
-	jsr	__sub_x_l
-	bcs	__gt32ux_1
-	clra
-	clrb
-	rts
-__gt32ux_1:
-	clra
-	ldab	#1
-	rts
-;
-;	@long <= (signed) (0-3,x) ?
-;
-__le32sbx:
-	clra
-__le32sdx:
-	jsr	__adx
-__le32sx:
-	jsr	__sub_x_l
-	bge	__le32sx_1
-	clra
-	clrb
-	rts
-__le32sx_1:
 	clra
 	ldab	#1
 	rts
@@ -236,13 +167,62 @@ __le32ubx:
 __le32udx:
 	jsr	__adx
 __le32ux:
-	jsr	__sub_x_l
-	bcc	__le32ux_1
+	sec
+	ldab	@long+3
+	sbcb	3,x
+	bra	__lt32ux_more
+;
+;	@long < (unsigned) (0-3,x) ?
+;
+__lt32ubx:
 	clra
-	clrb
+__lt32udx:
+	jsr	__adx
+__lt32ux:
+	ldab	@long+3
+	subb	3,x
+__lt32ux_more:
+	ldab	@long+2
+	sbcb	2,x
+	ldab	@long+1
+	sbcb	1,x
+	ldab	@long
+	sbcb	0,x
+	ldaa	#0
+	tab
+	rolb
 	rts
-__le32ux_1:
+;
+;	@long >= (unsigned) (0-3,x) ?
+;
+__ge32ubx:
 	clra
-	ldab	#1
+__ge32udx:
+	jsr	__adx
+__ge32ux:
+	sec
+	ldab	3,x
+	sbcb	@long+3
+	bra	__gt32ux_more
+;
+;	@long > (unsigned) (0-3,x) ?
+;
+__gt32ubx:
+	clra
+__gt32udx:
+	jsr	__adx
+__gt32ux:
+	ldab	3,x
+	subb	@long+3
+__gt32ux_more:
+	ldab	2,x
+	sbcb	@long+2
+	ldab	1,x
+	sbcb	@long+1
+	ldab	0,x
+	sbcb	@long
+	ldaa	#0
+	tab
+	rolb
 	rts
 ;
