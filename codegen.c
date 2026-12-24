@@ -5320,6 +5320,10 @@ void gen_expr(Node *node)
       assert(0);
     }
     gen_expr(node->lhs);
+    if (node->ty->kind == TY_BOOL
+    &&  is_boolean_result(node->lhs)) {
+      return;
+    }
     cast(node->lhs->ty, node->ty);
     return;
   case ND_MEMZERO:
