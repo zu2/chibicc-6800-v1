@@ -761,6 +761,7 @@ extern bool opt_fbuiltin_signbit;
 extern bool opt_fbuiltin_isnan;
 extern bool opt_fbuiltin_isinf;
 extern bool opt_fbuiltin_isfinite;
+extern bool opt_fbuiltin_ilogbf;
 extern bool opt_fbuiltin_fabsf;
 extern bool opt_fbuiltin_copysignf;
 //
@@ -776,6 +777,7 @@ bool builtin_signbit(Node *node);
 bool builtin_isnan(Node *node);
 bool builtin_isinf(Node *node);
 bool builtin_isfinite(Node *node);
+bool builtin_ilogbf(Node *node);
 bool builtin_fabsf(Node *node);
 bool builtin_copysignf(Node *node);
 

@@ -3325,6 +3325,9 @@ static void gen_funcall(Node *node)
   if (opt_fbuiltin_isfinite && builtin_isfinite(node)) {
     return;
   }
+  if (opt_fbuiltin_ilogbf && builtin_ilogbf(node)) {
+    return;
+  }
   if (opt_fbuiltin_fabsf && builtin_fabsf(node)) {
     return;
   }

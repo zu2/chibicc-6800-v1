@@ -196,6 +196,86 @@ bool builtin_isfinite(Node *node)
 }
 
 //
+// ilogbf(x):
+//
+bool builtin_ilogbf(Node *node)
+{
+  if (node->lhs->kind != ND_VAR
+  || strcmp(node->lhs->var->name, "ilogbf")
+  || node->lhs->var->is_static
+  || !node->args || node->args->next) {
+    return false;
+  }
+
+  Node *arg = node->args;
+  double fval;
+  if (!is_flonum(arg->ty)) {
+    error_tok(arg->tok, "a non-floating point value as an argument");
+  }
+  if (is_flonum_constant(arg, &fval)) {
+    union { float f32; uint32_t u32; } u = { fval };
+    int exp = (u.u32 >> 23) & 0xff;
+    uint32_t frac = u.u32 & 0x7fffff;
+
+    if (exp == 255) {
+      ldd_i(INT16_MAX);
+    } else if (exp != 0) {
+      ldd_i(exp - 127);
+    } else if (frac == 0) {
+      ldd_i(INT16_MIN);
+    } else {
+      exp = -126;
+      while (!(frac & 0x800000)) {
+        frac <<= 1;
+        exp--;
+      }
+      ldd_i(exp);
+    }
+    return true;
+  }
+  if (!opt('O','2')) {
+    return false;
+  }
+
+  const MemOperand long_mem = {.kind = MEM_EXT, .base = "@long"};
+  const MemOperand *mem = &long_mem;
+
+  if (test_addr_ext_ix(arg)) {
+    mem = gen_addr_ext_ix(arg);
+  } else {
+    gen_expr(arg);
+  }
+
+  char *slow = new_label("L_%d");
+  char *end = new_label("L_%d");
+  println("\tldaa %s", make_byte_operand(mem, 1));
+  println("\tldab %s", make_byte_operand(mem, 0));
+  println("\tasla");
+  println("\trolb");
+  println("\tbeq %s", slow);
+  println("\tcmpb #$ff");
+  println("\tbeq %s", slow);
+  println("\tclra");
+  println("\tsubb #127");
+  println("\tsbca #0");
+  println("\tbra %s", end);
+
+  println("%s:", slow);
+  if (mem != &long_mem) {
+    if (mem->kind == MEM_IX) {
+      load_x(arg->ty, mem->off);
+    } else {
+      ldx_mem(&(MemOperand){.kind = MEM_IMM, .base = mem->base, .off = mem->off});
+      println("\tjsr __load32x");
+    }
+  }
+  println("\tjsr _ilogbf");
+  println("%s:", end);
+  IX_invalidate();
+  return true;
+}
+
+//
 // fabsf(x):
 //
 bool builtin_fabsf(Node *node)
