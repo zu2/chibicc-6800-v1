@@ -681,8 +681,10 @@ static bool gen_jump_if_false_long(Node *node, char *if_false)
       }
       break;
     }
-    if ((kind == ND_LT || kind == ND_GE) && test_addr_ix(v)) {
-      println("\tldab %s", make_byte_operand(gen_addr_ix(v), 0));
+    Node *addr = skip_empty_cast(v);
+    if ((kind == ND_LT || kind == ND_GE) && test_addr_ext_ix(addr)) {
+      MemOperand *mem = gen_addr_ext_ix(addr);
+      println("\tldab %s", make_byte_operand(mem, 0));
       println("\t%s %s", (kind == ND_LT)? "jpl": "jmi", if_false);
       return true;
     }
@@ -1518,8 +1520,10 @@ static bool gen_jump_if_true_long(Node *node, char *if_true)
       }
       break;
     }
-    if ((kind == ND_LT || kind == ND_GE) && test_addr_ix(v)) {
-      println("\tldab %s", make_byte_operand(gen_addr_ix(v), 0));
+    Node *addr = skip_empty_cast(v);
+    if ((kind == ND_LT || kind == ND_GE) && test_addr_ext_ix(addr)) {
+      MemOperand *mem = gen_addr_ext_ix(addr);
+      println("\tldab %s", make_byte_operand(mem, 0));
       println("\t%s %s", (kind == ND_LT)? "jmi": "jpl", if_true);
       return true;
     }
