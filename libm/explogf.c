@@ -140,12 +140,16 @@ float sinhf(float x)
   if (a < 0x1p-11f) {
     return x;
   }
-  if (a < 1.0f) {
+  if (a < 0.5f) {
     float t = expm1f(a);
     return copysignf((t + t / (t + 1.0f)) * 0.5f, x);
   }
-  float h = exp_scale(a, -1, 0);
-  return copysignf(a > 9.0f ? h : h - 0.25f/h, x);
+  // sinh(a) = (q - 2^(60-2*n)/q) * 2^(n-31)
+  unsigned long q = reduced_exp(a, 0);
+  if (a <= 9.0f) {
+    q -= (unsigned long)(0x1p60f / (float)q) >> (n * 2);
+  }
+  return copysignf(ldexpf((float)q, n - 31), x);
 }
 
 //
