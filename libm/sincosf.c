@@ -1,110 +1,62 @@
-#include <float.h>
+//
+// Circular CORDIC
+// r = x - n * pi/2
+//
 #include <math.h>
+#include "cordic.h"
 
-#define W_SIN_SMALL  0x3a12u   // 0x1.24p-11, sin(x) == x below this
-#define W_COS_SMALL  0x3980u   // 0x1.00p-12, cos(x) == 1 below this
-#define W_PI_4       0x3f80u   // 1.0
-#define W_INF        0x7f80u
+#define WORD(x) (*(unsigned int *)&(x))
 
-
-// sin(r) = r + r*u*S(u) on |r| < 1, u = r*r, fpminimax fit over that range
-// Zero tails on purpose: the software multiply costs 25 cycles per 1 bit
-#define S0  -0x1.555556p-3f
-#define S1  0x1.111130p-7f
-#define S2  -0x1.a01a00p-13f
-#define S3  0x1.6d2100p-19f
-
-// cos(r) = 1 - u/2 + u*u*C(u) on |r| < 1, fpminimax fit, same zero tails
-static const float CC[3] = {
-  0x1.960900p-16f, -0x1.6bfaa0p-10f, 0x1.555524p-5f,
-};
-
-static const float SS[4] = {
-  S3, S2, S1, S0,
-};
-
-static float kernel_sin(float r)
+static float trig(float x, int mode)
 {
-  static float u;
-
-  u = r * r;
-  return r + r * (u * __polyf(u, SS, 3));
-}
-
-static float kernel_cos(float r)
-{
-  static float u, p, hz, w;
-
-  u = r * r;
-  // below 2^-12 the polynomial falls under the last bit, and u may be subnormal
-  if (*(unsigned int *)&u < 0x3980u) {
-    return 1.0f - 0.5f * u;
+  unsigned int w = WORD(x) & 0x7fff;
+  if (w >= 0x7f80) {
+    return (w == 0x7f80 && *((unsigned int *)&x+1) == 0) ? NAN : x;
   }
-  hz = u;
-  *(unsigned int *)&hz -= 0x0080u;
-  p = u * (u * __polyf(u, CC, 2));
-  if (*(unsigned int *)&hz >= 0x3e00u) {
-    // (1 - w) - hz is the exact rounding error of w, so it can be added back
-    w = 1.0f - hz;
-    return w + (((1.0f - w) - hz) + p);
+  if (mode == 0 && w < 0x3a12) {
+    return x;
   }
-  return 1.0f - (hz - p);
+  if (mode == 1 && w < 0x3980) {
+    return 1.0f;
+  }
+  if (mode == 2 && w < 0x3900) {
+    return x;
+  }
+
+  float r = x;
+  int n = 0;
+  if (w >= 0x3f80) {
+    n = __reduce_pio2f(x, w, &r);
+  }
+
+  if (mode == 2) {
+    // tan(x) = tan(r) or -cot(r)
+    if ((WORD(r) & 0x7fff) < 0x3900) {
+      return n & 1 ? -1.0f/r : r;
+    }
+    return n & 1 ? __cordic_cot_core(r) : __cordic_tan_core(r);
+  }
+
+  n = (n + mode) & 3;
+  if (n & 1) {
+    r = __cordic_cos(r);
+  } else {
+    r = __cordic_sin(r);
+  }
+  return n & 2 ? -r : r;
 }
 
 float sinf(float x)
 {
-  unsigned int w;
-
-  w = *(unsigned int *)&x & 0x7fffu;
-  if (w >= W_INF) {
-    return (w == W_INF && *((unsigned int *)&x + 1) == 0u) ? NAN : x;
-  }
-  if (w < W_SIN_SMALL) {
-    return x;
-  }
-  if (w < W_PI_4) {
-    return kernel_sin(x);
-  }
-  float r;
-  int n = __reduce_pio2f(x, w, &r);
-
-  switch ((int)(n & 3)) {
-  case 0:
-    return kernel_sin(r);
-  case 1:
-    return kernel_cos(r);
-  case 2:
-    return -kernel_sin(r);
-  default:
-    return -kernel_cos(r);
-  }
+  return trig(x, 0);
 }
 
 float cosf(float x)
 {
-  unsigned int w;
+  return trig(x, 1);
+}
 
-  w = *(unsigned int *)&x & 0x7fffu;
-  if (w >= W_INF) {
-    return (w == W_INF && *((unsigned int *)&x + 1) == 0u) ? NAN : x;
-  }
-  if (w < W_COS_SMALL) {
-    return 1.0f;
-  }
-  if (w < W_PI_4) {
-    return kernel_cos(x);
-  }
-  float r;
-  int n = __reduce_pio2f(x, w, &r);
-
-  switch ((int)(n & 3)) {
-  case 0:
-    return kernel_cos(r);
-  case 1:
-    return -kernel_sin(r);
-  case 2:
-    return -kernel_cos(r);
-  default:
-    return kernel_sin(r);
-  }
+float tanf(float x)
+{
+  return trig(x, 2);
 }
