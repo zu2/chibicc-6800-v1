@@ -179,6 +179,9 @@ float tanhf(float x)
   if (a > 9.2f) {
     return copysignf(1.0f, x);
   }
+  if (WORD(a) < 0x3e00) {  // a < 0.125f
+    WORD(a) |= 0x8000;
+  }
   float t = expm1f(a + a);
   return copysignf(t / (t + 2.0f), x);
 }
