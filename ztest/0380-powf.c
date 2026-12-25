@@ -63,6 +63,18 @@ static const PowfTestPattern exact_patterns[] = {
     {10.0f, 5.0f, 100000.0f},
     {3.0f, 15.0f, 14348907.0f},
     {-2.0f, 16.0f, 65536.0f},
+    {1.25f, 5.0f, 3.0517578125f},
+    {1.25f, 16.0f, 0x1.1c3794p+5f},
+    {-1.25f, 31.0f, -0x1.f8def8p+9f},
+    {1.25f, 32.0f, 0x1.3b8b5cp+10f},
+    {0.75f, 32.0f, 0x1.a553f8p-14f},
+    {-0.0f, 31.0f, -0.0f},
+    {-0.0f, 32.0f, 0.0f},
+    {-INFINITY, 31.0f, -INFINITY},
+    {-INFINITY, 32.0f, INFINITY},
+    {0x1p-4f, 32.0f, 0x1p-128f},
+    {0x1p-5f, 32.0f, 0.0f},
+    {0x1p5f, 32.0f, INFINITY},
 };
 
 static const PowfTestPattern patterns[] = {

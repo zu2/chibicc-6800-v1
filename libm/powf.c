@@ -50,8 +50,8 @@ float powf(float x, float y)
   is_int = 0;
   sign = 1.0f;
   if (__isintf(y)) {
-    // 3^15 < 2^24, 3^16 > 2^24
-    if (HIGH16(y) < 0x4180u && __isintf(x)) {
+    // 3 <= y <= 32
+    if (HIGH16(y) <= 0x4200u) {
       unsigned char n = (unsigned char)y;
 
       while (!(n & 1)) {
