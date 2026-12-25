@@ -20,6 +20,9 @@
 #define R6  0x1.fce0f8p-8f
 #define R7  -0x1.3a0684p-6f
 
+// C1 ≒ pi/2 - atan(0.75)
+#define C1  0x1.dac670p-1f
+
 #define PI_2_HI  0x1.920000p+0f
 #define PI_2_LO  0x1.fb5444p-12f
 
@@ -29,27 +32,40 @@ float atanf(float x)
     return x;
   }
 
-  float a = fabsf(x);
+  static float a;
+  a = fabsf(x);
   if (a == INFINITY) {
     return copysignf(PI_2_HI + PI_2_LO, x);
   }
 
-  int inv = a > 1.0f;
+  static int inv;
+  inv = a > 1.0f;
   if (inv) {
     a = 1.0f / a;
   }
 
-  float r;
+  static float r;
   if (a < 0.5f) {
-    float a2 = a * a;
+    static float a2;
+    a2 = a * a;
     r = a * (P0 + a2 * (P1 + a2 * (P2 + a2 * (P3 + a2 * (P4 + a2 * P5)))));
+    if (inv) {
+      r = PI_2_HI + (PI_2_LO - r);
+    }
   } else {
-    float u = a - 0.75f;
-    r = C0_HI + (u * (R0 + u * (R1 + u * (R2 + u * (R3 + u * (R4 + u * (R5 + u * (R6 + u * R7))))))) + C0_LO);
+    static float u;
+    u = a - 0.75f;
+    r = u * (R0 + u * (R1 + u * (R2 + u * (R3 + u * (R4 + u * (R5 + u * (R6 + u * R7)))))));
+    // if (inv) {
+    //   r = C1 - r;
+    // } else {
+    //   r = C0_HI + (r + C0_LO);
+    // }
+    // return copysignf(r, x);
+    //
+    // chibicc: avoid store/reload of r
+    return copysignf(inv ? C1 - r : C0_HI + (r + C0_LO), x);
   }
 
-  if (inv) {
-    r = PI_2_HI + (PI_2_LO - r);
-  }
   return copysignf(r, x);
 }
