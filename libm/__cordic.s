@@ -1,0 +1,937 @@
+;
+;	MC6800 floating point arithmetic library for chibicc
+;
+;	Released under MIT license
+;
+;	Circular / hyperbolic CORDIC
+;	13 steps + residual (vectoring, circular rotation)
+;	15 steps + residual (hyperbolic rotation)
+;	Q30: 1.0 = 0x40000000
+;	Non-reentrant, no additional zero page
+;
+;	entry/exit: @long
+;	 sin, cos, tan, -cot: reduced angle -> binary32
+;	 atan: positive ratio -> binary32
+;	 log: m-1 -> log(m), binary32
+;	 exp: signed Q30 -> unsigned Q30
+;
+	.export	___cordic_sin
+	.export	___cordic_cos
+
+	.export	___cordic_tan_core
+	.export	___cordic_cot_core
+	.export	___cordic_atan_core
+	.export	___cordic_log_core
+	.export	___cordic_exp_q30
+	.bss
+cx:	.ds	4
+cy:	.ds	4
+cz:	.ds	4
+coldx:	.ds	4
+cptr:	.ds	2
+ck:	.ds	1
+ci:	.ds	1
+ccos:	.ds	1
+csign:	.ds	1
+cres:	.ds	2
+cneg:	.ds	1
+
+chyper:	.ds	1
+cmode:	.ds	1
+cdir:	.ds	1
+cstage:	.ds	1
+crepeat:	.ds	1
+count:	.ds	1
+pairx:	.ds	4
+cpair:	.ds	1
+qexp:	.ds	1
+	.code
+___cordic_cot_core:
+	ldaa	#3
+	bra	t_init
+___cordic_tan_core:
+	ldaa	#2
+t_init:
+	staa	cpair
+	clr	ccos
+	jmp	init
+
+___cordic_sin:
+	clr	cpair
+	clra
+	staa	ccos
+	ldaa	@long
+	anda	#$7f
+	cmpa	#$3a
+	bcs	sin_small
+	bne	init
+	ldab	@long+1
+	cmpb	#$12
+	bcc	init
+sin_small:
+	rts
+
+___cordic_cos:
+	clr	cpair
+	ldaa	#1
+	staa	ccos
+	ldaa	@long
+	anda	#$7f
+	cmpa	#$39
+	bcs	cos_small
+	bne	init
+	tst	@long+1
+	bmi	init
+cos_small:
+	ldx	#$3f80
+	stx	@long
+	ldx	#0
+	stx	@long+2
+	rts
+
+init:
+	ldaa	@long
+	anda	#$80
+	staa	csign
+	ldaa	@long+1
+	asla
+	ldab	@long
+	rolb
+	ldaa	#126
+	sba
+	staa	ck
+
+	; z = (significand << 6)
+	ldaa	@long+1
+	oraa	#$80
+	staa	cz
+	ldx	@long+2
+	stx	cz+1
+	clr	cz+3
+	ldaa	#2
+init_z:
+	lsr	cz
+	ror	cz+1
+	ror	cz+2
+	ror	cz+3
+	deca
+	bne	init_z
+
+	ldx	#0
+	stx	cx
+	stx	cx+2
+
+	; y = gain[k]
+	ldab	ck
+	aslb
+	aslb
+	ldaa	#<gain
+	aba
+	staa	cptr+1
+	ldaa	#>gain
+	adca	#0
+	staa	cptr
+	ldx	cptr
+	ldaa	0,x
+	ldab	1,x
+	staa	cy
+	stab	cy+1
+	ldaa	2,x
+	ldab	3,x
+	staa	cy+2
+	stab	cy+3
+
+	clr	chyper
+	ldaa	#2
+	staa	cmode
+	ldaa	ck
+	staa	cstage
+	ldaa	#13
+	staa	count
+	jmp	v_init
+
+residual:
+	tst	cpair
+	beq	res_one
+	ldx	cx
+	stx	coldx
+	ldx	cx+2
+	stx	coldx+2
+res_one:
+	; z / 65536, nearest-even
+	ldaa	cz+2
+	cmpa	#$80
+	bcs	res_plain
+	bne	res_up
+	tst	cz+3
+	bne	res_up
+	ldab	cz+1
+	bitb	#1
+	beq	res_plain
+res_up:
+	ldaa	cz
+	ldab	cz+1
+	incb
+	bne	res_sign
+	inca
+	bra	res_sign
+res_plain:
+	ldaa	cz
+	ldab	cz+1
+res_sign:
+	staa	cneg
+	bpl	res_mag
+	coma
+	negb
+	bne	res_mag
+	inca
+res_mag:
+	staa	cres
+	stab	cres+1
+
+	; other coordinate -> Q15
+	ldx	#cy
+	tst	ccos
+	beq	coeff
+	ldx	#cx
+coeff:
+	; other coordinate / 32768, nearest-even
+	ldaa	2,x
+	asla
+	staa	@long
+	ldaa	0,x
+	ldab	1,x
+	rolb
+	rola
+	tst	@long
+	bpl	coeff_done
+	psha
+	ldaa	@long
+	cmpa	#$80
+	bne	coeff_up
+	tst	3,x
+	bne	coeff_up
+	bitb	#1
+	beq	coeff_plain
+coeff_up:
+	pula
+	incb
+	bne	coeff_done
+	inca
+	bra	coeff_done
+coeff_plain:
+	pula
+coeff_done:
+	staa	@long+2
+	stab	@long+3
+
+	ldab	cres+1
+	pshb
+	ldaa	cres
+	psha
+	ldaa	@long+2
+	ldab	@long+3
+	jsr	__mul16x16u_32
+	ins
+	ins
+
+	; round |product|, then add/subtract
+	tst	ccos
+	bne	cos_correct
+	ldaa	#12
+	jsr	round32
+	ldx	#cx
+	tst	cneg
+	bmi	sin_sub
+	jsr	add32
+	bra	sin_fixed
+sin_sub:
+	jsr	sub32
+sin_fixed:
+	tst	cpair
+	beq	sin_pack
+	; save corrected x; restore raw x
+	ldx	cx
+	stx	pairx
+	ldx	cx+2
+	stx	pairx+2
+	ldx	coldx
+	stx	cx
+	ldx	coldx+2
+	stx	cx+2
+	inc	ccos
+	jmp	res_one
+sin_pack:
+	ldab	#128
+	subb	ck
+	bra	normalize
+
+cos_correct:
+	ldaa	ck
+	asla
+	adda	#12
+	jsr	round32
+	ldx	#cy
+	tst	cneg
+	bmi	cos_add
+	jsr	sub32
+	bra	cos_fixed
+cos_add:
+	jsr	add32
+cos_fixed:
+	tst	cpair
+	beq	cos_pack
+	jmp	tangent_div
+cos_pack:
+	ldab	#128
+	clr	csign
+
+normalize:
+	; positive Q30 -> bit 31
+	tst	0,x
+	bmi	pack_round
+	asl	3,x
+	rol	2,x
+	rol	1,x
+	rol	0,x
+	decb
+	bra	normalize
+pack_round:
+	ldaa	3,x
+	cmpa	#$80
+	bcs	pack
+	bne	pack_inc
+	ldaa	2,x
+	bita	#1
+	beq	pack
+pack_inc:
+	inc	2,x
+	bne	pack
+	inc	1,x
+	bne	pack
+	inc	0,x
+	bne	pack
+	ldaa	#$80
+	staa	0,x
+	incb
+pack:
+	ldaa	0,x
+	anda	#$7f
+	lsrb
+	bcc	pack_low
+	oraa	#$80
+pack_low:
+	staa	@long+1
+	orab	csign
+	stab	@long
+	ldx	1,x
+	stx	@long+2
+	rts
+
+; (X) += @long or (X) -= @long
+add32:
+	ldab	3,x
+	addb	@long+3
+	stab	3,x
+	ldab	2,x
+	adcb	@long+2
+	stab	2,x
+	ldab	1,x
+	adcb	@long+1
+	stab	1,x
+	ldab	0,x
+	adcb	@long
+	stab	0,x
+	rts
+sub32:
+	ldab	3,x
+	subb	@long+3
+	stab	3,x
+	ldab	2,x
+	sbcb	@long+2
+	stab	2,x
+	ldab	1,x
+	sbcb	@long+1
+	stab	1,x
+	ldab	0,x
+	sbcb	@long
+	stab	0,x
+	rts
+
+; floor(@long / 2^A)
+; B: last discarded byte
+floor_near:
+	cmpa	#5
+	bcs	fn_right
+fn_bytes:
+	ldab	@long+3
+	ldx	@long+1
+	stx	@long+2
+	ldx	@long
+	stx	@long+1
+	clr	@long
+	tst	@long+1
+	bpl	fn_byte_done
+	dec	@long
+fn_byte_done:
+	suba	#8
+	bmi	fn_left
+	cmpa	#5
+	bcc	fn_bytes
+fn_right:
+	tsta
+	beq	fn_done
+	ldab	@long+3
+fn_rloop:
+	asr	@long
+	ror	@long+1
+	ror	@long+2
+	rorb
+	deca
+	bne	fn_rloop
+	stab	@long+3
+fn_done:
+	rts
+fn_left:
+	aslb
+	rol	@long+3
+	rol	@long+2
+	rol	@long+1
+	rol	@long
+	inca
+	bne	fn_left
+	rts
+
+; @long >>= A (arithmetic)
+; B != 0: discarded bits != 0
+shift32:
+	clrb
+	tsta
+	beq	shift_done
+shift_bytes:
+	cmpa	#8
+	bcs	shift_bits
+	orab	@long+3
+	ldx	@long+1
+	stx	@long+2
+	ldx	@long
+	stx	@long+1
+	clr	@long
+	tst	@long+1
+	bpl	shift_byte_done
+	dec	@long
+shift_byte_done:
+	suba	#8
+	bne	shift_bytes
+	rts
+shift_bits:
+	asr	@long
+	ror	@long+1
+	ror	@long+2
+	ror	@long+3
+	bcc	shift_next
+	orab	#1
+shift_next:
+	deca
+	bne	shift_bits
+shift_done:
+	rts
+
+; @long >>= A, nearest-even
+round32:
+	tsta
+	beq	round_done
+	cmpa	#31
+	bcc	round_zero
+	deca
+	jsr	shift32
+	asr	@long
+	ror	@long+1
+	ror	@long+2
+	ror	@long+3
+	bcc	round_done
+	tstb
+	bne	inc32
+	ldab	@long+3
+	bitb	#1
+	beq	round_done
+inc32:
+	inc	@long+3
+	bne	round_done
+	inc	@long+2
+	bne	round_done
+	inc	@long+1
+	bne	round_done
+	inc	@long
+round_done:
+	rts
+round_zero:
+	ldx	#0
+	stx	@long
+	stx	@long+2
+	rts
+
+; angle[i] = round(atan(2^-i) * 2^(30+i)), i = 0..14
+; i >= 15: 0x40000000
+angle:
+	.word	$3243,$f6a9,$3b58,$ce0b,$3eb6,$ebf2,$3fab,$7535
+	.word	$3fea,$b76e,$3ffa,$ab77,$3ffe,$aab7,$3fff,$aaab
+	.word	$3fff,$eaab,$3fff,$faab,$3fff,$feab,$3fff,$ffab
+	.word	$3fff,$ffeb,$3fff,$fffb,$3fff,$ffff
+angle_last:
+	.word	$4000,$0000
+; gain[k] = round(2^30 / product(sqrt(1+2^(-2*i))))
+; i = k..k+12; Q30 bias -10, -3, -1 for k = 0, 1, 2
+gain:
+	.word	$26dd,$3b67
+	.word	$36f6,$56c5
+	.word	$3d73,$1dff
+	.word	$3f57,$43b2
+	.word	$3fd5,$7486
+	.word	$3ff5,$574a
+	.word	$3ffd,$5575
+	.word	$3fff,$5557
+	.word	$3fff,$d555
+	.word	$3fff,$f555
+	.word	$3fff,$fd55
+	.word	$3fff,$ff55
+	.word	$3fff,$ffd5
+
+; Vectoring: x = transverse, y = longitudinal
+; z = 0, x scaled by 2^ck
+; Hyperbolic rotation: ck = 0, stage = 1
+; ci = cstage - ck
+___cordic_atan_core:
+	clr	chyper
+	bra	v_setup
+___cordic_log_core:
+	ldaa	#1
+	staa	chyper
+v_setup:
+	ldaa	@long
+	anda	#$80
+	staa	csign
+	ldaa	@long+1
+	asla
+	ldab	@long
+	rolb
+	ldaa	#126
+	sba
+	staa	ck
+	; x = mant << 5, ratio scaled by 2^ck
+	ldaa	@long+1
+	oraa	#$80
+	staa	cx
+	ldx	@long+2
+	stx	cx+1
+	clr	cx+3
+	ldab	#3
+v_setup_shift:
+	lsr	cx
+	ror	cx+1
+	ror	cx+2
+	ror	cx+3
+	decb
+	bne	v_setup_shift
+	ldx	#0
+	stx	cy+2
+	stx	cz
+	stx	cz+2
+	ldx	#$2000
+	tst	chyper
+	beq	v_setup_y
+	ldx	#$4000
+	stx	cy
+	ldx	cx
+	stx	@long
+	ldx	cx+2
+	stx	@long+2
+	ldaa	ck
+	jsr	floor_near
+	ldx	#cy
+	tst	csign
+	bmi	v_setup_sub
+	jsr	add32
+	bra	v_start
+v_setup_sub:
+	jsr	sub32
+	bra	v_start
+v_setup_y:
+	stx	cy
+v_start:
+	clr	cmode
+	ldaa	ck
+	staa	cstage
+	ldaa	#13
+	staa	count
+	bra	v_init
+___cordic_exp_q30:
+	; @long = exp(@long), Q30
+	ldx	@long
+	bne	exp_angle_pos
+	ldx	@long+2
+	bne	exp_angle_pos
+	ldx	#$4000
+	stx	@long
+	rts
+exp_angle_pos:
+	ldx	@long
+	stx	cz
+	ldx	@long+2
+	stx	cz+2
+	ldx	#0
+	stx	cx
+	stx	cx+2
+	clr	ck
+	; 2^30 / product(sqrt(1-2^(-2*i)))
+	; i = 1..13, repeat 4 and 13
+	ldx	#$4d47
+	stx	cy
+	ldx	#$a1c5
+	stx	cy+2
+	ldaa	#1
+	staa	cmode
+	staa	chyper
+	staa	cstage
+	ldaa	#15
+	staa	count
+v_init:
+	clr	crepeat
+v_loop:
+	ldaa	cstage
+	suba	ck
+	staa	ci
+	; vectoring: x -> 0; rotation: z -> 0
+	ldaa	cx
+	tst	cmode
+	beq	v_direction
+	ldaa	cz
+	coma
+v_direction:
+	staa	cdir
+	ldx	cx
+	stx	coldx
+	ldx	cx+2
+	stx	coldx+2
+	ldx	cy
+	stx	@long
+	ldx	cy+2
+	stx	@long+2
+	ldaa	ci
+	jsr	floor_near
+	ldx	#cx
+	tst	cdir
+	bmi	v_x_add
+	jsr	sub32
+	bra	v_x_done
+v_x_add:
+	jsr	add32
+v_x_done:
+	ldx	coldx
+	stx	@long
+	ldx	coldx+2
+	stx	@long+2
+	ldaa	ck
+	asla
+	adda	ci
+	jsr	floor_near
+	ldx	#cy
+	; circle: opposite sign; hyperbola: same sign
+	ldaa	cdir
+	tst	chyper
+	bne	v_y_dir
+	coma
+v_y_dir:
+	tsta
+	bmi	v_y_add
+	jsr	sub32
+	bra	v_y_done
+v_y_add:
+	jsr	add32
+v_y_done:
+	; normalized angle lookup
+	ldab	cstage
+	cmpb	#15
+	bcs	v_angle_index
+	ldab	#15
+v_angle_index:
+	aslb
+	aslb
+	ldaa	#<angle
+	tst	chyper
+	beq	v_angle_circle
+	ldaa	#<hangle
+	aba
+	staa	cptr+1
+	ldaa	#>hangle
+	bra	v_angle_ptr
+v_angle_circle:
+	aba
+	staa	cptr+1
+	ldaa	#>angle
+v_angle_ptr:
+	adca	#0
+	staa	cptr
+v_angle_load:
+	ldx	cptr
+	ldaa	0,x
+	ldab	1,x
+	staa	@long
+	stab	@long+1
+	ldx	2,x
+	stx	@long+2
+	ldaa	cmode
+	cmpa	#1
+	bne	v_angle_not_exp
+	; hyperbolic angle: Q29
+	; 2*atanh(1/2) > 1
+	lsr	@long
+	ror	@long+1
+	ror	@long+2
+	ror	@long+3
+	bra	v_angle_ready
+v_angle_not_exp:
+	tsta
+	bne	v_angle_ready
+	ldaa	ci
+	jsr	floor_near
+v_angle_ready:
+	ldx	#cz
+	tst	cdir
+	bmi	v_z_sub
+	jsr	add32
+	bra	v_z_done
+v_z_sub:
+	jsr	sub32
+v_z_done:
+	; repeat stages 4, 13
+	tst	chyper
+	beq	v_next
+	ldaa	cstage
+	cmpa	#4
+	beq	v_check_repeat
+	cmpa	#13
+	bne	v_next
+v_check_repeat:
+	tst	crepeat
+	bne	v_next
+	inc	crepeat
+	bra	v_count
+v_next:
+	clr	crepeat
+	inc	cstage
+	tst	cmode
+	beq	v_count
+	asl	cz+3
+	rol	cz+2
+	rol	cz+1
+	rol	cz
+v_count:
+	dec	count
+	beq	v_done
+	jmp	v_loop
+v_done:
+	ldaa	cmode
+	beq	v_residue
+	cmpa	#2
+	bne	h_dispatch
+	jmp	residual
+h_dispatch:
+	jmp	h_residue
+v_residue:
+	; |x/y| < 2^-8
+	; skip 8 leading zero bits
+	ldaa	cx
+	staa	cneg
+	bpl	v_abs_done
+	ldx	#cx
+	jsr	__neg32x
+v_abs_done:
+	ldx	cx+1
+	stx	cx
+	ldaa	cx+3
+	staa	cx+2
+	clr	cx+3
+	ldx	cy
+	stx	@long
+	ldx	cy+2
+	stx	@long+2
+	ldx	#0
+	stx	coldx
+	stx	coldx+2
+	ldaa	#22
+	jsr	divide_bits
+	ldx	coldx
+	stx	@long
+	ldx	coldx+2
+	stx	@long+2
+	ldx	#cz
+	tst	cneg
+	bmi	v_res_sub
+	jsr	add32
+	bra	v_res_pack
+v_res_sub:
+	jsr	sub32
+v_res_pack:
+	ldab	#128
+	subb	ck
+	tst	chyper
+	beq	v_pack
+	incb
+v_pack:
+	jmp	normalize
+h_residue:
+	; exp = (x+y)*(1+z), Q30
+	ldx	cx
+	stx	@long
+	ldx	cx+2
+	stx	@long+2
+	ldx	#cy
+	jsr	add32
+	ldx	cz
+	stx	@long
+	ldx	cz+2
+	stx	@long+2
+	ldaa	cz
+	staa	cneg
+	bpl	h_res_pos
+	jsr	__neg32
+h_res_pos:
+	ldaa	#16
+	jsr	round32
+	ldab	@long+3
+	pshb
+	ldaa	@long+2
+	psha
+	ldx	cy
+	stx	@long
+	ldx	cy+2
+	stx	@long+2
+	ldaa	#15
+	jsr	round32
+	ldaa	@long+2
+	ldab	@long+3
+	jsr	__mul16x16u_32
+	ins
+	ins
+	ldaa	#12
+	jsr	round32
+	ldx	#cy
+	tst	cneg
+	bmi	h_res_sub
+	jsr	add32
+	bra	h_res_pack
+h_res_sub:
+	jsr	sub32
+h_res_pack:
+	ldx	cy
+	stx	@long
+	ldx	cy+2
+	stx	@long+2
+	rts
+tangent_div:
+	; tan/cot: gain cancels
+	ldab	#128
+	ldaa	cpair
+	cmpa	#3
+	beq	cot_div
+	subb	ck
+	stab	qexp
+	ldx	cy
+	stx	@long
+	ldx	cy+2
+	stx	@long+2
+	ldx	pairx
+	stx	cx
+	ldx	pairx+2
+	stx	cx+2
+	bra	t_div_init
+cot_div:
+	addb	ck
+	stab	qexp
+	ldaa	csign
+	eora	#$80
+	staa	csign
+	ldx	pairx
+	stx	@long
+	ldx	pairx+2
+	stx	@long+2
+	ldx	cy
+	stx	cx
+	ldx	cy+2
+	stx	cx+2
+t_div_init:
+	ldx	#0
+	stx	coldx
+	stx	coldx+2
+t_integer:
+	jsr	div_compare
+	bcs	t_fraction
+	ldx	#cx
+	jsr	sub32
+	inc	coldx+3
+	bra	t_integer
+t_fraction:
+	ldaa	#30
+	jsr	divide_bits
+	ldx	#coldx
+	ldab	qexp
+	jmp	normalize
+; A quotient bits; remainder cx, divisor @long
+; quotient coldx
+divide_bits:
+	staa	count
+div_loop:
+	asl	cx+3
+	rol	cx+2
+	rol	cx+1
+	rol	cx
+	bcs	div_sub
+	jsr	div_compare
+	bcc	div_sub
+	clc
+	bra	div_shift
+div_sub:
+	ldx	#cx
+	jsr	sub32
+	sec
+div_shift:
+	rol	coldx+3
+	rol	coldx+2
+	rol	coldx+1
+	rol	coldx
+	dec	count
+	bne	div_loop
+	rts
+div_compare:
+	ldab	cx
+	cmpb	@long
+	bne	div_cmp_done
+	ldab	cx+1
+	cmpb	@long+1
+	bne	div_cmp_done
+	ldab	cx+2
+	cmpb	@long+2
+	bne	div_cmp_done
+	ldab	cx+3
+	cmpb	@long+3
+div_cmp_done:
+	rts
+; hangle[i] = round(atanh(2^-i) * 2^(30+i)), i = 1..15
+hangle:
+	.word	$0000,$0000
+	.word	$464f,$a9eb
+	.word	$4162,$bbea
+	.word	$4056,$2472
+	.word	$4015,$622b
+	.word	$4005,$5622
+	.word	$4001,$5562
+	.word	$4000,$5556
+	.word	$4000,$1555
+	.word	$4000,$0555
+	.word	$4000,$0155
+	.word	$4000,$0055
+	.word	$4000,$0015
+	.word	$4000,$0005
+	.word	$4000,$0001
+	.word	$4000,$0000

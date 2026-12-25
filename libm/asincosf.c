@@ -1,28 +1,18 @@
 #include <math.h>
 
 
-// asin(t) = t + t*v*Q(v), v = t*t, minimax fit on |t| <= 0.5
-#define Q0  0x1.5555c6p-3f
-#define Q1  0x1.330384p-4f
-#define Q2  0x1.74479ep-5f
-#define Q3  0x1.8ebe24p-6f
-#define Q4  0x1.56e21cp-5f
-
-static const float QQ[5] = {
-  Q4, Q3, Q2, Q1, Q0,
-};
-
 #define PI_2_HI  0x1.920000p+0f
 #define PI_2_LO  0x1.fb5444p-12f
 #define PI_HI    0x1.920000p+1f
 #define PI_LO    0x1.fb5444p-11f
 
+// asin(t) = atan(t/sqrt(1-t*t)), |t| <= 0.5
 static float kernel_asin(float t)
 {
-  static float v;
-
-  v = t * t;
-  return t + (t * v) * __polyf(v, QQ, 4);
+  if (fabsf(t) < 0x1p-12f) {
+    return t;
+  }
+  return atanf(t / sqrtf(1.0f - t * t));
 }
 
 // entry: 0.5 < a <= 1 or NaN, 1 - a exact
