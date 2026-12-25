@@ -256,8 +256,8 @@ float log1pf(float x)
   if (isinf(x)) {
     return INFINITY;
   }
-  if (fabsf(x) < 0x1p-24f) {
-    return x;
+  if (fabsf(x) < 0x1p-12f) {
+    return x - 0.5f * x * x;
   }
 
   float u = 1.0f + x;
