@@ -412,6 +412,10 @@ int main(int argc, char **argv)
 	if (cmpfl(f/g,0x80000000))
 		return 254;
 
+	// exp difference is 276
+	if (cmpfl(to_float(0x7f7fffff)/to_float(0x00000001),0x7f800000))
+		return 255;
+
 	// exp difference is 128, but the left shift brings the exponent back to 127
 	f = to_float(0x3f800000);
 	g = to_float(0x002aaaab);
