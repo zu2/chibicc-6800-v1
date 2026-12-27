@@ -7,7 +7,7 @@
 #define PI_HI    0x1.920000p+1f
 #define PI_LO    0x1.fb5444p-11f
 
-// asin(t), |t| <= 0.5
+// asin(t), |t| <= 0.625
 static float kernel_asin(float t)
 {
   if (fabsf(t) < 0x1p-12f || isnan(t)) {
@@ -16,7 +16,7 @@ static float kernel_asin(float t)
   return __cordic_asin_fixed(t);
 }
 
-// 0.5 < a <= 1 or NaN
+// 0.625 < a <= 1 or NaN
 static float half_asin(float a)
 {
   if (isnan(a)) {
@@ -38,7 +38,7 @@ float asinf(float x)
   if (a > 1.0f) {
     return NAN;
   }
-  if (a <= 0.5f) {
+  if (a <= 0.625f) {
     return kernel_asin(x);
   }
   r = PI_2_HI + (PI_2_LO - half_asin(a));
@@ -48,16 +48,19 @@ float asinf(float x)
 float acosf(float x)
 {
   static float a;
-  float r;
 
   a = fabsf(x);
-
   if (a > 1.0f) {
     return NAN;
   }
-  if (a <= 0.5f) {
-    return PI_2_HI + (PI_2_LO - kernel_asin(x));
+  if (isnan(x)) {
+    return x;
   }
-  r = half_asin(a);
-  return signbit(x) ? PI_HI + (PI_LO - r) : r;
+  if (a < 0x1p-12f) {
+    return PI_2_HI + (PI_2_LO - x);
+  }
+  if (a == 1.0f) {
+    return signbit(x) ? PI_HI + PI_LO : 0.0f;
+  }
+  return __cordic_half_fixed(x) * 2.0f;
 }

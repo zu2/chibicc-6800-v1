@@ -4,8 +4,8 @@
 ;	Released under MIT license
 ;
 ;	Circular / hyperbolic CORDIC
-;	13 steps + residual (vectoring, circular rotation)
-;	15 steps + residual (hyperbolic rotation)
+;	30 stages, nearest-even coordinate shifts
+;	Repeat hyperbolic stages 4 and 13
 ;	Q30: 1.0 = 0x40000000
 ;	Non-reentrant, no additional zero page
 ;
@@ -36,8 +36,6 @@ ck:	.ds	1
 ci:	.ds	1
 ccos:	.ds	1
 csign:	.ds	1
-cres:	.ds	2
-cneg:	.ds	1
 
 chyper:	.ds	1
 cmode:	.ds	1
@@ -140,107 +138,23 @@ init_z:
 	staa	cmode
 	ldaa	ck
 	staa	cstage
-	ldaa	#13
+	ldaa	#30
 	staa	count
 	jmp	v_init
 
-residual:
+circle_pack:
 	tst	cpair
-	beq	res_one
-	ldx	cx
-	stx	coldx
-	ldx	cx+2
-	stx	coldx+2
-res_one:
-	ldx	#cz
-	ldaa	0,x
-	staa	cneg
-	jsr	round15
-	tst	cneg
-	bpl	res_check
-	coma
-	negb
-	bne	res_check
-	inca
-res_check:
-	; |round(z / 32768)| == 65536: saturate
-	tsta
-	bne	res_mag
-	tstb
-	bne	res_mag
-	ldaa	cneg
-	inca
-	cmpa	#2
-	bcs	res_zero
-	ldaa	#$ff
-	tab
-	bra	res_mag
-res_zero:
-	clra
-res_mag:
-	staa	cres
-	stab	cres+1
-
-	; other coordinate -> Q15
-	ldx	#cy
-	tst	ccos
-	beq	coeff
-	ldx	#cx
-coeff:
-	jsr	round15
-coeff_done:
-	staa	@long+2
-	stab	@long+3
-
-	ldab	cres+1
-	pshb
-	ldaa	cres
-	psha
-	ldaa	@long+2
-	ldab	@long+3
-	jsr	__mul16x16u_32
-	ins
-	ins
-
-	; round |product|, then add/subtract
-	tst	ccos
-	bne	cos_correct
-	ldaa	#13
-	jsr	round32
-	ldx	#cx
-	tst	cneg
-	jsr	subneg32
-	tst	cpair
-	beq	sin_pack
-	; save corrected x; restore raw x
-	ldx	cx
-	stx	pairx
-	ldx	cx+2
-	stx	pairx+2
-	ldx	coldx
-	stx	cx
-	ldx	coldx+2
-	stx	cx+2
-	inc	ccos
-	jmp	res_one
-sin_pack:
-	ldab	#128
-	subb	ck
-	bra	normalize
-
-cos_correct:
-	ldaa	ck
-	asla
-	adda	#13
-	jsr	round32
-	ldx	#cy
-	tst	cneg
-	jsr	addneg32
-	tst	cpair
-	beq	cos_pack
+	beq	circle_single
 	jmp	tangent_div
-cos_pack:
+circle_single:
 	ldab	#128
+	tst	ccos
+	bne	cos_pack
+	subb	ck
+	ldx	#cx
+	bra	normalize
+cos_pack:
+	ldx	#cy
 	clr	csign
 
 normalize:
@@ -417,7 +331,7 @@ shift_done:
 round32:
 	tsta
 	beq	round_done
-	cmpa	#31
+	cmpa	#32
 	bcc	round_zero
 	deca
 	jsr	shift32
@@ -447,36 +361,6 @@ round_zero:
 	stx	@long+2
 	rts
 
-; (X) / 32768, nearest-even, low 16 bits
-round15:
-	ldaa	2,x
-	asla
-	staa	@long
-	ldaa	0,x
-	ldab	1,x
-	rolb
-	rola
-	tst	@long
-	bpl	round15_done
-	psha
-	ldaa	@long
-	cmpa	#$80
-	bne	round15_up
-	tst	3,x
-	bne	round15_up
-	bitb	#1
-	beq	round15_plain
-round15_up:
-	pula
-	incb
-	bne	round15_done
-	inca
-	bra	round15_done
-round15_plain:
-	pula
-round15_done:
-	rts
-
 ; angle[i] = round(atan(2^-i) * 2^(30+i)), i = 0..14
 ; i >= 15: 0x40000000
 angle:
@@ -487,11 +371,11 @@ angle:
 angle_last:
 	.word	$4000,$0000
 ; gain[k] = round(2^30 / product(sqrt(1+2^(-2*i))))
-; i = k..k+12; Q30 bias -10, -3, -1 for k = 0, 1, 2
+; i = k..k+29
 gain:
-	.word	$26dd,$3b67
-	.word	$36f6,$56c5
-	.word	$3d73,$1dff
+	.word	$26dd,$3b6a
+	.word	$36f6,$56c6
+	.word	$3d73,$1e00
 	.word	$3f57,$43b2
 	.word	$3fd5,$7486
 	.word	$3ff5,$574a
@@ -667,9 +551,13 @@ ___cordic_asin_fixed:
 	stx	cx+2
 	jmp	fixed_v_start
 
-; asin(sqrt((1-a)/2)), 0.5 < a < 1.
+; Half-angle coordinates, 2^-12 <= |a| < 1.
+; Negative a: exchange coordinates.
 ___cordic_half_fixed:
+	jsr	unpack_exp
 	jsr	fixed_mant
+	ldaa	ck
+	jsr	shift32
 	jsr	__neg32
 	ldaa	@long
 	adda	#$20
@@ -708,6 +596,8 @@ half_normalize:
 	bra	half_normalize
 half_root:
 	jsr	sqrt_q29
+	tst	csign
+	bmi	half_negative
 	ldx	@long
 	stx	cx
 	ldx	@long+2
@@ -716,6 +606,20 @@ half_root:
 	stx	cy
 	ldx	coldx+2
 	stx	cy+2
+	bra	half_done
+half_negative:
+	ldaa	ck
+	jsr	shift32
+	ldx	@long
+	stx	cy
+	ldx	@long+2
+	stx	cy+2
+	ldx	coldx
+	stx	cx
+	ldx	coldx+2
+	stx	cx+2
+	clr	ck
+half_done:
 	clr	csign
 fixed_v_start:
 	ldx	#0
@@ -772,7 +676,8 @@ square_q30:
 	lsra
 	lsra
 	staa	cz+3
-	; p >> 13 (up to 65535)
+	; p >> 13 (17 bits)
+	clr	cz+1
 	ldaa	cy
 	ldab	cy+1
 	asl	cy+2
@@ -784,11 +689,12 @@ square_q30:
 	asl	cy+2
 	rolb
 	rola
+	rol	cz+1
 	addb	cz+3
 	adca	#0
 	stab	cz+3
 	staa	cz+2
-	ldaa	#0
+	ldaa	cz+1
 	adca	#0
 	staa	cz+1
 	clr	cz
@@ -871,7 +777,7 @@ v_start:
 	clr	cmode
 	ldaa	ck
 	staa	cstage
-	ldaa	#13
+	ldaa	#30
 	staa	count
 	bra	v_init
 ___cordic_exp_q30:
@@ -893,16 +799,16 @@ exp_angle_pos:
 	stx	cx+2
 	clr	ck
 	; 2^30 / product(sqrt(1-2^(-2*i)))
-	; i = 1..13, repeat 4 and 13
+	; i = 1..30, repeat 4 and 13
 	ldx	#$4d47
 	stx	cy
-	ldx	#$a1c5
+	ldx	#$a1c8
 	stx	cy+2
 	ldaa	#1
 	staa	cmode
 	staa	chyper
 	staa	cstage
-	ldaa	#15
+	ldaa	#30
 	staa	count
 v_init:
 	clr	crepeat
@@ -950,7 +856,7 @@ v_direction:
 	ldx	cy+2
 	stx	@long+2
 	ldaa	ci
-	jsr	floor_near
+	jsr	round32
 	ldx	#cx
 	tst	cdir
 	jsr	addneg32
@@ -961,7 +867,7 @@ v_direction:
 	ldaa	ck
 	asla
 	adda	ci
-	jsr	floor_near
+	jsr	round32
 	ldx	#cy
 	; circle: opposite sign; hyperbola: same sign
 	ldaa	cdir
@@ -992,7 +898,7 @@ v_angle_not_exp:
 	tsta
 	bne	v_angle_ready
 	ldaa	ci
-	jsr	floor_near
+	jsr	shift32
 v_angle_ready:
 	ldx	#cz
 	tst	cdir
@@ -1007,7 +913,8 @@ v_angle_ready:
 	bne	v_next
 v_check_repeat:
 	com	crepeat
-	bmi	v_count
+	bpl	v_next
+	jmp	v_loop
 v_next:
 	inc	cstage
 	inc	ci
@@ -1032,42 +939,12 @@ v_count:
 	jmp	v_loop
 v_done:
 	ldaa	cmode
-	beq	v_residue
+	beq	v_pack_angle
 	cmpa	#2
-	bne	h_dispatch
-	jmp	residual
-h_dispatch:
-	jmp	h_residue
-v_residue:
-	; |x/y| < 2^-8
-	; skip 8 leading zero bits
-	ldaa	cx
-	staa	cneg
-	bpl	v_abs_done
-	ldx	#cx
-	jsr	__neg32x
-v_abs_done:
-	ldx	cx+1
-	stx	cx
-	ldaa	cx+3
-	staa	cx+2
-	clr	cx+3
-	ldx	cy
-	stx	@long
-	ldx	cy+2
-	stx	@long+2
-	ldx	#0
-	stx	coldx
-	stx	coldx+2
-	ldaa	#22
-	jsr	divide_bits
-	ldx	coldx
-	stx	@long
-	ldx	coldx+2
-	stx	@long+2
+	bne	h_pack
+	jmp	circle_pack
+v_pack_angle:
 	ldx	#cz
-	tst	cneg
-	jsr	subneg32
 	ldab	#128
 	subb	ck
 	ldaa	chyper
@@ -1084,45 +961,13 @@ v_abs_done:
 	pulb
 v_pack:
 	jmp	normalize
-h_residue:
-	; exp = (x+y)*(1+z), Q30
+h_pack:
 	ldx	cx
 	stx	@long
 	ldx	cx+2
 	stx	@long+2
 	ldx	#cy
 	jsr	add32
-	ldx	cz
-	stx	@long
-	ldx	cz+2
-	stx	@long+2
-	ldaa	cz
-	staa	cneg
-	bpl	h_res_pos
-	jsr	__neg32
-h_res_pos:
-	ldaa	#15
-	jsr	round32
-	ldab	@long+3
-	pshb
-	ldaa	@long+2
-	psha
-	ldx	cy
-	stx	@long
-	ldx	cy+2
-	stx	@long+2
-	ldaa	#15
-	jsr	round32
-	ldaa	@long+2
-	ldab	@long+3
-	jsr	__mul16x16u_32
-	ins
-	ins
-	ldaa	#13
-	jsr	round32
-	ldx	#cy
-	tst	cneg
-	jsr	subneg32
 	ldx	cy
 	stx	@long
 	ldx	cy+2
@@ -1140,10 +985,6 @@ tangent_div:
 	stx	@long
 	ldx	cy+2
 	stx	@long+2
-	ldx	pairx
-	stx	cx
-	ldx	pairx+2
-	stx	cx+2
 	bra	t_div_init
 cot_div:
 	addb	ck
@@ -1151,9 +992,9 @@ cot_div:
 	ldaa	csign
 	eora	#$80
 	staa	csign
-	ldx	pairx
+	ldx	cx
 	stx	@long
-	ldx	pairx+2
+	ldx	cx+2
 	stx	@long+2
 	ldx	cy
 	stx	cx

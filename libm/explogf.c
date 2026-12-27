@@ -289,6 +289,10 @@ float log1pf(float x)
     return x - 0.5f * x * x;
   }
 
+  if (fabsf(x) < 0.5f) {
+    return __cordic_log_core(x);
+  }
+
   u = 1.0f + x;
   // c = rounding error of 1+x
   c = (x > 1.0f) ? 1.0f - (u - x) : x - (u - 1.0f);
