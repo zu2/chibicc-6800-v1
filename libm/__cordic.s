@@ -21,6 +21,8 @@
 	.export	___cordic_tan_core
 	.export	___cordic_cot_core
 	.export	___cordic_atan_core
+	.export	___cordic_asin_fixed
+	.export	___cordic_half_fixed
 	.export	___cordic_log_core
 	.export	___cordic_log2_core
 	.export	___cordic_exp_q30
@@ -500,6 +502,318 @@ gain:
 	.word	$3fff,$fd55
 	.word	$3fff,$ff55
 	.word	$3fff,$ffd5
+
+; sqrt of Q30 r in [0.25, 1), result Q29, nearest
+sqrt_q29:
+	ldaa	@long
+	suba	#$10
+	staa	@long
+	ldx	#$2000
+	stx	cx
+	ldx	#0
+	stx	cx+2
+	ldx	#$0800
+	stx	cy
+	ldx	#cx
+sq_hi:
+	asl	@long+3
+	rol	@long+2
+	rol	@long+1
+	rol	@long
+	; rem - (s + bit), low 16 bits of trial are zero
+	ldab	@long+1
+	subb	1,x
+	ldaa	@long
+	sbca	0,x
+	bcs	sq_hi_next
+	subb	5,x
+	sbca	4,x
+	bcs	sq_hi_next
+	stab	@long+1
+	staa	@long
+	; s += 2*bit
+	ldab	5,x
+	ldaa	4,x
+	aslb
+	rola
+	addb	1,x
+	adca	0,x
+	stab	1,x
+	staa	0,x
+sq_hi_next:
+	lsr	4,x
+	ror	5,x
+	bcc	sq_hi
+	ldaa	#$80
+	staa	5,x
+	clr	6,x
+sq_lo:
+	asl	@long+3
+	rol	@long+2
+	rol	@long+1
+	rol	@long
+;
+	ldab	6,x
+	orab	3,x
+	stab	9,x
+	ldab	5,x
+	orab	2,x
+	stab	8,x
+;
+	ldab	@long+3
+	subb	9,x
+	stab	11,x
+	ldaa	@long+2
+	sbca	8,x
+	staa	10,x
+	ldab	@long+1
+	sbcb	1,x
+	ldaa	@long
+	sbca	0,x
+	bcs	sq_lo_next
+	stab	@long+1
+	staa	@long
+	ldaa	10,x
+	staa	@long+2
+	ldaa	11,x
+	staa	@long+3
+;
+	ldab	9,x
+	addb	6,x
+	stab	3,x
+	ldab	8,x
+	adcb	5,x
+	stab	2,x
+	bcc	sq_lo_next
+	inc	1,x
+sq_lo_next:
+	lsr	5,x
+	ror	6,x
+	bcc	sq_lo
+;
+	; s / 2; round if remainder > root
+	lsr	0,x
+	ror	1,x
+	ror	2,x
+	ror	3,x
+	ldab	3,x
+	subb	@long+3
+	ldab	2,x
+	sbcb	@long+2
+	ldab	1,x
+	sbcb	@long+1
+	ldab	0,x
+	sbcb	@long
+	bcc	sq_out
+	inc	3,x
+	bne	sq_out
+	inc	2,x
+	bne	sq_out
+	inc	1,x
+	bne	sq_out
+	inc	0,x
+sq_out:
+	ldx	0,x
+	stx	@long
+	ldx	cx+2
+	stx	@long+2
+	rts
+
+; Convert binary32 significand to scaled Q29 (positive).
+fixed_mant:
+	ldaa	@long+1
+	oraa	#$80
+	staa	@long
+	ldx	@long+2
+	stx	@long+1
+	clr	@long+3
+	ldab	#3
+fixed_mant_shift:
+	lsr	@long
+	ror	@long+1
+	ror	@long+2
+	ror	@long+3
+	decb
+	bne	fixed_mant_shift
+	rts
+
+; asin(t): x = |t| scaled by 2^ck, y = sqrt(1-t*t).
+___cordic_asin_fixed:
+	jsr	unpack_exp
+	jsr	fixed_mant
+	ldx	@long
+	stx	pairx
+	ldx	@long+2
+	stx	pairx+2
+	asl	@long+3
+	rol	@long+2
+	rol	@long+1
+	rol	@long
+	ldaa	ck
+	jsr	shift32
+	jsr	square_q30
+	jsr	__neg32
+	ldaa	@long
+	adda	#$40
+	staa	@long
+	jsr	sqrt_q29
+	ldx	@long
+	stx	cy
+	ldx	@long+2
+	stx	cy+2
+	ldx	pairx
+	stx	cx
+	ldx	pairx+2
+	stx	cx+2
+	jmp	fixed_v_start
+
+; asin(sqrt((1-a)/2)), 0.5 < a < 1.
+___cordic_half_fixed:
+	jsr	fixed_mant
+	jsr	__neg32
+	ldaa	@long
+	adda	#$20
+	staa	@long
+	ldx	@long
+	stx	pairx
+	ldx	@long+2
+	stx	pairx+2
+	jsr	__neg32
+	ldaa	@long
+	adda	#$40
+	staa	@long
+	jsr	sqrt_q29
+	ldx	@long
+	stx	coldx
+	ldx	@long+2
+	stx	coldx+2
+	ldx	pairx
+	stx	@long
+	ldx	pairx+2
+	stx	@long+2
+	clr	ck
+half_normalize:
+	ldaa	@long
+	cmpa	#$10
+	bcc	half_root
+	asl	@long+3
+	rol	@long+2
+	rol	@long+1
+	rol	@long
+	asl	@long+3
+	rol	@long+2
+	rol	@long+1
+	rol	@long
+	inc	ck
+	bra	half_normalize
+half_root:
+	jsr	sqrt_q29
+	ldx	@long
+	stx	cx
+	ldx	@long+2
+	stx	cx+2
+	ldx	coldx
+	stx	cy
+	ldx	coldx+2
+	stx	cy+2
+	clr	csign
+fixed_v_start:
+	ldx	#0
+	stx	cz
+	stx	cz+2
+	clr	chyper
+	jmp	v_start
+
+; Q30 square in @long, nearest (ties upwards).
+; x = hi*65536 + lo
+; p = hi*lo, q = lo*lo
+; result = 4*hi*hi + (p>>13) + ((p&8191)+(q>>17)+4096)>>13
+square_q30:
+	ldx	@long
+	stx	cx
+	ldx	@long+2
+	stx	cx+2
+	ldaa	cx
+	ldab	cx+1
+	pshb
+	psha
+	ldaa	cx+2
+	ldab	cx+3
+	jsr	__mul16x16u_32
+	ins
+	ins
+	ldx	@long
+	stx	cy
+	ldx	@long+2
+	stx	cy+2
+	ldaa	cx+2
+	ldab	cx+3
+	pshb
+	psha
+	jsr	__mul16x16u_32
+	ins
+	ins
+	; AB = (q>>17) + (p&8191) + 4096
+	ldaa	@long
+	ldab	@long+1
+	lsra
+	rorb
+	addb	cy+3
+	stab	cz+3
+	adca	#0
+	staa	cz+2
+	ldaa	cy+2
+	anda	#$1f
+	adda	cz+2
+	adda	#$10
+	lsra
+	lsra
+	lsra
+	lsra
+	lsra
+	staa	cz+3
+	; p >> 13 (up to 65535)
+	ldaa	cy
+	ldab	cy+1
+	asl	cy+2
+	rolb
+	rola
+	asl	cy+2
+	rolb
+	rola
+	asl	cy+2
+	rolb
+	rola
+	addb	cz+3
+	adca	#0
+	stab	cz+3
+	staa	cz+2
+	ldaa	#0
+	adca	#0
+	staa	cz+1
+	clr	cz
+	ldaa	cx
+	ldab	cx+1
+	pshb
+	psha
+	jsr	__mul16x16u_32
+	ins
+	ins
+	asl	@long+3
+	rol	@long+2
+	rol	@long+1
+	rol	@long
+	asl	@long+3
+	rol	@long+2
+	rol	@long+1
+	rol	@long
+	ldx	#cz
+	jsr	add32
+	ldx	cz
+	stx	@long
+	ldx	cz+2
+	stx	@long+2
+	rts
 
 ; Vectoring: x = transverse, y = longitudinal
 ; z = 0, x scaled by 2^ck

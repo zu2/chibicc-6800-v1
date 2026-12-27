@@ -9,6 +9,8 @@ float __cordic_cot_core(float r);    // -cot(r)
 
 // 0 < a < 1, d = m - 1
 float __cordic_atan_core(float a);
+float __cordic_asin_fixed(float a);
+float __cordic_half_fixed(float a);
 float __cordic_log_core(float d);
 float __cordic_log2_core(float d);
 

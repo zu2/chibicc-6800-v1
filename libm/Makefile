@@ -22,7 +22,7 @@ OBJ =	__float.o __floatlib.o __floatconst.o \
 .c.o:
 	../chibicc -O2 -B../ -I../include -c $<
 
-sincosf.o atanf.o explogf.o: cordic.h
+sincosf.o atanf.o asincosf.o explogf.o: cordic.h
 
 libm.a: $(OBJ)
 	rm -f libm.a
