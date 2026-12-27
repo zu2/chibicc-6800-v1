@@ -382,8 +382,10 @@ Node *optimize_const_expr(Node *node)
 
   if (is_const_expr(node)) {
     Node *new = new_node(ND_NUM, node->tok);
-    new->fval = eval_double(node);
-    new->val = eval(node);
+    if (is_flonum(node->ty))
+      new->fval = eval_double(node);
+    else
+      new->val = eval(node);
     new->ty = node->ty;
     return new;
   }
@@ -822,15 +824,6 @@ static Node *optimize_expr_sub(Node *node)
       node->lhs->then = optimize_expr_sub(new_cast_if_needed(node->lhs->then,node->ty));
       node->lhs->els  = optimize_expr_sub(new_cast_if_needed(node->lhs->els ,node->ty));
       return node->lhs;
-    }
-
-    if (is_flonum(node->ty)
-    &&  node->lhs->kind==ND_NUM
-    &&  is_integer(node->lhs->ty)) {
-      Node *new = new_copy(node->lhs);
-      new->fval = node->lhs->val;
-      new->ty   = node->ty;
-      return new;
     }
 
     return optimize_const_expr(node);
