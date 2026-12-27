@@ -347,9 +347,7 @@ int main(int argc, char **argv)
 		return 155;
 
 	// the mantissa carry pushes the exponent up to 128
-	f = long2float(0x7f400000);
-	g = long2float(0x3fc00000);
-	if (cmpfl(f*g,0x7f800000))
+	if (cmpfl(long2float(0x7f400000)*long2float(0x3fc00000),0x7f800000))
 		return 160;
 
 	f = long2float(0x7f7fffff);

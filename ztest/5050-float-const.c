@@ -205,5 +205,37 @@ int main(void)
     if (!r) return 104;
     if (!isnan((0x1.fffffep127f * 2.0f) - (0x1.fffffep127f * 2.0f))) return 105;
   }
+  // Special-value results
+  {
+    static float r = 0x1p-126f / 2.0f;
+    if (to_bits(r) != 0x00400000UL) return 110;
+    r = 0x1p-126f / 2.0f;
+    if (to_bits(r) != 0x00400000UL) return 111;
+  }
+  {
+    static float r = 0x1.fffffep127f * 2.0f;
+    if (to_bits(r) != 0x7f800000UL) return 112;
+    r = 0x1.fffffep127f * 2.0f;
+    if (to_bits(r) != 0x7f800000UL) return 113;
+  }
+  {
+    static float r = 0.0f / 0.0f;
+    if ((to_bits(r) & 0x7fffffffUL) <= 0x7f800000UL) return 114;
+    r = 0.0f / 0.0f;
+    if ((to_bits(r) & 0x7fffffffUL) <= 0x7f800000UL) return 115;
+  }
+  {
+    static float r = 1.0f / 0.0f;
+    if (to_bits(r) != 0x7f800000UL) return 116;
+    r = 1.0f / 0.0f;
+    if (to_bits(r) != 0x7f800000UL) return 117;
+  }
+  {
+    static float r = -1.0f / 0.0f;
+    if (to_bits(r) != 0xff800000UL) return 118;
+    r = -1.0f / 0.0f;
+    if (to_bits(r) != 0xff800000UL) return 119;
+  }
+
   return 0;
 }
