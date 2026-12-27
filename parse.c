@@ -2459,8 +2459,7 @@ int64_t const_expr(Token **rest, Token *tok) {
   return eval(node);
 }
 
-double eval_double(Node *node) {
-  add_type(node);
+static double eval_double_sub(Node *node) {
 
   if (is_integer(node->ty)) {
     if (node->ty->is_unsigned)
@@ -2493,6 +2492,14 @@ double eval_double(Node *node) {
   }
 
   error_tok(node->tok, "not a compile-time constant");
+}
+
+double eval_double(Node *node) {
+  add_type(node);
+  double val = eval_double_sub(node);
+  if (is_flonum(node->ty) && node->ty->size == 4)
+    return (float)val;
+  return val;
 }
 
 // Convert op= operators to expressions containing an assignment.

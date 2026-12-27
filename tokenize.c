@@ -483,7 +483,7 @@ static void convert_pp_number(Token *tok) {
     error_tok(tok, "invalid numeric constant");
 
   tok->kind = TK_NUM;
-  tok->fval = val;
+  tok->fval = ty->size == 4 ? strtof(tok->loc, NULL) : val;
   tok->ty = ty;
 }
 
