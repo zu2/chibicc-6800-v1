@@ -80,6 +80,8 @@ int main(int argc, char **argv)
 
 	if (h/e!=8.0f)
 		return 13;
+	if (f/2.0f!=e)
+		return 14;
 //	putchar('\n');
 
 	f = 1.0f;

@@ -69,6 +69,15 @@ int main(int argc, char **argv)
 
 	if (y1*-2.0!=mInf)
 		return	22;
+
+	// mantissa carry
+	if (cmpfl(long2float(0x7f7fffff)*long2float(0x3fffffff),0x7f800000))
+		return	25;
+
+	// exp difference is 276
+	if (cmpfl(long2float(0x7f7fffff)/long2float(0x00000001),0x7f800000))
+		return	26;
+
 	if (cmpfl(x1/2,0x00400000))
 		return 1;
 	if (cmpfl(x1/4,  0x00200000))
