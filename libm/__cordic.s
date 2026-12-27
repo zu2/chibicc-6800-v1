@@ -22,6 +22,7 @@
 	.export	___cordic_cot_core
 	.export	___cordic_atan_core
 	.export	___cordic_log_core
+	.export	___cordic_log2_core
 	.export	___cordic_exp_q30
 	.bss
 cx:	.ds	4
@@ -54,7 +55,7 @@ ___cordic_tan_core:
 t_init:
 	staa	cpair
 	clr	ccos
-	jmp	init
+	bra	init
 
 ___cordic_sin:
 	clr	cpair
@@ -90,16 +91,7 @@ cos_small:
 	rts
 
 init:
-	ldaa	@long
-	anda	#$80
-	staa	csign
-	ldaa	@long+1
-	asla
-	ldab	@long
-	rolb
-	ldaa	#126
-	sba
-	staa	ck
+	jsr	unpack_exp
 
 	; z = (significand << 6)
 	ldaa	@long+1
@@ -158,33 +150,31 @@ residual:
 	ldx	cx+2
 	stx	coldx+2
 res_one:
-	; z / 65536, nearest-even
-	ldaa	cz+2
-	cmpa	#$80
-	bcs	res_plain
-	bne	res_up
-	tst	cz+3
-	bne	res_up
-	ldab	cz+1
-	bitb	#1
-	beq	res_plain
-res_up:
-	ldaa	cz
-	ldab	cz+1
-	incb
-	bne	res_sign
-	inca
-	bra	res_sign
-res_plain:
-	ldaa	cz
-	ldab	cz+1
-res_sign:
+	ldx	#cz
+	ldaa	0,x
 	staa	cneg
-	bpl	res_mag
+	jsr	round15
+	tst	cneg
+	bpl	res_check
 	coma
 	negb
-	bne	res_mag
+	bne	res_check
 	inca
+res_check:
+	; |round(z / 32768)| == 65536: saturate
+	tsta
+	bne	res_mag
+	tstb
+	bne	res_mag
+	ldaa	cneg
+	inca
+	cmpa	#2
+	bcs	res_zero
+	ldaa	#$ff
+	tab
+	bra	res_mag
+res_zero:
+	clra
 res_mag:
 	staa	cres
 	stab	cres+1
@@ -195,32 +185,7 @@ res_mag:
 	beq	coeff
 	ldx	#cx
 coeff:
-	; other coordinate / 32768, nearest-even
-	ldaa	2,x
-	asla
-	staa	@long
-	ldaa	0,x
-	ldab	1,x
-	rolb
-	rola
-	tst	@long
-	bpl	coeff_done
-	psha
-	ldaa	@long
-	cmpa	#$80
-	bne	coeff_up
-	tst	3,x
-	bne	coeff_up
-	bitb	#1
-	beq	coeff_plain
-coeff_up:
-	pula
-	incb
-	bne	coeff_done
-	inca
-	bra	coeff_done
-coeff_plain:
-	pula
+	jsr	round15
 coeff_done:
 	staa	@long+2
 	stab	@long+3
@@ -238,16 +203,11 @@ coeff_done:
 	; round |product|, then add/subtract
 	tst	ccos
 	bne	cos_correct
-	ldaa	#12
+	ldaa	#13
 	jsr	round32
 	ldx	#cx
 	tst	cneg
-	bmi	sin_sub
-	jsr	add32
-	bra	sin_fixed
-sin_sub:
-	jsr	sub32
-sin_fixed:
+	jsr	subneg32
 	tst	cpair
 	beq	sin_pack
 	; save corrected x; restore raw x
@@ -269,16 +229,11 @@ sin_pack:
 cos_correct:
 	ldaa	ck
 	asla
-	adda	#12
+	adda	#13
 	jsr	round32
 	ldx	#cy
 	tst	cneg
-	bmi	cos_add
-	jsr	sub32
-	bra	cos_fixed
-cos_add:
-	jsr	add32
-cos_fixed:
+	jsr	addneg32
 	tst	cpair
 	beq	cos_pack
 	jmp	tangent_div
@@ -290,12 +245,13 @@ normalize:
 	; positive Q30 -> bit 31
 	tst	0,x
 	bmi	pack_round
+normalize_shift:
+	decb
 	asl	3,x
 	rol	2,x
 	rol	1,x
 	rol	0,x
-	decb
-	bra	normalize
+	bpl	normalize_shift
 pack_round:
 	ldaa	3,x
 	cmpa	#$80
@@ -328,7 +284,23 @@ pack_low:
 	stx	@long+2
 	rts
 
+unpack_exp:
+	ldab	@long
+	tba
+	anda	#$80
+	staa	csign
+	ldaa	@long+1
+	asla
+	rolb
+	ldaa	#126
+	sba
+	staa	ck
+	rts
+
 ; (X) += @long or (X) -= @long
+; N selects the operation; @long is preserved
+addneg32:
+	bpl	sub32
 add32:
 	ldab	3,x
 	addb	@long+3
@@ -343,6 +315,8 @@ add32:
 	adcb	@long
 	stab	0,x
 	rts
+subneg32:
+	bpl	add32
 sub32:
 	ldab	3,x
 	subb	@long+3
@@ -471,6 +445,36 @@ round_zero:
 	stx	@long+2
 	rts
 
+; (X) / 32768, nearest-even, low 16 bits
+round15:
+	ldaa	2,x
+	asla
+	staa	@long
+	ldaa	0,x
+	ldab	1,x
+	rolb
+	rola
+	tst	@long
+	bpl	round15_done
+	psha
+	ldaa	@long
+	cmpa	#$80
+	bne	round15_up
+	tst	3,x
+	bne	round15_up
+	bitb	#1
+	beq	round15_plain
+round15_up:
+	pula
+	incb
+	bne	round15_done
+	inca
+	bra	round15_done
+round15_plain:
+	pula
+round15_done:
+	rts
+
 ; angle[i] = round(atan(2^-i) * 2^(30+i)), i = 0..14
 ; i >= 15: 0x40000000
 angle:
@@ -504,20 +508,15 @@ gain:
 ___cordic_atan_core:
 	clr	chyper
 	bra	v_setup
+___cordic_log2_core:
+	ldaa	#2
+	bra	v_hyper_setup
 ___cordic_log_core:
 	ldaa	#1
+v_hyper_setup:
 	staa	chyper
 v_setup:
-	ldaa	@long
-	anda	#$80
-	staa	csign
-	ldaa	@long+1
-	asla
-	ldab	@long
-	rolb
-	ldaa	#126
-	sba
-	staa	ck
+	jsr	unpack_exp
 	; x = mant << 5, ratio scaled by 2^ck
 	ldaa	@long+1
 	oraa	#$80
@@ -550,11 +549,7 @@ v_setup_shift:
 	jsr	floor_near
 	ldx	#cy
 	tst	csign
-	bmi	v_setup_sub
-	jsr	add32
-	bra	v_start
-v_setup_sub:
-	jsr	sub32
+	jsr	subneg32
 	bra	v_start
 v_setup_y:
 	stx	cy
@@ -597,58 +592,9 @@ exp_angle_pos:
 	staa	count
 v_init:
 	clr	crepeat
-v_loop:
 	ldaa	cstage
 	suba	ck
 	staa	ci
-	; vectoring: x -> 0; rotation: z -> 0
-	ldaa	cx
-	tst	cmode
-	beq	v_direction
-	ldaa	cz
-	coma
-v_direction:
-	staa	cdir
-	ldx	cx
-	stx	coldx
-	ldx	cx+2
-	stx	coldx+2
-	ldx	cy
-	stx	@long
-	ldx	cy+2
-	stx	@long+2
-	ldaa	ci
-	jsr	floor_near
-	ldx	#cx
-	tst	cdir
-	bmi	v_x_add
-	jsr	sub32
-	bra	v_x_done
-v_x_add:
-	jsr	add32
-v_x_done:
-	ldx	coldx
-	stx	@long
-	ldx	coldx+2
-	stx	@long+2
-	ldaa	ck
-	asla
-	adda	ci
-	jsr	floor_near
-	ldx	#cy
-	; circle: opposite sign; hyperbola: same sign
-	ldaa	cdir
-	tst	chyper
-	bne	v_y_dir
-	coma
-v_y_dir:
-	tsta
-	bmi	v_y_add
-	jsr	sub32
-	bra	v_y_done
-v_y_add:
-	jsr	add32
-v_y_done:
 	; normalized angle lookup
 	ldab	cstage
 	cmpb	#15
@@ -672,12 +618,50 @@ v_angle_circle:
 v_angle_ptr:
 	adca	#0
 	staa	cptr
+v_loop:
+	; vectoring: x -> 0; rotation: z -> 0
+	ldaa	cx
+	tst	cmode
+	beq	v_direction
+	ldaa	cz
+	coma
+v_direction:
+	staa	cdir
+	ldx	cx
+	stx	coldx
+	ldx	cx+2
+	stx	coldx+2
+	ldx	cy
+	stx	@long
+	ldx	cy+2
+	stx	@long+2
+	ldaa	ci
+	jsr	floor_near
+	ldx	#cx
+	tst	cdir
+	jsr	addneg32
+	ldx	coldx
+	stx	@long
+	ldx	coldx+2
+	stx	@long+2
+	ldaa	ck
+	asla
+	adda	ci
+	jsr	floor_near
+	ldx	#cy
+	; circle: opposite sign; hyperbola: same sign
+	ldaa	cdir
+	tst	chyper
+	bne	v_y_dir
+	coma
+v_y_dir:
+	tsta
+	jsr	addneg32
 v_angle_load:
 	ldx	cptr
-	ldaa	0,x
-	ldab	1,x
-	staa	@long
-	stab	@long+1
+	ldx	0,x
+	stx	@long
+	ldx	cptr
 	ldx	2,x
 	stx	@long+2
 	ldaa	cmode
@@ -698,12 +682,7 @@ v_angle_not_exp:
 v_angle_ready:
 	ldx	#cz
 	tst	cdir
-	bmi	v_z_sub
-	jsr	add32
-	bra	v_z_done
-v_z_sub:
-	jsr	sub32
-v_z_done:
+	jsr	subneg32
 	; repeat stages 4, 13
 	tst	chyper
 	beq	v_next
@@ -713,13 +692,20 @@ v_z_done:
 	cmpa	#13
 	bne	v_next
 v_check_repeat:
-	tst	crepeat
-	bne	v_next
-	inc	crepeat
-	bra	v_count
+	com	crepeat
+	bmi	v_count
 v_next:
-	clr	crepeat
 	inc	cstage
+	inc	ci
+	ldaa	cstage
+	cmpa	#16
+	bcc	v_shift_z
+	ldab	cptr+1
+	addb	#4
+	stab	cptr+1
+	bcc	v_shift_z
+	inc	cptr
+v_shift_z:
 	tst	cmode
 	beq	v_count
 	asl	cz+3
@@ -767,17 +753,21 @@ v_abs_done:
 	stx	@long+2
 	ldx	#cz
 	tst	cneg
-	bmi	v_res_sub
-	jsr	add32
-	bra	v_res_pack
-v_res_sub:
-	jsr	sub32
-v_res_pack:
+	jsr	subneg32
 	ldab	#128
 	subb	ck
-	tst	chyper
+	ldaa	chyper
 	beq	v_pack
 	incb
+	cmpa	#2
+	bne	v_pack
+	pshb
+	ldx	cz
+	stx	@long
+	ldx	cz+2
+	stx	@long+2
+	jsr	log2_scale
+	pulb
 v_pack:
 	jmp	normalize
 h_residue:
@@ -797,7 +787,7 @@ h_residue:
 	bpl	h_res_pos
 	jsr	__neg32
 h_res_pos:
-	ldaa	#16
+	ldaa	#15
 	jsr	round32
 	ldab	@long+3
 	pshb
@@ -814,16 +804,11 @@ h_res_pos:
 	jsr	__mul16x16u_32
 	ins
 	ins
-	ldaa	#12
+	ldaa	#13
 	jsr	round32
 	ldx	#cy
 	tst	cneg
-	bmi	h_res_sub
-	jsr	add32
-	bra	h_res_pack
-h_res_sub:
-	jsr	sub32
-h_res_pack:
+	jsr	subneg32
 	ldx	cy
 	stx	@long
 	ldx	cy+2
@@ -864,10 +849,10 @@ t_div_init:
 	ldx	#0
 	stx	coldx
 	stx	coldx+2
+	ldx	#cx
 t_integer:
 	jsr	div_compare
 	bcs	t_fraction
-	ldx	#cx
 	jsr	sub32
 	inc	coldx+3
 	bra	t_integer
@@ -881,6 +866,7 @@ t_fraction:
 ; quotient coldx
 divide_bits:
 	staa	count
+	ldx	#cx
 div_loop:
 	asl	cx+3
 	rol	cx+2
@@ -892,7 +878,6 @@ div_loop:
 	clc
 	bra	div_shift
 div_sub:
-	ldx	#cx
 	jsr	sub32
 	sec
 div_shift:
@@ -935,3 +920,39 @@ hangle:
 	.word	$4000,$0005
 	.word	$4000,$0001
 	.word	$4000,$0000
+
+log2_scale:
+	; @long = floor(@long * 0xb8aa3b29 / 2^31)
+	ldx	#$b8aa
+	stx	cy
+	ldx	#$3b29
+	stx	cy+2
+	ldx	#0
+	stx	cx
+	stx	cx+2
+	ldx	#cx
+	ldaa	#32
+log2_scale_loop:
+	lsr	cy
+	ror	cy+1
+	ror	cy+2
+	ror	cy+3
+	bcc	log2_scale_shift
+	jsr	add32
+log2_scale_shift:
+	ror	0,x
+	ror	1,x
+	ror	2,x
+	ror	3,x
+	deca
+	bne	log2_scale_loop
+	rol	3,x
+	rol	2,x
+	rol	1,x
+	rol	0,x
+	ldx	cx
+	stx	@long
+	ldx	cx+2
+	stx	@long+2
+	ldx	#cx
+	rts

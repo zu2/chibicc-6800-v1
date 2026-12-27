@@ -15,39 +15,20 @@
 // exp2(x) = exp(r) * 2^n, r = (x - n) * ln2
 // exp10(x) = exp(r) * 2^n, r = (x - n * log10(2)) * ln10
 //
-// exp(r) in Q30, n in static work area
-//
-static int n;
-
-static unsigned long reduced_exp(float x, int base)
+static unsigned long reduced_expf(float x, int *ep)
 {
-  float fn, r;
+  static float fn;
 
-  if (base == 2) {
-    n = (int)(x + copysignf(0.5f, x));
-    r = (x - (float)n) * M_LN2;
-  } else if (base == 10) {
-    n = (int)(x * 0x1.a934f0p+1f + copysignf(0.5f, x));
-    fn = (float)n;
-    r = (x - fn * 0x1.344000p-2f) - fn * 0x1.3509f8p-18f;
-    // r * ln10 = 2*r + r*(ln10-2)
-    r = 2.0f * r + r * 0x1.35d8dep-2f;
-  } else {
-    n = (int)(x * M_LOG2E + copysignf(0.5f, x));
-    fn = (float)n;
-    r = (x - fn * LN2_HI) - fn * LN2_LO;
-  }
-  return __cordic_exp_q30((long)ldexpf(r, 30));
-}
-
-static float exp_scale(float x, int shift, int base)
-{
-  unsigned long q = reduced_exp(x, base);
-  return ldexpf((float)q, n + shift - 30);
+  *ep = (int)(x * M_LOG2E + copysignf(0.5f, x));
+  fn = (float)*ep;
+  return __cordic_exp_q30((long)ldexpf((x - fn * LN2_HI) - fn * LN2_LO, 30));
 }
 
 float expf(float x)
 {
+  int n;
+  static unsigned long q;
+
   if (isnan(x)) {
     return x;
   }
@@ -58,11 +39,14 @@ float expf(float x)
   if (x < -0x1.9fe368p+6f) {
     return 0;
   }
-  return exp_scale(x, 0, 0);
+  q = reduced_expf(x, &n);
+  return ldexpf((float)q, n - 30);
 }
 
 float exp2f(float x)
 {
+  int n;
+
   if (isnan(x)) {
     return x;
   }
@@ -72,11 +56,16 @@ float exp2f(float x)
   if (x < -150.0f) {
     return 0;
   }
-  return exp_scale(x, 0, 2);
+  n = (int)(x + copysignf(0.5f, x));
+  return ldexpf((float)__cordic_exp_q30((long)ldexpf((x - (float)n) * M_LN2, 30)), n - 30);
 }
 
 float exp10f(float x)
 {
+  int n;
+  static float fn;
+  static float r;
+
   if (isnan(x)) {
     return x;
   }
@@ -86,7 +75,10 @@ float exp10f(float x)
   if (x < -0x1.693c6ap+5f) {
     return 0;
   }
-  return exp_scale(x, 0, 10);
+  n = (int)(x * 0x1.a934f0p+1f + copysignf(0.5f, x));
+  fn = (float)n;
+  r = (x - fn * 0x1.344000p-2f) - fn * 0x1.3509f8p-18f;
+  return ldexpf((float)__cordic_exp_q30((long)ldexpf(2.0f * r + r * 0x1.35d8dep-2f, 30)), n - 30);
 }
 
 //
@@ -95,6 +87,9 @@ float exp10f(float x)
 //
 float expm1f(float x)
 {
+  int n;
+  static unsigned long q;
+
   if (isnan(x) || x == 0.0f) {
     return x;
   }
@@ -111,7 +106,7 @@ float expm1f(float x)
            x * (0x1.111112p-7f + x * 0x1.6c16c2p-10f))));
   }
 
-  unsigned long q = reduced_exp(x, 0);
+  q = reduced_expf(x, &n);
   if (n >= 31) {
     return ldexpf((float)q, n - 30);
   }
@@ -130,7 +125,12 @@ float expm1f(float x)
 //
 float sinhf(float x)
 {
-  float a = fabsf(x);
+  static float a;
+  float t;
+  static int n;
+  static unsigned long q;
+
+  a = fabsf(x);
   if (isnan(x)) {
     return x;
   }
@@ -141,11 +141,11 @@ float sinhf(float x)
     return x;
   }
   if (a < 0.5f) {
-    float t = expm1f(a);
+    t = expm1f(a);
     return copysignf((t + t / (t + 1.0f)) * 0.5f, x);
   }
   // sinh(a) = (q - 2^(60-2*n)/q) * 2^(n-31)
-  unsigned long q = reduced_exp(a, 0);
+  q = reduced_expf(a, &n);
   if (a <= 9.0f) {
     q -= (unsigned long)(0x1p60f / (float)q) >> (n * 2);
   }
@@ -157,7 +157,12 @@ float sinhf(float x)
 //
 float coshf(float x)
 {
-  float a = fabsf(x);
+  static float a;
+  static int n;
+  static unsigned long q;
+  float h;
+
+  a = fabsf(x);
   if (isnan(x)) {
     return x;
   }
@@ -167,7 +172,8 @@ float coshf(float x)
   if (a < 0x1p-12f) {
     return 1.0f;
   }
-  float h = exp_scale(a, -1, 0);
+  q = reduced_expf(a, &n);
+  h = ldexpf((float)q, n - 31);
   return a > 8.5f ? h : h + 0.25f/h;
 }
 
@@ -176,17 +182,20 @@ float coshf(float x)
 //
 float tanhf(float x)
 {
+  static float a;
+  float t;
+
   if (isnan(x) || x == 0.0f) {
     return x;
   }
-  float a = fabsf(x);
+  a = fabsf(x);
   if (a > 9.2f) {
     return copysignf(1.0f, x);
   }
   if (WORD(a) < 0x3e00) {  // a < 0.125f
     WORD(a) |= 0x8000;
   }
-  float t = expm1f(a + a);
+  t = expm1f(a + a);
   return copysignf(t / (t + 2.0f), x);
 }
 
@@ -197,7 +206,13 @@ float tanhf(float x)
 //
 static float logarithm(float x, int base, float c)
 {
-  unsigned int w = WORD(x);
+  unsigned int w;
+  int e;
+  static float d;
+  static float l;
+  static float fe;
+
+  w = WORD(x);
   if ((w & 0x7fff) == 0 && *((unsigned int *)&x+1) == 0) {
     return -INFINITY;
   }
@@ -208,34 +223,38 @@ static float logarithm(float x, int base, float c)
     return x;
   }
 
-  int e = (w >> 7) - 127;
+  e = (w >> 7) - 127;
   if (w < 0x80) {
     x *= 0x1p24f;
     e = (WORD(x) >> 7) - 151;
   }
-  float m = x;
-  WORD(m) = (WORD(m) & 0x007f) | 0x3f80;
-  if (WORD(m) >= 0x3fc0) {
-    WORD(m) -= 0x0080;
-    ++e;
+  WORD(x) = (WORD(x) & 0x007f) | 0x3f80;
+  if (WORD(x) >= (base == 2 ? 0x3fb5 : 0x3fc0)) {
+    if (WORD(x) != 0x3fb5 || *((unsigned int *)&x+1) >= 0x04f4) {
+      WORD(x) -= 0x0080;
+      ++e;
+    }
   }
 
-  float d = m - 1.0f;
-  float l;
+  d = x - 1.0f;
+  if (base == 2) {
+    if (!WORD(d)) {  // d == 0
+      return (float)e;
+    }
+    l = __cordic_log2_core(d);
+    return e ? (float)e + l : l;
+  }
+
   if ((WORD(d) & 0x7fff) < 0x3900) {
     l = d * (1.0f - 0.5f * d);
   } else {
     l = __cordic_log_core(d);
   }
 
-  if (base == 2) {
-    l *= M_LOG2E;
-    return e ? (float)e + l : l;
-  }
   if (!e) {
     return l + c;
   }
-  float fe = (float)e;
+  fe = (float)e;
   return fe * LN2_HI + (l + (fe * LN2_LO + c));
 }
 
@@ -251,6 +270,9 @@ float log2f(float x)
 
 float log1pf(float x)
 {
+  static float u;
+  float c;
+
   if (isnan(x) || x == 0.0f) {
     return x;
   }
@@ -267,8 +289,8 @@ float log1pf(float x)
     return x - 0.5f * x * x;
   }
 
-  float u = 1.0f + x;
+  u = 1.0f + x;
   // c = rounding error of 1+x
-  float c = (x > 1.0f) ? 1.0f - (u - x) : x - (u - 1.0f);
+  c = (x > 1.0f) ? 1.0f - (u - x) : x - (u - 1.0f);
   return logarithm(u, 0, c/u);
 }

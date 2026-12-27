@@ -26,8 +26,10 @@ static float half_asin(float a)
 
 float asinf(float x)
 {
-  float a = fabsf(x);
+  static float a;
   float r;
+
+  a = fabsf(x);
 
   if (a > 1.0f) {
     return NAN;
@@ -41,8 +43,10 @@ float asinf(float x)
 
 float acosf(float x)
 {
-  float a = fabsf(x);
+  static float a;
   float r;
+
+  a = fabsf(x);
 
   if (a > 1.0f) {
     return NAN;

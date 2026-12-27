@@ -14,8 +14,11 @@
 
 float atan2f(float y, float x)
 {
-  unsigned int ax_w, ay_w;
-  float ay, r;
+  static unsigned int ax_w;
+  static unsigned int ay_w;
+  float ay;
+  static float r;
+
 
   ax_w = HIGH16(x) & 0x7fffu;
   ay_w = HIGH16(y) & 0x7fffu;
