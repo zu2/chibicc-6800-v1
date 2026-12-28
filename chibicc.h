@@ -361,6 +361,10 @@ bool consume_end(Token **rest, Token *tok);
 //
 // parse-initializer.c
 //
+typedef struct InitSyntax InitSyntax;
+Node *materialize_compound_literal(Type *ty, InitSyntax *syntax, Token *tok);
+Node *lvar_initializer_syntax(InitSyntax *syntax, Token *tok, Obj *var);
+void gvar_initializer_syntax(InitSyntax *syntax, Obj *var);
 Node *lvar_initializer(Token **rest, Token *tok, Obj *var);
 void gvar_initializer(Token **rest, Token *tok, Obj *var);
 
