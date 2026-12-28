@@ -121,7 +121,7 @@ float expm1f(float x)
 
 //
 // sinh(a) = (exp(a) - exp(-a)) / 2, a = |x|
-// t = expm1(a), sinh(a) = (t + t/(t+1)) / 2
+// t = expm1(a), sinh(a) = t - t*t/(2*(t+1))
 //
 float sinhf(float x)
 {
@@ -142,7 +142,7 @@ float sinhf(float x)
   }
   if (a < 0.5f) {
     t = expm1f(a);
-    return copysignf((t + t / (t + 1.0f)) * 0.5f, x);
+    return copysignf(t - 0.5f * (t * t / (t + 1.0f)), x);
   }
   // sinh(a) = (q - 2^(60-2*n)/q) * 2^(n-31)
   q = reduced_expf(a, &n);
