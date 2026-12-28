@@ -184,14 +184,11 @@ int main(int argc, char **argv)
 {
   int i;
 
-  if (test_long())
-    return 1;
+  if (test_long()) return 1;
 
-  if (test_float())
-    return 2;
+  if (test_float()) return 2;
 
-  if (test_struct())
-    return 3;
+  if (test_struct()) return 3;
 
   for (i = 0; i < 1; i++) {
     gu1.y.b[i] = i + 1;

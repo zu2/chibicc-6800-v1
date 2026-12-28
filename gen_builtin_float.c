@@ -260,10 +260,25 @@ bool builtin_fabsf(Node *node)
     if (!is_flonum(node->args->ty)) {
       error_tok(node->args->tok, "a non-floating point value as an argument");
     }
-    gen_expr(node->args);
-    println("\tldab @long");
+    Node *arg = node->args;
+    const MemOperand long_mem = {.kind = MEM_EXT, .base = "@long"};
+    const MemOperand *mem = &long_mem;
+
+    if (opt('O','2') && test_addr_ext_ix(arg)) {
+      mem = gen_addr_ext_ix(arg);
+    } else {
+      gen_expr(arg);
+    }
+    println("\tldab %s", make_byte_operand(mem, 0));
     println("\tandb #$7f");
     println("\tstab @long");
+    if (mem != &long_mem) {
+      println("\tldab %s", make_byte_operand(mem, 1));
+      println("\tstab @long+1");
+      println("\tldx %s", make_byte_operand(mem, 2));
+      println("\tstx @long+2");
+      IX_invalidate();
+    }
     return true;
   }
   return false;
@@ -278,16 +293,54 @@ bool builtin_copysignf(Node *node)
   && !strcmp(node->lhs->var->name, "copysignf")
   && !node->lhs->var->is_static
   && node->args && node->args->next) {
-    if (!is_flonum(node->args->ty)) {
+    Node *x = node->args;
+    Node *y = x->next;
+
+    if (!is_flonum(x->ty)) {
       return false;
     }
-    if (!is_flonum(node->args->next->ty)) {
+    if (!is_flonum(y->ty)) {
       return false;
     }
-    if (test_addr_ext_ix(node->args->next)) {
-      gen_expr(node->args);
-      MemOperand *mem = gen_addr_ext_ix(node->args->next);
+    if (opt('O','2') && test_addr_ext_ix(x)) {
+      if (test_addr_ext_ix(y)) {
+        MemOperand *mem = gen_addr_ext_ix(y);
+        println("\tldab %s", make_byte_operand(mem, 0));
+      } else {
+        gen_expr(y);
+        println("\tldab @long");
+      }
+
+      MemOperand *mem = gen_addr_ext_ix(x);
+      println("\tldaa %s", make_byte_operand(mem, 0));
+      println("\tasla");
+      println("\taslb");
+      println("\trora");
+      println("\tstaa @long");
+      println("\tldab %s", make_byte_operand(mem, 1));
+      println("\tstab @long+1");
+      println("\tldx %s", make_byte_operand(mem, 2));
+      println("\tstx @long+2");
+      IX_invalidate();
+      return true;
+    }
+    if (test_addr_ext_ix(y)) {
+      gen_expr(x);
+      MemOperand *mem = gen_addr_ext_ix(y);
       println("\tldab %s", make_byte_operand(mem, 0));
+      println("\tldaa @long");
+      println("\tasla");
+      println("\taslb");
+      println("\trora");
+      println("\tstaa @long");
+      return true;
+    }
+    if (opt('O','2')) {
+      gen_expr(y);
+      println("\tldab @long");
+      push1();
+      gen_expr(x);
+      pop1();
       println("\tldaa @long");
       println("\tasla");
       println("\taslb");

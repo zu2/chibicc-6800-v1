@@ -81,8 +81,7 @@ int main(int argc, char **argv)
 		return 43;
 	if (cmpfl(x1*.00000005960464477539,  0x00000000))
 		return 44;
-	if (cmpfl(x3*8388608.0f,0x00800000))
-		return 45;
+	if (cmpfl(x3*8388608.0f,0x00800000)) return 45;
 
 
 //	puthexf(x2);putchar('\n');	

@@ -348,6 +348,21 @@ Node *new_cast(Node *expr, Type *ty);
 Node *new_cast_if_needed(Node *expr, Type *ty);
 int64_t const_expr(Token **rest, Token *tok);
 Obj *parse(Token *tok);
+bool is_typename(Token *tok);
+Type *typename(Token **rest, Token *tok);
+int64_t eval_bool(Node *expr);
+Node *assign(Token **rest, Token *tok);
+Node *new_add(Node *lhs, Node *rhs, Token *tok);
+Member *get_struct_member(Type *ty, Token *tok);
+Node *new_var_node(Obj *var, Token *tok);
+Obj *new_string_literal(char *p, Type *ty);
+bool consume_end(Token **rest, Token *tok);
+
+//
+// parse-initializer.c
+//
+Node *lvar_initializer(Token **rest, Token *tok, Obj *var);
+void gvar_initializer(Token **rest, Token *tok, Obj *var);
 
 //
 // type.c

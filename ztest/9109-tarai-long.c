@@ -17,8 +17,9 @@ int main(int argc, char **argv)
 //		return 1;
 //	if(tarai(12,6,0)!=12)		// call 12604861 times
 //		return 1;
-	if(tarai(8,4,0)!=8)		// call 12605 times
+	if(tarai(8,4,0)!=8) {		// call 12605 times
 		return 1;
+	}
 
 	cpu_counter();
 	return 0;

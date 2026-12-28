@@ -102,16 +102,13 @@ int test_recursive(unsigned char n, int depth)
 {
   struct S r = make_s(n);
 
-  if (!test_s(r, n))
-    return 1;
+  if (!test_s(r, n)) return 1;
 
   if (depth > 0) {
-    if (test_recursive(n + 1, depth - 1))
-      return 2;
+    if (test_recursive(n + 1, depth - 1)) return 2;
   }
 
-  if (!test_s(r, n))
-    return 3;
+  if (!test_s(r, n)) return 3;
 
   return 0;
 }
@@ -137,14 +134,11 @@ main(int argc, char **argv)
   r1 = make_s(10);
   r2 = make_s(20);
 
-  if (!test_s(r1,10))
-    return 11;
-  if (!test_s(r2,20))
-    return 12;
+  if (!test_s(r1,10)) return 11;
+  if (!test_s(r2,20)) return 12;
 
   r3 = combine(make_s(1), make_s(2));
-  if (!test_s(make_s(1),1))
-    return 21;
+  if (!test_s(make_s(1),1)) return 21;
   if (r3.a == 0xEE) {
     return 22;
   }

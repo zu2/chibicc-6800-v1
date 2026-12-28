@@ -50,12 +50,10 @@ int main(int argc, char **argv)
 	  return 14;
 
 	uc <<= 2;
-	if (uc!=4)
-	  return 15;
+	if (uc!=4) return 15;
 
 	uc >>= 2;
-	if (uc!=1)
-	  return 16;
+	if (uc!=1) return 16;
 
 	si <<= 14;
 	if (si!=16384)
