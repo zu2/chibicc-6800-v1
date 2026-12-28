@@ -72,12 +72,12 @@ float powf(float x, float y)
 
     // |y| >= 2^24: y is even. sign stays +
     // (int) saturates at 32767 on chibicc-6800. use long
-    if (fabsf(y) < 0x1p24f && signbit(x) && ((long)y & 1L)) {
+    if (signbit(x) && fabsf(y) < 0x1p24f && ((long)y & 1L)) {
       sign = -1.0f;
     }
   }
 
-  if (x == 0.0f || isinf(x) || isinf(y)) {
+  if (x == 0.0f || !isfinite(x) || !isfinite(y)) {
     if (fabsf(x) > 1.0f) {
       return copysignf(signbit(y) ? 0.0f : INFINITY, sign);
     }

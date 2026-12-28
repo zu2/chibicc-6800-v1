@@ -15,17 +15,20 @@
 ;	 log: m-1 -> log(m), binary32
 ;	 exp: signed Q30 -> unsigned Q30
 ;
+	.export	__cordic_rotate
 	.export	___cordic_sin
 	.export	___cordic_cos
 
 	.export	___cordic_tan_core
-	.export	___cordic_cot_core
 	.export	___cordic_atan_core
 	.export	___cordic_asin_fixed
 	.export	___cordic_half_fixed
 	.export	___cordic_log_core
 	.export	___cordic_log2_core
+	.export	___cordic_log10_core
 	.export	___cordic_exp_q30
+	.export	___cordic_exp2_q30
+	.export	___cordic_exp10_q31
 	.bss
 cx:	.ds	4
 cy:	.ds	4
@@ -47,15 +50,11 @@ pairx:	.ds	4
 cpair:	.ds	1
 qexp:	.ds	1
 	.code
-___cordic_cot_core:
-	ldaa	#3
-	bra	t_init
 ___cordic_tan_core:
 	ldaa	#2
-t_init:
 	staa	cpair
 	clr	ccos
-	bra	init
+	jmp	init
 
 ___cordic_sin:
 	clr	cpair
@@ -65,10 +64,10 @@ ___cordic_sin:
 	anda	#$7f
 	cmpa	#$3a
 	bcs	sin_small
-	bne	init
+	jne	init
 	ldab	@long+1
 	cmpb	#$12
-	bcc	init
+	jcc	init
 sin_small:
 	rts
 
@@ -80,9 +79,9 @@ ___cordic_cos:
 	anda	#$7f
 	cmpa	#$39
 	bcs	cos_small
-	bne	init
+	jne	init
 	tst	@long+1
-	bmi	init
+	jmi	init
 cos_small:
 	ldx	#$3f80
 	stx	@long
@@ -90,8 +89,58 @@ cos_small:
 	stx	@long+2
 	rts
 
+
+; @long = normalized magnitude, A = exponent, X = angle table
+; B = result sign | operation (0: sin, 1: cos, 2: tan, 3: cot)
+__cordic_rotate:
+	stx	cptr
+	nega
+	adda	#126
+	staa	ck
+	tba
+	anda	#$80
+	staa	csign
+	andb	#3
+	cmpb	#2
+	bcc	reduced_tan
+	clr	cpair
+	stab	ccos
+	bra	reduced_z
+reduced_tan:
+	clr	ccos
+	stab	cpair
+reduced_z:
+	; z = round-even(M >> 2)
+	ldab	@long+3
+	andb	#7
+	lsr	@long
+	ror	@long+1
+	ror	@long+2
+	ror	@long+3
+	lsr	@long
+	ror	@long+1
+	ror	@long+2
+	ror	@long+3
+	cmpb	#6
+	bcc	reduced_inc
+	cmpb	#3
+	bne	reduced_copy
+reduced_inc:
+	jsr	inc32
+reduced_copy:
+	ldx	@long
+	stx	cz
+	ldx	@long+2
+	stx	cz+2
+	bra	init_coords
 init:
+	ldx	#angle
+	stx	cptr
 	jsr	unpack_exp
+	tst	ccos
+	beq	init_sin
+	clr	csign
+init_sin:
 
 	; z = (significand << 6)
 	ldaa	@long+1
@@ -109,21 +158,26 @@ init_z:
 	deca
 	bne	init_z
 
+init_coords:
 	ldx	#0
 	stx	cx
 	stx	cx+2
 
 	; y = gain[k]
 	ldab	ck
+	cmpb	#16
+	bcs	gain_index
+	ldab	#16
+gain_index:
 	aslb
 	aslb
 	ldaa	#<gain
 	aba
-	staa	cptr+1
+	staa	@long+1
 	ldaa	#>gain
 	adca	#0
-	staa	cptr
-	ldx	cptr
+	staa	@long
+	ldx	@long
 	ldaa	0,x
 	ldab	1,x
 	staa	cy
@@ -140,7 +194,7 @@ init_z:
 	staa	cstage
 	ldaa	#30
 	staa	count
-	jmp	v_init
+	jmp	rotation_init
 
 circle_pack:
 	tst	cpair
@@ -155,7 +209,6 @@ circle_single:
 	bra	normalize
 cos_pack:
 	ldx	#cy
-	clr	csign
 
 normalize:
 	; positive Q30 -> bit 31
@@ -327,12 +380,10 @@ shift_next:
 shift_done:
 	rts
 
-; @long >>= A, nearest-even
+; @long >>= A (0..31), nearest-even
 round32:
 	tsta
 	beq	round_done
-	cmpa	#32
-	bcc	round_zero
 	deca
 	jsr	shift32
 	asr	@long
@@ -355,11 +406,6 @@ inc32:
 	inc	@long
 round_done:
 	rts
-round_zero:
-	ldx	#0
-	stx	@long
-	stx	@long+2
-	rts
 
 ; angle[i] = round(atan(2^-i) * 2^(30+i)), i = 0..14
 ; i >= 15: 0x40000000
@@ -369,7 +415,7 @@ angle:
 	.word	$3fff,$eaab,$3fff,$faab,$3fff,$feab,$3fff,$ffab
 	.word	$3fff,$ffeb,$3fff,$fffb,$3fff,$ffff
 angle_last:
-	.word	$4000,$0000
+	.word	$4000,$0000,$4000,$0000
 ; gain[k] = round(2^30 / product(sqrt(1+2^(-2*i))))
 ; i = k..k+29
 gain:
@@ -386,6 +432,7 @@ gain:
 	.word	$3fff,$fd55
 	.word	$3fff,$ff55
 	.word	$3fff,$ffd5
+	.word	$3fff,$fff5,$3fff,$fffd,$3fff,$ffff,$4000,$0000
 
 ; sqrt of Q30 r in [0.25, 1), result Q29, nearest
 sqrt_q29:
@@ -728,6 +775,9 @@ square_q30:
 ___cordic_atan_core:
 	clr	chyper
 	bra	v_setup
+___cordic_log10_core:
+	ldaa	#3
+	bra	v_hyper_setup
 ___cordic_log2_core:
 	ldaa	#2
 	bra	v_hyper_setup
@@ -780,8 +830,31 @@ v_start:
 	ldaa	#30
 	staa	count
 	bra	v_init
+rotation_init:
+	clr	crepeat
+	clr	ci
+	ldab	cstage
+	cmpb	#16
+	bcs	rotation_index
+	ldab	#16
+rotation_index:
+	aslb
+	aslb
+	ldaa	cptr+1
+	aba
+	staa	cptr+1
+	ldaa	cptr
+	jmp	v_angle_ptr
+___cordic_exp10_q31:
+	ldaa	#3
+	bra	exp_angle
+___cordic_exp2_q30:
+	ldaa	#2
+	bra	exp_angle
 ___cordic_exp_q30:
-	; @long = exp(@long), Q30
+	ldaa	#1
+exp_angle:
+	; @long = reduced angle (Q30 or Q31), result Q30
 	ldx	@long
 	bne	exp_angle_pos
 	ldx	@long+2
@@ -790,6 +863,7 @@ ___cordic_exp_q30:
 	stx	@long
 	rts
 exp_angle_pos:
+	staa	chyper
 	ldx	@long
 	stx	cz
 	ldx	@long+2
@@ -806,7 +880,6 @@ exp_angle_pos:
 	stx	cy+2
 	ldaa	#1
 	staa	cmode
-	staa	chyper
 	staa	cstage
 	ldaa	#30
 	staa	count
@@ -817,24 +890,28 @@ v_init:
 	staa	ci
 	; normalized angle lookup
 	ldab	cstage
-	cmpb	#15
+	cmpb	#16
 	bcs	v_angle_index
-	ldab	#15
+	ldab	#16
 v_angle_index:
 	aslb
 	aslb
-	ldaa	#<angle
-	tst	chyper
-	beq	v_angle_circle
-	ldaa	#<hangle
+	ldx	#angle
+	ldaa	chyper
+	beq	v_angle_table
+	ldx	#hangle
+	cmpa	#1
+	beq	v_angle_table
+	ldx	#hangle2
+	cmpa	#2
+	beq	v_angle_table
+	ldx	#hangle10
+v_angle_table:
+	stx	cptr
+	ldaa	cptr+1
 	aba
 	staa	cptr+1
-	ldaa	#>hangle
-	bra	v_angle_ptr
-v_angle_circle:
-	aba
-	staa	cptr+1
-	ldaa	#>angle
+	ldaa	cptr
 v_angle_ptr:
 	adca	#0
 	staa	cptr
@@ -860,13 +937,14 @@ v_direction:
 	ldx	#cx
 	tst	cdir
 	jsr	addneg32
+	ldaa	ck
+	adda	cstage
+	cmpa	#32
+	bcc	v_angle_load
 	ldx	coldx
 	stx	@long
 	ldx	coldx+2
 	stx	@long+2
-	ldaa	ck
-	asla
-	adda	ci
 	jsr	round32
 	ldx	#cy
 	; circle: opposite sign; hyperbola: same sign
@@ -897,6 +975,13 @@ v_angle_load:
 v_angle_not_exp:
 	tsta
 	bne	v_angle_ready
+	ldaa	chyper
+	cmpa	#2
+	bcs	v_angle_floor
+	ldaa	ci
+	jsr	round32
+	bra	v_angle_ready
+v_angle_floor:
 	ldaa	ci
 	jsr	shift32
 v_angle_ready:
@@ -919,7 +1004,7 @@ v_next:
 	inc	cstage
 	inc	ci
 	ldaa	cstage
-	cmpa	#16
+	cmpa	#17
 	bcc	v_shift_z
 	ldab	cptr+1
 	addb	#4
@@ -949,16 +1034,9 @@ v_pack_angle:
 	subb	ck
 	ldaa	chyper
 	beq	v_pack
+	cmpa	#3
+	beq	v_pack
 	incb
-	cmpa	#2
-	bne	v_pack
-	pshb
-	ldx	cz
-	stx	@long
-	ldx	cz+2
-	stx	@long+2
-	jsr	log2_scale
-	pulb
 v_pack:
 	jmp	normalize
 h_pack:
@@ -989,9 +1067,6 @@ tangent_div:
 cot_div:
 	addb	ck
 	stab	qexp
-	ldaa	csign
-	eora	#$80
-	staa	csign
 	ldx	cx
 	stx	@long
 	ldx	cx+2
@@ -1074,40 +1149,44 @@ hangle:
 	.word	$4000,$0015
 	.word	$4000,$0005
 	.word	$4000,$0001
-	.word	$4000,$0000
+	.word	$4000,$0000,$4000,$0000
 
-log2_scale:
-	; @long = floor(@long * 0xb8aa3b29 / 2^31)
-	ldx	#$b8aa
-	stx	cy
-	ldx	#$3b29
-	stx	cy+2
-	ldx	#0
-	stx	cx
-	stx	cx+2
-	ldx	#cx
-	ldaa	#32
-log2_scale_loop:
-	lsr	cy
-	ror	cy+1
-	ror	cy+2
-	ror	cy+3
-	bcc	log2_scale_shift
-	jsr	add32
-log2_scale_shift:
-	ror	0,x
-	ror	1,x
-	ror	2,x
-	ror	3,x
-	deca
-	bne	log2_scale_loop
-	rol	3,x
-	rol	2,x
-	rol	1,x
-	rol	0,x
-	ldx	cx
-	stx	@long
-	ldx	cx+2
-	stx	@long+2
-	ldx	#cx
-	rts
+; hangle2[i] = round(atanh(2^-i) * 2^(30+i) / ln(2))
+hangle2:
+	.word	$0000,$0000
+	.word	$6570,$068e
+	.word	$5e54,$e37b
+	.word	$5cd1,$6489
+	.word	$5c73,$f723
+	.word	$5c5c,$d07f
+	.word	$5c57,$0a18
+	.word	$5c55,$98b2
+	.word	$5c55,$3c5c
+	.word	$5c55,$2546
+	.word	$5c55,$1f81
+	.word	$5c55,$1e10
+	.word	$5c55,$1db3
+	.word	$5c55,$1d9c
+	.word	$5c55,$1d97
+	.word	$5c55,$1d95
+	.word	$5c55,$1d95
+
+; hangle10[i] = round(atanh(2^-i) * 2^(31+i) / ln(10))
+hangle10:
+	.word	$0000,$0000
+	.word	$3d12,$4f2d
+	.word	$38cb,$1464
+	.word	$37e1,$c8ad
+	.word	$37a9,$88f8
+	.word	$379b,$98c6
+	.word	$3798,$1eb0
+	.word	$3797,$404a
+	.word	$3797,$08b2
+	.word	$3796,$facc
+	.word	$3796,$f753
+	.word	$3796,$f674
+	.word	$3796,$f63d
+	.word	$3796,$f62f
+	.word	$3796,$f62b
+	.word	$3796,$f62b
+	.word	$3796,$f62a

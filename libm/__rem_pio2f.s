@@ -7,16 +7,12 @@
 ;
 ;	https://github.com/zu2/chibicc-6800-v1?tab=License-1-ov-file#readme
 ;
-;	int __rem_pio2f(float x, float *rp)
-;
-;	Payne-Hanek reduction
-;
-;	entry:	@long = x, 127 <= exp(x) <= 254
-;		2,x = rp
-;	exit:	*rp = r, x = n * pi/2 + r
-;		AccAB = n & 3
-;
-	.export	___rem_pio2f
+;	Payne-Hanek reduction in pi/2 units
+;	entry: @long = x, |x| >= 1
+;	exit: @long = normalized magnitude, A = exponent, B = sign | quadrant
+	.export	___cordic_rsin
+	.export	___cordic_rcos
+	.export	___cordic_rtan
 ;
 	.data
 ;
@@ -52,11 +48,8 @@ __pdat:
 	.byte	$9e,$3c,$78,$f1,$e2,$c4,$88,$10
 	.byte	$21,$43,$87,$0e,$1c,$39,$72,$e4
 ; 25 * 8 = 200 bytes, exp(x) - 127 + 72 <= 199
-__pio2m:	.byte	$c9,$0f,$da,$a2	; round(pi/2 * 2^31)
 __rp_exp:	.byte	0
-__mc:		.byte	0,0,0,0		; __mc[i] = bits left in __mm[i]
-__mm:		.byte	0,0,0,0		; __mm - __mc = 4 (ror 4,x)
-;
+__rp_sign:	.byte	0
 __rp_ptr:	.byte	0,0
 __rp_ct:	.byte	7,8,8		; __rp_mant - __rp_ct = 3 (asl 3,x)
 __rp_mant:	.byte	0,0,0
@@ -67,7 +60,10 @@ __frac		.equ	__acc		; __acc after __rp_mul
 ;
 	.code
 ;
-___rem_pio2f:
+__rem_turns:
+	ldaa	@long
+	anda	#$80
+	staa	__rp_sign
 ;	@long = seeeeeee emmmmmmm mmmmmmmm mmmmmmmm
 ;	AccB  = eeeeeeee, AccA = mmmmmmm0
 	ldaa	@long+1
@@ -189,10 +185,12 @@ __rp_qpos:
 	anda	#$3f
 	staa	__frac
 ;
-;	__frac >= 2^53: __frac = 2^54 - __frac, |n| = q + 1
+;	__frac >= 2^61: __frac = 2^62 - __frac, |n| = q + 1
 ;
 	bita	#$20
 	beq	__rp_nocomp
+	neg	__frac+7
+	bne	__rp_c6
 	neg	__frac+6
 	bne	__rp_c5
 	neg	__frac+5
@@ -210,6 +208,8 @@ __rp_qpos:
 	anda	#$3f
 	staa	__frac
 	bra	__rp_c9
+__rp_c6:
+	com	__frac+6
 __rp_c5:
 	com	__frac+5
 __rp_c4:
@@ -232,12 +232,15 @@ __rp_c9:
 __rp_cneg:
 	dec	__rp_quad
 __rp_cdone:
-	com	long			; sign(r) = -sign(x)
+	ldaa	__rp_sign
+	eora	#$80
+	staa	__rp_sign
 __rp_nocomp:
 ;
-;	__frac = AccA:AccB:__frac+2..+6
+;	__frac = AccA:AccB:__frac+2..+7
 	ldab	#128
 	stab	__rp_exp
+__rp_norm_start:
 	ldaa	__frac
 	ldab	__frac+1
 __rp_bskip:
@@ -249,7 +252,9 @@ __rp_bskip:
 	stx	__frac+2
 	ldx	__frac+5
 	stx	__frac+4
-	clr	__frac+6
+	ldaa	__frac+7
+	staa	__frac+6
+	clr	__frac+7
 	ldaa	__rp_exp
 	suba	#8
 	staa	__rp_exp
@@ -258,7 +263,8 @@ __rp_bskip:
 __rp_norm:
 	tsta
 	bmi	__rp_ndone
-	asl	__frac+6
+	asl	__frac+7
+	rol	__frac+6
 	rol	__frac+5
 	rol	__frac+4
 	rol	__frac+3
@@ -268,101 +274,72 @@ __rp_norm:
 	dec	__rp_exp
 	bra	__rp_norm
 __rp_ndone:
-;
-;	*rp = frac * pi/2
-;	__frac+4..+6 dropped
-;
-	staa	__mm+0
-	stab	__mm+1
-	ldaa	__frac+2
-	staa	__mm+2
-	ldaa	__frac+3
-	staa	__mm+3
-;
-;	AccA:__win+1:__win+2:AccB = __mm * __pio2m >> 32
-	ldx	#0
-	stx	__win+1
-	ldx	#$0808
-	stx	__mc+0
-	stx	__mc+2
-	ldx	#__mc+3
-	clra
-	clrb
-__rp_m2:
-	ror	4,x
-	bcc	__rp_m3
-	addb	__pio2m+3
-	stab	__win+3
-	ldab	__win+2
-	adcb	__pio2m+2
-	stab	__win+2
-	ldab	__win+1
-	adcb	__pio2m+1
-	stab	__win+1
-	adca	__pio2m+0
-	ldab	__win+3
-__rp_m3:
-	rora
-	ror	__win+1
-	ror	__win+2
-	rorb
-	dec	0,x
-	jne	__rp_m2
-	dex
-	cpx	#__mc-1
-	jne	__rp_m2
-	stab	__win+3
-;
-;	AccA:__win+1..+3 >= 2^30  (__mm, __pio2m >= 2^31)
-;
-	ldab	__rp_exp
-	tsta
-	bmi	__rp_e1
-	asl	__win+3
-	rol	__win+2
-	rol	__win+1
-	rola
-	bra	__rp_e0
-__rp_e1:
-	incb
-__rp_e0:
-;	AccA  = 1mmmmmmm, AccB = eeeeeeee
-;	@long = seeeeeee emmmmmmm __win+1  __win+2
-	asla
-	lsrb
-	rora
-	staa	@long+1
-	ldaa	@long
-	anda	#$80
-	aba
+
+; normalised magnitude in @long, A = exponent, B = sign | (n & 3)
 	staa	@long
-	ldaa	__win+1
-	staa	@long+2
-	ldaa	__win+2
-	staa	@long+3
-	ldaa	__win+3
-	bpl	__rp_nornd
-	inc	long+3			; mantissa overflow -> exponent + 1
-	bne	__rp_nornd
-	inc	long+2
-	bne	__rp_nornd
-	inc	long+1
-	bne	__rp_nornd
-	inc	long
-__rp_nornd:
-	tsx
-	ldx	2,x
-	ldaa	@long+3
-	staa	3,x
-	ldaa	@long+2
-	staa	2,x
-	ldaa	@long+1
-	staa	1,x
-	ldaa	@long
-	staa	0,x
-;
+	stab	@long+1
+	ldx	__frac+2
+	stx	@long+2
 	ldab	__rp_quad
 	andb	#3
-	clra
+	orab	__rp_sign
+	ldaa	__rp_exp
 	rts
-;
+
+; Quadrant adjustment before circular rotation.
+___cordic_rsin:
+	jsr	__rem_turns
+	bra	reduced_sincos
+___cordic_rcos:
+	jsr	__rem_turns
+	incb
+reduced_sincos:
+	bitb	#1
+	bne	reduced_cos
+	bitb	#2
+	beq	reduced_sin_sign
+	eorb	#$80
+reduced_sin_sign:
+	andb	#$80
+	bra	reduced_rotate
+reduced_cos:
+	bitb	#2
+	bne	reduced_cos_neg
+	ldab	#1
+	bra	reduced_rotate
+reduced_cos_neg:
+	ldab	#$81
+	bra	reduced_rotate
+___cordic_rtan:
+	jsr	__rem_turns
+	bitb	#1
+	bne	reduced_cot
+	andb	#$80
+	orab	#2
+	bra	reduced_rotate
+reduced_cot:
+	andb	#$80
+	eorb	#$80
+	orab	#3
+reduced_rotate:
+	ldx	#turnangle
+	jmp	__cordic_rotate
+
+turnangle:
+	.word	$2000,$0000
+	.word	$25c8,$0a3b
+	.word	$27ec,$e16d
+	.word	$2888,$8ea1
+	.word	$28b0,$d431
+	.word	$28ba,$fc2b
+	.word	$28bd,$8797
+	.word	$28be,$2a89
+	.word	$28be,$5347
+	.word	$28be,$5d76
+	.word	$28be,$6002
+	.word	$28be,$60a5
+	.word	$28be,$60ce
+	.word	$28be,$60d8
+	.word	$28be,$60db
+	.word	$28be,$60db
+	.word	$28be,$60dc

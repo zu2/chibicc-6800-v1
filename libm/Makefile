@@ -10,11 +10,11 @@ OBJ =	__float.o __floatlib.o __floatconst.o \
 	__sqrtf.o \
 	sincosf.o \
 	atanf.o atan2f.o asincosf.o \
-	explogf.o powf.o log10f.o \
+	explogf.o powf.o \
 	__copysignf.o __nearbyintf.o __nextafterf.o \
 	__fracmask.o __get_lexp_sign.o \
 	__polyf.o __cordic.o \
-	__rem_pio2f.o __reduce_pio2f.o
+	__rem_pio2f.o
 
 .s.o:
 	as6800 $<

@@ -10,7 +10,6 @@
 static float trig(float x, int mode)
 {
   unsigned int w;
-  int n;
 
   w = WORD(x) & 0x7fff;
   if (w >= 0x7f80) {
@@ -26,22 +25,16 @@ static float trig(float x, int mode)
     return x;
   }
 
-  n = 0;
   if (w >= 0x3f80) {
-    n = __reduce_pio2f(x, w, &x);
+    if (mode == 0) return __cordic_rsin(x);
+    if (mode == 1) return __cordic_rcos(x);
+    return __cordic_rtan(x);
   }
 
   if (mode == 2) {
-    // tan or -cot of the reduced argument
-    if ((WORD(x) & 0x7fff) < 0x3900) {
-      return n & 1 ? -1.0f/x : x;
-    }
-    return n & 1 ? __cordic_cot_core(x) : __cordic_tan_core(x);
+    return __cordic_tan_core(x);
   }
-
-  n = (n + mode) & 3;
-  x = n & 1 ? __cordic_cos(x) : __cordic_sin(x);
-  return n & 2 ? -x : x;
+  return mode ? __cordic_cos(x) : __cordic_sin(x);
 }
 
 float sinf(float x)
