@@ -208,15 +208,15 @@ static float logarithm(float x, unsigned char base, float c)
     return x;
   }
   x = frexpf(x, &e);
-  if (WORD(x) < (base == 0 ? 0x3f40 : 0x3f35) ||
-      (base != 0 && WORD(x) == 0x3f35 && *((unsigned int *)&x+1) < 0x04f4)) {
-    WORD(x) += 0x0080;
+  // sqrt(0.5), rounded up to binary32
+  if (x < (base == 0 ? 0.75f : 0x1.6a09e8p-1f)) {
+    WORD(x) += 0x0080;  // x *= 2.0f
     --e;
   }
 
   d = x - 1.0f;
   if (base == 2) {
-    if (!WORD(d)) {  // d == 0
+    if (d == 0.0f) {
       return (float)e;
     }
     l = __cordic_log2_core(d);
@@ -224,7 +224,7 @@ static float logarithm(float x, unsigned char base, float c)
   }
 
   if (base == 10) {
-    l = WORD(d) ? __cordic_log10_core(d) : 0.0f;
+    l = d != 0.0f ? __cordic_log10_core(d) : 0.0f;
     if (!e) {
       return l;
     }
@@ -232,11 +232,7 @@ static float logarithm(float x, unsigned char base, float c)
     return fe * LOG10_2_HI + (l + fe * LOG10_2_LO);
   }
 
-  if ((WORD(d) & 0x7fff) < 0x3900) {
-    l = d * (1.0f - 0.5f * d);
-  } else {
-    l = __cordic_log_core(d);
-  }
+  l = d != 0.0f ? __cordic_log_core(d) : 0.0f;
 
   if (!e) {
     return l + c;
@@ -281,7 +277,7 @@ float log1pf(float x)
     return x - 0.5f * x * x;
   }
 
-  if (fabsf(x) < 0.5f) {
+  if (x > -0.5f && x < 2.0f) {
     return __cordic_log_core(x);
   }
 

@@ -22,6 +22,7 @@
 
 	.export	___cordic_tan_core
 	.export	___cordic_atan_core
+	.export	___cordic_atan2_core
 	.export	___cordic_asin_fixed
 	.export	___cordic_half_fixed
 	.export	___cordic_log_core
@@ -677,10 +678,34 @@ half_negative:
 half_done:
 	clr	csign
 fixed_v_start:
+	clr	cpair
+fixed_v_normalize:
 	ldx	#0
 	stx	cz
 	stx	cz+2
 	clr	chyper
+	; cx <= cy: cx *= 2, ck++
+	; ck != 0: cx *= 2, cy *= 2
+	ldx	cx
+	stx	@long
+	ldx	cx+2
+	stx	@long+2
+	ldx	#cy
+	jsr	__gt32ux
+	tstb
+	bne	v_scale_pair
+v_scale_x:
+	ldx	#cx
+	jsr	__asl32x
+	inc	ck
+v_scale_pair:
+	tst	ck
+	beq	v_fixed_ready
+	ldx	#cx
+	jsr	__asl32x
+	ldx	#cy
+	jsr	__asl32x
+v_fixed_ready:
 	jmp	v_start
 
 ; Q30 square in @long, nearest (ties upwards).
@@ -794,22 +819,14 @@ ___cordic_log_core:
 v_hyper_setup:
 	staa	chyper
 v_setup:
+	clr	cpair
 	jsr	unpack_exp
 	; x = mant << 5, ratio scaled by 2^ck
-	ldaa	@long+1
-	oraa	#$80
-	staa	cx
+	jsr	fixed_mant
+	ldx	@long
+	stx	cx
 	ldx	@long+2
-	stx	cx+1
-	clr	cx+3
-	ldab	#3
-v_setup_shift:
-	lsr	cx
-	ror	cx+1
-	ror	cx+2
-	ror	cx+3
-	decb
-	bne	v_setup_shift
+	stx	cx+2
 	ldx	#0
 	stx	cy+2
 	stx	cz
@@ -817,6 +834,14 @@ v_setup_shift:
 	ldx	#$2000
 	tst	chyper
 	beq	v_setup_y
+	; cx *= 2, ck++ (ck >= 1)
+	ldx	#cx
+	jsr	__asl32x
+	inc	ck
+	bne	v_log_scaled
+	jsr	__asl32x
+	inc	ck
+v_log_scaled:
 	ldx	#$4000
 	stx	cy
 	ldx	cx
@@ -828,9 +853,72 @@ v_setup_shift:
 	ldx	#cy
 	tst	csign
 	jsr	subneg32
-	bra	v_start
+	jmp	v_start
 v_setup_y:
 	stx	cy
+	jmp	fixed_v_normalize
+
+; atan2(y, x), y = @long, x = TOS
+; normal x, y, |exp(x) - exp(y)| <= 13
+; cpair: 0 = a, 1 = pi/2 - a, 2 = pi/2 + a, 3 = pi - a
+___cordic_atan2_core:
+	jsr	unpack_exp
+	ldaa	csign
+	staa	qexp
+	jsr	fixed_mant
+	ldx	@long
+	stx	cx
+	ldx	@long+2
+	stx	cx+2
+	ldaa	ck
+	staa	cpair
+	tsx
+	ldaa	2,x
+	staa	@long
+	ldaa	3,x
+	staa	@long+1
+	ldx	4,x
+	stx	@long+2
+	jsr	unpack_exp
+	jsr	fixed_mant
+	ldaa	cpair
+	suba	ck
+	staa	ck
+	bmi	v_atan_swap
+	bne	v_atan_noswap
+	ldx	#cx
+	jsr	__lt32ux
+	tstb
+	bne	v_atan_swap
+v_atan_noswap:
+	ldx	@long
+	stx	cy
+	ldx	@long+2
+	stx	cy+2
+	clra
+	tst	csign
+	bpl	v_atan_mode
+	ldaa	#3
+	bra	v_atan_mode
+v_atan_swap:
+	neg	ck
+	ldx	cx
+	stx	cy
+	ldx	cx+2
+	stx	cy+2
+	ldx	@long
+	stx	cx
+	ldx	@long+2
+	stx	cx+2
+	ldaa	#1
+	tst	csign
+	bpl	v_atan_mode
+	inca
+v_atan_mode:
+	staa	cpair
+	ldaa	qexp
+	staa	csign
+	jmp	fixed_v_normalize
 v_start:
 	clr	cmode
 	ldaa	ck
@@ -1065,6 +1153,40 @@ v_done:
 	jeq	expm1_pack
 	jmp	rotation_pack
 v_pack_angle:
+	tst	cpair
+	beq	v_pack_plain
+	ldx	cz
+	stx	@long
+	ldx	cz+2
+	stx	@long+2
+	ldaa	ck
+	ldab	cpair
+	cmpb	#3
+	bne	v_quad_shift
+	inca
+v_quad_shift:
+	jsr	round32
+	; pi/2 in Q30, pi in Q29
+	ldx	#$6487
+	stx	cz
+	ldx	#$ed51
+	stx	cz+2
+	ldx	#cz
+	ldaa	cpair
+	cmpa	#2
+	beq	v_quad_add
+	jsr	sub32
+	bra	v_quad_pack
+v_quad_add:
+	jsr	add32
+v_quad_pack:
+	ldab	#128
+	ldaa	cpair
+	cmpa	#3
+	bne	v_pack
+	incb
+	bra	v_pack
+v_pack_plain:
 	ldx	#cz
 	ldab	#128
 	subb	ck

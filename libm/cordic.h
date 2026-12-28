@@ -12,6 +12,8 @@ float __cordic_tan_core(float r);
 
 // 0 < a < 1, d = m - 1
 float __cordic_atan_core(float a);
+// normal x, y, |exp(x) - exp(y)| <= 13
+float __cordic_atan2_core(float y, float x);
 float __cordic_asin_fixed(float a);
 float __cordic_half_fixed(float a);
 float __cordic_log_core(float d);
