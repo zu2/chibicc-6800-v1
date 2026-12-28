@@ -24,9 +24,16 @@ unsigned long __cordic_exp2_q30(long z);
 // z: Q31, exp10(z): Q30
 unsigned long __cordic_exp10_q31(long z);
 
-// 2^-12 <= |x| < 0.75
+// |x| < 0.5
+float __cordic_expm1_core(float x);
+// |x| < 0.75
+float __cordic_sinh_core(float x);
+float __cordic_cosh_core(float x);
 float __cordic_tanh_core(float x);
-// exp(2*a) = q * 2^(n-30)
-float __cordic_tanh_exp(unsigned long q, int n);
+// a = z * 2^-30 + n * ln(2)
+float __cordic_sinh_reduced(long z, int n);
+float __cordic_cosh_reduced(long z, int n);
+// -2*a = z * 2^-30 + n * ln(2)
+float __cordic_tanh_q30(long z, int n);
 
 #endif

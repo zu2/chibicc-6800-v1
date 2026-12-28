@@ -17,13 +17,13 @@
 // exp2(x) = exp2(r) * 2^n, r = x - n
 // exp10(x) = exp10(r) * 2^n, r = x - n * log10(2)
 //
-static unsigned long reduced_expf(float x, int *ep)
+static long reduced_angle(float x, int *ep)
 {
   static float fn;
 
   *ep = (int)(x * M_LOG2E + copysignf(0.5f, x));
   fn = (float)*ep;
-  return __cordic_exp_q30((long)ldexpf((x - fn * LN2_HI) - fn * LN2_LO, 30));
+  return (long)ldexpf((x - fn * LN2_HI) - fn * LN2_LO, 30);
 }
 
 float expf(float x)
@@ -41,7 +41,7 @@ float expf(float x)
   if (x < -0x1.9fe368p+6f) {
     return 0;
   }
-  q = reduced_expf(x, &n);
+  q = __cordic_exp_q30(reduced_angle(x, &n));
   return ldexpf((float)q, n - 30);
 }
 
@@ -90,7 +90,10 @@ float expm1f(float x)
   int n;
   static unsigned long q;
 
-  if (isnan(x) || x == 0.0f) {
+  if ((WORD(x) & 0x7fff) < 0x3f00) {
+    return __cordic_expm1_core(x);
+  }
+  if (isnan(x)) {
     return x;
   }
   if (x >= 0x1.62e430p+6f) {
@@ -100,35 +103,25 @@ float expm1f(float x)
     return -1.0f;
   }
 
-  // Q30 loses relative accuracy near zero
-  if (fabsf(x) < 0.125f) {
-    return x + x * x * (0.5f + x * (0x1.555554p-3f + x * (0x1.555556p-5f +
-           x * (0x1.111112p-7f + x * 0x1.6c16c2p-10f))));
-  }
-
-  q = reduced_expf(x, &n);
+  // |x| >= 0.5, n != 0
+  q = __cordic_exp_q30(reduced_angle(x, &n));
   if (n >= 31) {
     return ldexpf((float)q, n - 30);
   }
   if (n > 0) {
     return ldexpf((float)(q - (QONE >> n)), n - 30);
   }
-  if (n == 0) {
-    return ldexpf((float)((long)q - (long)QONE), -30);
-  }
   return ldexpf((float)((long)(q >> -n) - (long)QONE), -30);
 }
 
 //
-// sinh(a) = (exp(a) - exp(-a)) / 2, a = |x|
-// t = expm1(a), sinh(a) = t - t*t/(2*(t+1))
+// sinh(a), cosh(a): scaled hyperbolic coordinates
 //
 float sinhf(float x)
 {
   static float a;
-  float t;
-  static int n;
-  static unsigned long q;
+  int n;
+  static long z;
 
   if (!isfinite(x)) {
     return x;
@@ -140,27 +133,18 @@ float sinhf(float x)
   if (a < 0x1p-11f) {
     return x;
   }
-  if (a < 0.5f) {
-    t = expm1f(a);
-    return copysignf(t - 0.5f * (t * t / (t + 1.0f)), x);
+  if (a < 0.75f) {
+    return __cordic_sinh_core(x);
   }
-  // sinh(a) = (q - 2^(60-2*n)/q) * 2^(n-31)
-  q = reduced_expf(a, &n);
-  if (a <= 9.0f) {
-    q -= (unsigned long)(0x1p60f / (float)q) >> (n * 2);
-  }
-  return copysignf(ldexpf((float)q, n - 31), x);
+  z = reduced_angle(a, &n);
+  return copysignf(__cordic_sinh_reduced(z, n), x);
 }
 
-//
-// h = exp(a) / 2, cosh(a) = h + 0.25/h
-//
 float coshf(float x)
 {
   static float a;
-  static int n;
-  static unsigned long q;
-  float h;
+  int n;
+  static long z;
 
   a = fabsf(x);
   if (isnan(x)) {
@@ -172,20 +156,18 @@ float coshf(float x)
   if (a < 0x1p-12f) {
     return 1.0f;
   }
-  q = reduced_expf(a, &n);
-  h = ldexpf((float)q, n - 31);
-  return a > 8.5f ? h : h + 0.25f/h;
+  if (a < 0.75f) {
+    return __cordic_cosh_core(a);
+  }
+  z = reduced_angle(a, &n);
+  return __cordic_cosh_reduced(z, n);
 }
 
-//
-// tanh(x) = sinh(x) / cosh(x)
-// tanh(a) = (q - 2^(30-n)) / (q + 2^(30-n)), exp(2*a) = q * 2^(n-30)
-//
 float tanhf(float x)
 {
   static float a;
   int n;
-  unsigned long q;
+  static long z;
 
   if (isnan(x)) {
     return x;
@@ -194,15 +176,14 @@ float tanhf(float x)
   if (a < 0x1p-12f) {
     return x;
   }
-  // smallest positive float with tanh(a) rounded to 1
   if (a >= 0x1.205968p+3f) {
     return copysignf(1.0f, x);
   }
   if (a < 0.75f) {
     return __cordic_tanh_core(x);
   }
-  q = reduced_expf(a + a, &n);
-  return copysignf(__cordic_tanh_exp(q, n), x);
+  z = reduced_angle(-2.0f * a, &n);
+  return copysignf(__cordic_tanh_q30(z, n), x);
 }
 
 //

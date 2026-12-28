@@ -14,7 +14,7 @@
 ;	 atan: positive ratio -> binary32
 ;	 log: m-1 -> log(m), binary32
 ;	 exp: signed Q30 -> unsigned Q30
-;	 tanh: angle or reduced exp -> binary32
+;	 expm1, sinh, cosh, tanh: angle -> binary32
 ;
 	.export	__cordic_rotate
 	.export	___cordic_sin
@@ -28,7 +28,12 @@
 	.export	___cordic_log2_core
 	.export	___cordic_log10_core
 	.export	___cordic_tanh_core
-	.export	___cordic_tanh_exp
+	.export	___cordic_sinh_core
+	.export	___cordic_cosh_core
+	.export	___cordic_sinh_reduced
+	.export	___cordic_cosh_reduced
+	.export	___cordic_tanh_q30
+	.export	___cordic_expm1_core
 	.export	___cordic_exp_q30
 	.export	___cordic_exp2_q30
 	.export	___cordic_exp10_q31
@@ -44,7 +49,7 @@ ccos:	.ds	1
 csign:	.ds	1
 
 chyper:	.ds	1
-cmode:	.ds	1	; 0: vectoring, 1: exp, 2: circular rotation, 3: tanh
+cmode:	.ds	1	; 0: vectoring, 1: exp, 2: circular, 3/5: hyperbolic, 7: expm1
 cdir:	.ds	1
 cstage:	.ds	1
 crepeat:	.ds	1
@@ -871,15 +876,13 @@ exp_angle_pos:
 	stx	cz
 	ldx	@long+2
 	stx	cz+2
-	ldx	#0
-	stx	cx
-	stx	cx+2
 	clr	ck
 	; 2^30 / product(sqrt(1-2^(-2*i)))
 	; i = 1..30, repeat 4 and 13
+	; gain + 1: monotonic expf/exp10f
 	ldx	#$4d47
 	stx	cy
-	ldx	#$a1c8
+	ldx	#$a1c9
 	stx	cy+2
 	ldaa	#1
 	staa	cmode
@@ -927,6 +930,32 @@ v_loop:
 	coma
 v_direction:
 	staa	cdir
+	ldaa	cmode
+	cmpa	#1
+	beq	v_scalar_step
+	cmpa	#7
+	bne	v_two_coords
+v_scalar_step:
+	ldx	cy
+	stx	@long
+	ldx	cy+2
+	stx	@long+2
+	cmpa	#7
+	bne	v_exp_shift
+	; scaled R -> 1 + R * 2^-k
+	ldaa	ck
+	jsr	round32
+	ldaa	@long
+	adda	#$40
+	staa	@long
+v_exp_shift:
+	ldaa	ci
+	jsr	round32
+	ldx	#cy
+	tst	cdir
+	jsr	addneg32
+	bra	v_angle_load
+v_two_coords:
 	ldx	cx
 	stx	coldx
 	ldx	cx+2
@@ -1030,6 +1059,10 @@ v_done:
 	beq	v_pack_angle
 	cmpa	#1
 	beq	h_pack
+	cmpa	#5
+	jeq	hyper_pack
+	cmpa	#7
+	jeq	expm1_pack
 	jmp	rotation_pack
 v_pack_angle:
 	ldx	#cz
@@ -1043,22 +1076,79 @@ v_pack_angle:
 v_pack:
 	jmp	normalize
 h_pack:
-	ldx	cx
-	stx	@long
-	ldx	cx+2
-	stx	@long+2
-	ldx	#cy
-	jsr	add32
 	ldx	cy
 	stx	@long
 	ldx	cy+2
 	stx	@long+2
 	rts
 
+; R = 2^k * (exp(x)-1), Q30
+expm1_pack:
+	ldx	#cy
+	tst	csign
+	bpl	expm1_normal
+	jsr	__neg32x
+expm1_normal:
+	ldab	#128
+	subb	ck
+	jmp	normalize
+
+; G(k) = 1 / product(sqrt(1-2^(-2*i)))
+; mgain[k-1] = round(2^(30+k) * (G(k)-1)), k = 1..24
+mgain:
+	.word	$1a8f,$4390
+	.word	$0bb4,$82ec
+	.word	$0668,$a340
+	.word	$04af,$79f5
+	.word	$0155,$94f6
+	.word	$00aa,$b47e
+	.word	$0055,$5a50
+	.word	$002a,$b2ca
+	.word	$0015,$6559
+	.word	$000a,$caab
+	.word	$0005,$9555
+	.word	$0003,$2aab
+	.word	$0002,$5555
+	.word	$0000,$aaab
+	.word	$0000,$5555
+	.word	$0000,$2aab
+	.word	$0000,$1555
+	.word	$0000,$0aab
+	.word	$0000,$0555
+	.word	$0000,$02ab
+	.word	$0000,$0155
+	.word	$0000,$00ab
+	.word	$0000,$0055
+	.word	$0000,$002b
+
+; sinh/cosh: |x| < 0.75
+___cordic_sinh_core:
+	clr	ccos
+	clr	cpair
+	bra	hyper_small
+___cordic_cosh_core:
+	ldaa	#1
+	staa	ccos
+	clr	cpair
+	bra	hyper_small
+
+; expm1: |x| < 0.5
+___cordic_expm1_core:
+	ldaa	#3
+	bra	hyper_pair
 ; tanh: 2^-12 <= |x| < 0.75
-; scaled hyperbolic rotation, z: Q29, y = 1.5 (Q30)
 ___cordic_tanh_core:
+	ldaa	#2
+hyper_pair:
+	staa	cpair
+hyper_small:
 	jsr	unpack_exp
+	; |x| < 2^-25: return x
+	ldaa	ck
+	cmpa	#25
+	bcs	hyper_z
+	rts
+hyper_z:
 	ldaa	@long+1
 	oraa	#$80
 	staa	cz
@@ -1080,14 +1170,68 @@ tanh_z:
 	stx	cx
 	stx	cx+2
 	stx	cy+2
+	ldaa	cpair
+	beq	hyper_gain
+	cmpa	#3
+	beq	expm1_gain
+	; tanh: gain cancels
 	ldx	#$6000
 	stx	cy
+	bra	hyper_small_start
+expm1_gain:
+	tst	csign
+	bpl	hyper_gain
+	ldx	#cz
+	jsr	__neg32x
+hyper_gain:
+	ldab	ck
+	beq	hyper_gain_index
+	decb
+hyper_gain_index:
+	aslb
+	aslb
+	ldaa	#<mgain
+	aba
+	staa	@long+1
+	ldaa	#>mgain
+	adca	#0
+	staa	@long
+	ldx	@long
+	ldaa	0,x
+	ldab	1,x
+	staa	@long
+	stab	@long+1
+	ldx	2,x
+	stx	@long+2
+	ldaa	cpair
+	cmpa	#3
+	beq	hyper_gain_copy
+	ldaa	ck
+	bne	hyper_gain_shift
+	inca
+hyper_gain_shift:
+	; sinh/cosh: G = 1 + mgain / 2^max(1,k) (Q30)
+	jsr	round32
+	ldaa	@long
+	adda	#$40
+	staa	@long
+hyper_gain_copy:
+	ldx	@long
+	stx	cy
+	ldx	@long+2
+	stx	cy+2
+hyper_small_start:
 	ldaa	#1
 	staa	chyper
+	ldaa	cpair
+	cmpa	#3
+	beq	expm1_mode
 	ldaa	#3
+	bra	hyper_mode
+expm1_mode:
+	ldaa	#7
+hyper_mode:
 	staa	cmode
-	ldaa	#2
-	staa	cpair
 	ldaa	ck
 	bne	tanh_stage
 	inca
@@ -1097,39 +1241,94 @@ tanh_stage:
 	staa	count
 	jmp	v_init
 
-; tanh: q = exp(r) * 2^30 in @long, n (0..26) on stack
-; (q - 2^(30-n)) / (q + 2^(30-n))
-___cordic_tanh_exp:
+; Reduced hyperbolic rotation: r in @long, n on stack
+; Result: binary32, scaled by 2^(n-1) for sinh/cosh
+___cordic_sinh_reduced:
+	clra
+	bra	hyper_reduced
+___cordic_cosh_reduced:
+	ldaa	#1
+	bra	hyper_reduced
+hyper_reduced:
+	staa	ccos
+	clr	csign
 	ldx	@long
-	stx	cx
-	stx	cy
+	stx	cz
 	ldx	@long+2
-	stx	cx+2
-	stx	cy+2
+	stx	cz+2
 	tsx
 	ldaa	3,x
-	ldx	#$4000
+	staa	cpair
+	cmpa	#16
+	bcs	hyper_shift
+	ldaa	#16
+hyper_shift:
+	asla
+	staa	qexp
+	ldx	#$4d47
+	stx	cy
+	ldx	#$a1c8
+	stx	cy+2
+	ldx	cy
+	stx	cx
 	stx	@long
-	ldx	#0
+	ldx	cy+2
+	stx	cx+2
 	stx	@long+2
-	jsr	shift32
+	; cx = G * (1 - 2^(-2*n)), cy = G * (1 + 2^(-2*n))
+	ldaa	qexp
+	cmpa	#32
+	bcc	hyper_start
+	jsr	round32
 	ldx	#cx
 	jsr	sub32
 	ldx	#cy
 	jsr	add32
-	ldx	cy
-	stx	@long
-	ldx	cy+2
-	stx	@long+2
-	clr	csign
-	ldx	#0
-	stx	coldx
-	stx	coldx+2
-	ldaa	#32
-	jsr	divide_bits
-	ldx	#coldx
-	ldab	#126
+hyper_start:
+	clr	ck
+	ldaa	#1
+	staa	chyper
+	staa	cstage
+	ldaa	#5
+	staa	cmode
+	ldaa	#30
+	staa	count
+	jmp	v_init
+
+hyper_pack:
+hyper_result:
+	ldaa	ccos
+	ldx	#cx
+	tsta
+	beq	hyper_copy
+	ldx	#cy
+hyper_copy:
+	ldab	cpair
+	addb	#127
 	jmp	normalize
+; u = exp(-2*a) in Q30; z and n from reduction of -2*a
+; tanh(a) = (1-u)/(1+u)
+___cordic_tanh_q30:
+	jsr	___cordic_exp_q30
+	tsx
+	ldaa	3,x
+	nega
+	jsr	round32
+	ldx	#$4000
+	stx	cx
+	stx	cy
+	ldx	#0
+	stx	cx+2
+	stx	cy+2
+	ldx	#cx
+	jsr	sub32
+	ldx	#cy
+	jsr	add32
+	clr	csign
+	clr	ck
+	ldaa	#2
+	staa	cpair
+	jmp	tangent_div
 
 tangent_div:
 	; tan/cot/tanh: gain cancels
