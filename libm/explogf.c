@@ -178,25 +178,31 @@ float coshf(float x)
 }
 
 //
-// t = expm1(2*a), tanh(a) = t/(t+2)
+// tanh(x) = sinh(x) / cosh(x)
+// tanh(a) = (q - 2^(30-n)) / (q + 2^(30-n)), exp(2*a) = q * 2^(n-30)
 //
 float tanhf(float x)
 {
   static float a;
-  float t;
+  int n;
+  unsigned long q;
 
-  if (isnan(x) || x == 0.0f) {
+  if (isnan(x)) {
     return x;
   }
   a = fabsf(x);
-  if (a > 9.2f) {
+  if (a < 0x1p-12f) {
+    return x;
+  }
+  // smallest positive float with tanh(a) rounded to 1
+  if (a >= 0x1.205968p+3f) {
     return copysignf(1.0f, x);
   }
-  if (WORD(a) < 0x3e00) {  // a < 0.125f
-    WORD(a) |= 0x8000;
+  if (a < 0.75f) {
+    return __cordic_tanh_core(x);
   }
-  t = expm1f(a + a);
-  return copysignf(t / (t + 2.0f), x);
+  q = reduced_expf(a + a, &n);
+  return copysignf(__cordic_tanh_exp(q, n), x);
 }
 
 //

@@ -14,6 +14,7 @@
 ;	 atan: positive ratio -> binary32
 ;	 log: m-1 -> log(m), binary32
 ;	 exp: signed Q30 -> unsigned Q30
+;	 tanh: angle or reduced exp -> binary32
 ;
 	.export	__cordic_rotate
 	.export	___cordic_sin
@@ -26,6 +27,8 @@
 	.export	___cordic_log_core
 	.export	___cordic_log2_core
 	.export	___cordic_log10_core
+	.export	___cordic_tanh_core
+	.export	___cordic_tanh_exp
 	.export	___cordic_exp_q30
 	.export	___cordic_exp2_q30
 	.export	___cordic_exp10_q31
@@ -41,7 +44,7 @@ ccos:	.ds	1
 csign:	.ds	1
 
 chyper:	.ds	1
-cmode:	.ds	1
+cmode:	.ds	1	; 0: vectoring, 1: exp, 2: circular rotation, 3: tanh
 cdir:	.ds	1
 cstage:	.ds	1
 crepeat:	.ds	1
@@ -196,7 +199,7 @@ gain_index:
 	staa	count
 	jmp	rotation_init
 
-circle_pack:
+rotation_pack:
 	tst	cpair
 	beq	circle_single
 	jmp	tangent_div
@@ -963,8 +966,8 @@ v_angle_load:
 	ldx	2,x
 	stx	@long+2
 	ldaa	cmode
-	cmpa	#1
-	bne	v_angle_not_exp
+	bita	#1
+	beq	v_angle_not_q29
 	; hyperbolic angle: Q29
 	; 2*atanh(1/2) > 1
 	lsr	@long
@@ -972,7 +975,7 @@ v_angle_load:
 	ror	@long+2
 	ror	@long+3
 	bra	v_angle_ready
-v_angle_not_exp:
+v_angle_not_q29:
 	tsta
 	bne	v_angle_ready
 	ldaa	chyper
@@ -1025,9 +1028,9 @@ v_count:
 v_done:
 	ldaa	cmode
 	beq	v_pack_angle
-	cmpa	#2
-	bne	h_pack
-	jmp	circle_pack
+	cmpa	#1
+	beq	h_pack
+	jmp	rotation_pack
 v_pack_angle:
 	ldx	#cz
 	ldab	#128
@@ -1051,8 +1054,85 @@ h_pack:
 	ldx	cy+2
 	stx	@long+2
 	rts
+
+; tanh: 2^-12 <= |x| < 0.75
+; scaled hyperbolic rotation, z: Q29, y = 1.5 (Q30)
+___cordic_tanh_core:
+	jsr	unpack_exp
+	ldaa	@long+1
+	oraa	#$80
+	staa	cz
+	ldx	@long+2
+	stx	cz+1
+	clr	cz+3
+	ldaa	#2
+	tst	ck
+	beq	tanh_z
+	inca
+tanh_z:
+	lsr	cz
+	ror	cz+1
+	ror	cz+2
+	ror	cz+3
+	deca
+	bne	tanh_z
+	ldx	#0
+	stx	cx
+	stx	cx+2
+	stx	cy+2
+	ldx	#$6000
+	stx	cy
+	ldaa	#1
+	staa	chyper
+	ldaa	#3
+	staa	cmode
+	ldaa	#2
+	staa	cpair
+	ldaa	ck
+	bne	tanh_stage
+	inca
+tanh_stage:
+	staa	cstage
+	ldaa	#30
+	staa	count
+	jmp	v_init
+
+; tanh: q = exp(r) * 2^30 in @long, n (0..26) on stack
+; (q - 2^(30-n)) / (q + 2^(30-n))
+___cordic_tanh_exp:
+	ldx	@long
+	stx	cx
+	stx	cy
+	ldx	@long+2
+	stx	cx+2
+	stx	cy+2
+	tsx
+	ldaa	3,x
+	ldx	#$4000
+	stx	@long
+	ldx	#0
+	stx	@long+2
+	jsr	shift32
+	ldx	#cx
+	jsr	sub32
+	ldx	#cy
+	jsr	add32
+	ldx	cy
+	stx	@long
+	ldx	cy+2
+	stx	@long+2
+	clr	csign
+	ldx	#0
+	stx	coldx
+	stx	coldx+2
+	ldaa	#32
+	jsr	divide_bits
+	ldx	#coldx
+	ldab	#126
+	jmp	normalize
+
 tangent_div:
-	; tan/cot: gain cancels
+	; tan/cot/tanh: gain cancels
 	ldab	#128
 	ldaa	cpair
 	cmpa	#3
