@@ -664,6 +664,7 @@ static Node *new_bulk_initializer(Obj *var, Obj *data,
     return new_unary(ND_MEMZERO, new_var_node(var, tok), tok);
 
   Obj *literal = new_data_literal(data->init_data, var->ty);
+  literal->is_definition = false;
   literal->rel = data->rel;
 
   Node *node = new_node(ND_BULKINIT, tok);
