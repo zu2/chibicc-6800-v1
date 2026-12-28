@@ -9,8 +9,7 @@ int identity(int value)
 
 int middle(int first, int value, int last)
 {
-  if (first != 0x2345 || last != 0x3456)
-    return -1;
+  if (first != 0x2345 || last != 0x3456) return -1;
   return value;
 }
 
@@ -30,15 +29,17 @@ int (*indirect_va)(int, ...) = variadic;
 
 int return_one(void)
 {
-  if (input < 10)
+  if (input < 10) {
     return 42;
+  }
   return !(0 && input);
 }
 
 int return_zero(void)
 {
-  if (input < 10)
+  if (input < 10) {
     return 42;
+  }
   return !(float)(1 || input);
 }
 

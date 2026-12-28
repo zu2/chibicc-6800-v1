@@ -80,8 +80,7 @@ int main(int argc, char **argv)
 
 	if (h/e!=8.0f)
 		return 13;
-	if (f/2.0f!=e)
-		return 14;
+	if (f/2.0f!=e) return 14;
 //	putchar('\n');
 
 	f = 1.0f;
@@ -206,252 +205,203 @@ int main(int argc, char **argv)
 	// round to nearest even
 	f = 1.0f;
 	g = 3.0f;
-	if (cmpfl(f/g,0x3eaaaaab))
-		return 210;
+	if (cmpfl(f/g,0x3eaaaaab)) return 210;
 
 	f = 2.0f;
 	g = 3.0f;
-	if (cmpfl(f/g,0x3f2aaaab))
-		return 211;
+	if (cmpfl(f/g,0x3f2aaaab)) return 211;
 
 	f = 1.0f;
 	g = 7.0f;
-	if (cmpfl(f/g,0x3e124925))
-		return 212;
+	if (cmpfl(f/g,0x3e124925)) return 212;
 
 	f = 1.0f;
 	g = 25.0f;
-	if (cmpfl(f/g,0x3d23d70a))
-		return 213;
+	if (cmpfl(f/g,0x3d23d70a)) return 213;
 
 	f = 3.0f;
 	g = 19.0f;
-	if (cmpfl(f/g,0x3e21af28))
-		return 214;
+	if (cmpfl(f/g,0x3e21af28)) return 214;
 
 	// the answer is half of the smallest subnormal
 	f = to_float(HEX_FLT_MIN);
 	g = to_float(0x4b800000);
-	if (cmpfl(f/g,0x00000000))
-		return 215;
+	if (cmpfl(f/g,0x00000000)) return 215;
 
 	f = to_float(0x00c00000);
 	g = to_float(0x4b000000);
-	if (cmpfl(f/g,0x00000002))
-		return 216;
+	if (cmpfl(f/g,0x00000002)) return 216;
 
 	f = to_float(0x7f7fffff);
 	g = 0.5f;
-	if (f/g != __builtin_inff())
-		return 217;
+	if (f/g != __builtin_inff()) return 217;
 
 	// exp difference is -150, the quotient still reaches the smallest subnormal
 	f = to_float(0x30c00000);
 	g = to_float(0x7b800000);
-	if (cmpfl(f/g,0x00000001))
-		return 218;
+	if (cmpfl(f/g,0x00000001)) return 218;
 
 	f = to_float(0x30880000);
 	g = to_float(0x7b800000);
-	if (cmpfl(f/g,0x00000001))
-		return 219;
+	if (cmpfl(f/g,0x00000001)) return 219;
 
 	f = to_float(0x30800000);
 	g = to_float(0x7b800000);
-	if (cmpfl(f/g,0x00000000))
-		return 220;
+	if (cmpfl(f/g,0x00000000)) return 220;
 
 	f = to_float(0x30780000);
 	g = to_float(0x7b800000);
-	if (cmpfl(f/g,0x00000000))
-		return 221;
+	if (cmpfl(f/g,0x00000000)) return 221;
 
 	// ties in the subnormal range must go to the even neighbour
 	f = to_float(0x04a00000);
 	g = to_float(0x4e800000);
-	if (cmpfl(f/g,0x00000002))
-		return 222;
+	if (cmpfl(f/g,0x00000002)) return 222;
 
 	f = to_float(0x05100000);
 	g = to_float(0x4e800000);
-	if (cmpfl(f/g,0x00000004))
-		return 223;
+	if (cmpfl(f/g,0x00000004)) return 223;
 
 	f = to_float(0x04e00000);
 	g = to_float(0x4e800000);
-	if (cmpfl(f/g,0x00000004))
-		return 224;
+	if (cmpfl(f/g,0x00000004)) return 224;
 
 	f = to_float(0x04a01000);
 	g = to_float(0x4e800000);
-	if (cmpfl(f/g,0x00000003))
-		return 225;
+	if (cmpfl(f/g,0x00000003)) return 225;
 
 	f = to_float(0x049ff000);
 	g = to_float(0x4e800000);
-	if (cmpfl(f/g,0x00000002))
-		return 226;
+	if (cmpfl(f/g,0x00000002)) return 226;
 
 	// the bits shifted out while denormalizing are the only sticky bits
 	f = to_float(0x05880800);
 	g = to_float(0x4e800000);
-	if (cmpfl(f/g,0x00000009))
-		return 227;
+	if (cmpfl(f/g,0x00000009)) return 227;
 
 	f = to_float(0x07010200);
 	g = to_float(0x4e800000);
-	if (cmpfl(f/g,0x00000041))
-		return 228;
+	if (cmpfl(f/g,0x00000041)) return 228;
 
 	f = to_float(0x09001080);
 	g = to_float(0x4e800000);
-	if (cmpfl(f/g,0x00000401))
-		return 229;
+	if (cmpfl(f/g,0x00000401)) return 229;
 
 	f = to_float(0x0b000120);
 	g = to_float(0x4e800000);
-	if (cmpfl(f/g,0x00004001))
-		return 230;
+	if (cmpfl(f/g,0x00004001)) return 230;
 
 	// Inf / zero is an Inf, and zero / Inf is a zero, both with the sign rule
 	f = __builtin_inff();
 	g = to_float(pZERO);
-	if (cmpfl(f/g,0x7f800000))
-		return 231;
+	if (cmpfl(f/g,0x7f800000)) return 231;
 
 	g = to_float(mZERO);
-	if (cmpfl(f/g,0xff800000))
-		return 232;
+	if (cmpfl(f/g,0xff800000)) return 232;
 
 	f = -__builtin_inff();
 	g = to_float(pZERO);
-	if (cmpfl(f/g,0xff800000))
-		return 233;
+	if (cmpfl(f/g,0xff800000)) return 233;
 
 	g = to_float(mZERO);
-	if (cmpfl(f/g,0x7f800000))
-		return 234;
+	if (cmpfl(f/g,0x7f800000)) return 234;
 
 	f = to_float(pZERO);
 	g = __builtin_inff();
-	if (cmpfl(f/g,0x00000000))
-		return 235;
+	if (cmpfl(f/g,0x00000000)) return 235;
 
 	g = -__builtin_inff();
-	if (cmpfl(f/g,0x80000000))
-		return 236;
+	if (cmpfl(f/g,0x80000000)) return 236;
 
 	f = to_float(mZERO);
 	g = __builtin_inff();
-	if (cmpfl(f/g,0x80000000))
-		return 237;
+	if (cmpfl(f/g,0x80000000)) return 237;
 
 	g = -__builtin_inff();
-	if (cmpfl(f/g,0x00000000))
-		return 238;
+	if (cmpfl(f/g,0x00000000)) return 238;
 
 	// a NaN operand or Inf / Inf gives a NaN
 	f = __builtin_nanf("");
 	g = 1.0f;
-	if (!is_nan(f/g))
-		return 240;
-	if (!is_nan(g/f))
-		return 241;
-	if (!is_nan(f/f))
-		return 242;
+	if (!is_nan(f/g)) return 240;
+	if (!is_nan(g/f)) return 241;
+	if (!is_nan(f/f)) return 242;
 
 	f = to_float(0xffc00000);
-	if (!is_nan(f/g))
-		return 243;
+	if (!is_nan(f/g)) return 243;
 
 	f = to_float(0x7fa00000);
-	if (!is_nan(f/g))
-		return 244;
+	if (!is_nan(f/g)) return 244;
 
 	f = __builtin_inff();
-	if (!is_nan(f/f))
-		return 245;
+	if (!is_nan(f/f)) return 245;
 
 	g = -__builtin_inff();
-	if (!is_nan(f/g))
-		return 246;
-	if (!is_nan(g/g))
-		return 247;
+	if (!is_nan(f/g)) return 246;
+	if (!is_nan(g/g)) return 247;
 
 	// a divide by zero keeps the sign of both operands
 	f = 1.0f;
 	g = to_float(0x00000000);
-	if (cmpfl(f/g,0x7f800000))
-		return 248;
+	if (cmpfl(f/g,0x7f800000)) return 248;
 
 	g = to_float(0x80000000);
-	if (cmpfl(f/g,0xff800000))
-		return 249;
+	if (cmpfl(f/g,0xff800000)) return 249;
 
 	f = -1.0f;
 	g = to_float(0x00000000);
-	if (cmpfl(f/g,0xff800000))
-		return 250;
+	if (cmpfl(f/g,0xff800000)) return 250;
 
 	g = to_float(0x80000000);
-	if (cmpfl(f/g,0x7f800000))
-		return 251;
+	if (cmpfl(f/g,0x7f800000)) return 251;
 
 	// x / Inf is a zero with the sign rule
 	f = 1.0f;
 	g = -__builtin_inff();
-	if (cmpfl(f/g,0x80000000))
-		return 252;
+	if (cmpfl(f/g,0x80000000)) return 252;
 
 	f = to_float(0x7f7fffff);
 	g = to_float(0x00800000);
-	if (cmpfl(f/g,0x7f800000))
-		return 253;
+	if (cmpfl(f/g,0x7f800000)) return 253;
 
 	// underflow keeps the sign
 	f = to_float(0x80000001);
 	g = 2.0f;
-	if (cmpfl(f/g,0x80000000))
-		return 254;
+	if (cmpfl(f/g,0x80000000)) return 254;
 
 	// exp difference is 276
-	if (cmpfl(to_float(0x7f7fffff)/to_float(0x00000001),0x7f800000))
+	if (cmpfl(to_float(0x7f7fffff)/to_float(0x00000001),0x7f800000)) {
 		return 255;
+	}
 
 	// exp difference is 128, but the left shift brings the exponent back to 127
 	f = to_float(0x3f800000);
 	g = to_float(0x002aaaab);
-	if (cmpfl(f/g,0x7f3fffff))
-		return 190;
+	if (cmpfl(f/g,0x7f3fffff)) return 190;
 
 	f = to_float(0x3f800001);
 	g = to_float(0x003f8001);
-	if (cmpfl(f/g,0x7f010203))
-		return 191;
+	if (cmpfl(f/g,0x7f010203)) return 191;
 
 	// exp difference is 129, so the left shift still leaves 128
 	f = to_float(0x3f800000);
 	g = to_float(0x001fffff);
-	if (cmpfl(f/g,0x7f800000))
-		return 192;
+	if (cmpfl(f/g,0x7f800000)) return 192;
 
 	// the round up carries into the hidden bit, so the subnormal turns normal
 	f = to_float(0x00ffffff);
 	g = to_float(0x3fffffff);
-	if (cmpfl(f/g,0x00800000))
-		return 193;
+	if (cmpfl(f/g,0x00800000)) return 193;
 
 	// the smallest normal falls to the largest subnormal
 	f = to_float(0x00800000);
 	g = to_float(0x3f800001);
-	if (cmpfl(f/g,0x007fffff))
-		return 194;
+	if (cmpfl(f/g,0x007fffff)) return 194;
 
 	// both operands are subnormal
 	f = to_float(0x00000001);
 	g = to_float(0x00000001);
-	if (cmpfl(f/g,0x3f800000))
-		return 195;
+	if (cmpfl(f/g,0x3f800000)) return 195;
 
 	return 0;
 }

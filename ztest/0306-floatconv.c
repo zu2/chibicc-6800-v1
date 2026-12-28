@@ -86,28 +86,21 @@ int main(int argc, char **argv)
   unsigned int ui;
 
   for (si=-128; si<127; si++){
-    if (sccheck(si))
-      return 1;
+    if (sccheck(si)) return 1;
   }
   for (si=-32767; si<32767; si++){
-    if (sicheck(si))
-      return 11;
+    if (sicheck(si)) return 11;
   }
-  if (sicheck(-32768))
-    return 2;
-  if (sicheck(32767))
-    return 3;
+  if (sicheck(-32768)) return 2;
+  if (sicheck(32767)) return 3;
 
   for (ui=0; ui<255; ui++){
-    if (uccheck(ui))
-      return 21;
+    if (uccheck(ui)) return 21;
   }
   for (ui=0; ui<65535; ui++){
-    if (uicheck(ui))
-      return 31;
+    if (uicheck(ui)) return 31;
   }
-  if (uicheck(65535))
-    return 13;
+  if (uicheck(65535)) return 13;
 
   return 0;
 }

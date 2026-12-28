@@ -43,11 +43,13 @@ int main(int argc, char **argv)
 	if ((unsigned long)f != 2147483648UL)
 		return	41;
 	f = 4294967295.0;     // 4294967295.0 is rounded to 4294967296.0 in float.
-	if ((unsigned long)f != 4294967295UL)    // 4294967296.0 → UB
+	if ((unsigned long)f != 4294967295UL) {    // 4294967296.0 → UB
 		return	48;
+	}
 	f = 4294967296.0;
-	if ((unsigned long)f != 4294967295UL)   // Undefined Behavior
+	if ((unsigned long)f != 4294967295UL) {   // Undefined Behavior
 		return	49;
+	}
 
 	f = 1.0;
 	if ((long)f != 1)
@@ -110,8 +112,9 @@ int main(int argc, char **argv)
 	if ((long)f != 2147483520)
 		return	94;
 	f = 2147483648.0;
-	if ((long)f != 2147483647L)   // Undefined behavior
+	if ((long)f != 2147483647L) {   // Undefined behavior
 		return	95;
+	}
 	f = -2147483520.0;
 	if ((long)f != -2147483520)
 		return	97;
@@ -205,14 +208,15 @@ int main(int argc, char **argv)
 	if ((long)f != 2147483520)
 		return	194;
 	f = 2147483648L;
-	if ((long)f != 2147483647L)     // undefined behavior
+	if ((long)f != 2147483647L) {     // undefined behavior
 		return	195;
+	}
 	f = -2147483520L;
-	if ((long)f != -2147483520L)
-		return	197;
+	if ((long)f != -2147483520L) return 197;
 	f = -2147483648L;
-	if ((long)f != 2147483647L)     // undefined behavior
+	if ((long)f != 2147483647L) {     // undefined behavior
 		return	198;
+	}
 
 	return 0;
 }

@@ -4,8 +4,7 @@ _Bool bit;
 
 int check(int first, unsigned char value, int last)
 {
-  if (first != 0x2345 || last != 0x3456)
-    return -1;
+  if (first != 0x2345 || last != 0x3456) return -1;
   return value;
 }
 

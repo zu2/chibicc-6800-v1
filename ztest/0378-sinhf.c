@@ -257,21 +257,23 @@ static int32_t ulp_diff(float a, float b)
   int32_t ia = *(int32_t *)&a;
   int32_t ib = *(int32_t *)&b;
 
-  if (ia < 0)
+  if (ia < 0) {
     ia = 0x80000000 - ia;
-  if (ib < 0)
+  }
+  if (ib < 0) {
     ib = 0x80000000 - ib;
+  }
 
   return ia > ib ? ia - ib : ib - ia;
 }
 
 static int same_float(float a, float b)
 {
-  if (isnan(a) || isnan(b))
+  if (isnan(a) || isnan(b)) {
     return isnan(a) && isnan(b);
+  }
 
-  if (a != b)
-    return 0;
+  if (a != b) return 0;
 
   return a != 0.0f || signbit(a) == signbit(b);
 }

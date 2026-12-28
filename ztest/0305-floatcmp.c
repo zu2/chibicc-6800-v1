@@ -132,14 +132,17 @@ int main(void)
 
     // Compare array elements directly (stack comparison)
     r = cases[i].a != cases[i].b;
-    if (r != (cases[i].expected != EQ))
+    if (r != (cases[i].expected != EQ)) {
       return cmpfail(30, cases[i].a, cases[i].b);
+    }
     r = 0;
     if (cases[i].a < cases[i].b) r = 1;
-    if (r != (cases[i].expected == LT))
+    if (r != (cases[i].expected == LT)) {
       return cmpfail(31, cases[i].a, cases[i].b);
-    if (CHECK_TRUE_BRANCH(cases[i].a != cases[i].b))
+    }
+    if (CHECK_TRUE_BRANCH(cases[i].a != cases[i].b)) {
       return cmpfail(32, cases[i].a, cases[i].b);
+    }
   }
 
   // Compare against zero

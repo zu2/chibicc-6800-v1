@@ -248,21 +248,23 @@ static uint32_t ulp_diff(float a, float b)
   memcpy(&ia, &a, sizeof(ia));
   memcpy(&ib, &b, sizeof(ib));
 
-  if (ia & 0x80000000u)
+  if (ia & 0x80000000u) {
     ia = 0x80000000u - (ia & 0x7fffffffu);
-  if (ib & 0x80000000u)
+  }
+  if (ib & 0x80000000u) {
     ib = 0x80000000u - (ib & 0x7fffffffu);
+  }
 
   return ia > ib ? ia - ib : ib - ia;
 }
 
 static int same_float(float a, float b)
 {
-  if (isnan(a) || isnan(b))
+  if (isnan(a) || isnan(b)) {
     return isnan(a) && isnan(b);
+  }
 
-  if (a != b)
-    return 0;
+  if (a != b) return 0;
 
   return a != 0.0f || signbit(a) == signbit(b);
 }

@@ -71,12 +71,14 @@ int main(int argc, char **argv)
 		return	22;
 
 	// mantissa carry
-	if (cmpfl(long2float(0x7f7fffff)*long2float(0x3fffffff),0x7f800000))
+	if (cmpfl(long2float(0x7f7fffff)*long2float(0x3fffffff),0x7f800000)) {
 		return	25;
+	}
 
 	// exp difference is 276
-	if (cmpfl(long2float(0x7f7fffff)/long2float(0x00000001),0x7f800000))
+	if (cmpfl(long2float(0x7f7fffff)/long2float(0x00000001),0x7f800000)) {
 		return	26;
+	}
 
 	if (cmpfl(x1/2,0x00400000))
 		return 1;
@@ -110,30 +112,18 @@ int main(int argc, char **argv)
 	if (x1+x2!=x2+x2+x2)
 		return	61;
 
-	if (cmpfl(mInf+one, 0xFF800000))
-		return	71;
-	if (cmpfl(one+mInf, 0xFF800000))
-		return	72;
-	if (cmpfl(pInf+one, 0x7F800000))
-		return	73;
-	if (cmpfl(one+pInf, 0x7F800000))
-		return	74;
-	if (cmpfl(mInf+two, 0xFF800000))
-		return	75;
-	if (cmpfl(two+mInf, 0xFF800000))
-		return	76;
-	if (cmpfl(pInf+(-two), 0x7F800000))
-		return	77;
-	if (cmpfl((-two)+pInf, 0x7F800000))
-		return	78;
-	if (cmpfl(pInf+zm, 0x7F800000))
-		return	79;
-	if (cmpfl(zm+pInf, 0x7F800000))
-		return	80;
-	if (cmpfl(mInf+zp, 0xFF800000))
-		return	81;
-	if (cmpfl(zp+mInf, 0xFF800000))
-		return	82;
+	if (cmpfl(mInf+one, 0xFF800000)) return 71;
+	if (cmpfl(one+mInf, 0xFF800000)) return 72;
+	if (cmpfl(pInf+one, 0x7F800000)) return 73;
+	if (cmpfl(one+pInf, 0x7F800000)) return 74;
+	if (cmpfl(mInf+two, 0xFF800000)) return 75;
+	if (cmpfl(two+mInf, 0xFF800000)) return 76;
+	if (cmpfl(pInf+(-two), 0x7F800000)) return 77;
+	if (cmpfl((-two)+pInf, 0x7F800000)) return 78;
+	if (cmpfl(pInf+zm, 0x7F800000)) return 79;
+	if (cmpfl(zm+pInf, 0x7F800000)) return 80;
+	if (cmpfl(mInf+zp, 0xFF800000)) return 81;
+	if (cmpfl(zp+mInf, 0xFF800000)) return 82;
 
 	return 0;
 }
