@@ -59,7 +59,7 @@ __fracmask:				; IX = &__frac_table[3*B]
 	tba				; AccA = AccB*3
 	aba
 	aba
-	ldab	#0
+	clrb
 	adda	#<__frac_table
 	adcb	#>__frac_table
 	staa	@tmp1+1

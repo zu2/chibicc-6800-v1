@@ -559,6 +559,40 @@ static bool gen_jump_if_false_float(Node *node, char *if_false)
       return true;
     }
     if (node->lhs->kind == ND_VAR
+    && !strcmp(node->lhs->var->name, "isnormal")
+    &&  opt_fbuiltin_isnormal
+    && !node->lhs->var->is_static
+    &&  node->args && !node->args->next) {
+      Node   *arg = node->args;
+      double  fval;
+
+      if (!is_flonum(arg->ty)) {
+        error_tok(arg->tok, "a non-floating point value as an argument");
+      }
+      if (is_flonum_constant(arg, &fval)) {
+        if (!isnormal((float)fval)) {
+          println("\tjmp %s", if_false);
+        }
+        return true;
+      }
+      if (test_addr_ext_ix(arg)) {
+        MemOperand *mem = gen_addr_ext_ix(arg);
+        println("\tldab %s", make_byte_operand(mem, 1));
+        println("\tldaa %s", make_byte_operand(mem, 0));
+      } else {
+        gen_expr(arg);
+        println("\tldab @long+1");
+        println("\tldaa @long");
+      }
+      println("\taslb");
+      println("\trola");
+      // exp != 0 && exp != 255
+      println("\tdeca");
+      println("\tcmpa #$FE");
+      println("\tjcc %s", if_false);
+      return true;
+    }
+    if (node->lhs->kind == ND_VAR
     && !strcmp(node->lhs->var->name, "signbit")
     &&  opt_fbuiltin_signbit
     && !node->lhs->var->is_static
@@ -1399,6 +1433,40 @@ static bool gen_jump_if_true_float(Node *node, char *if_true)
       println("\trola");
       println("\tinca");
       println("\tjne %s", if_true);
+      return true;
+    }
+    if (node->lhs->kind == ND_VAR
+    && !strcmp(node->lhs->var->name, "isnormal")
+    &&  opt_fbuiltin_isnormal
+    && !node->lhs->var->is_static
+    &&  node->args && !node->args->next) {
+      Node   *arg = node->args;
+      double  fval;
+
+      if (!is_flonum(arg->ty)) {
+        error_tok(arg->tok, "a non-floating point value as an argument");
+      }
+      if (is_flonum_constant(arg, &fval)) {
+        if (isnormal((float)fval)) {
+          println("\tjmp %s", if_true);
+        }
+        return true;
+      }
+      if (test_addr_ext_ix(arg)) {
+        MemOperand *mem = gen_addr_ext_ix(arg);
+        println("\tldab %s", make_byte_operand(mem, 1));
+        println("\tldaa %s", make_byte_operand(mem, 0));
+      } else {
+        gen_expr(arg);
+        println("\tldab @long+1");
+        println("\tldaa @long");
+      }
+      println("\taslb");
+      println("\trola");
+      // exp != 0 && exp != 255
+      println("\tdeca");
+      println("\tcmpa #$FE");
+      println("\tjcs %s", if_true);
       return true;
     }
     if (node->lhs->kind == ND_VAR

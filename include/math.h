@@ -32,9 +32,17 @@
 #define FP_ILOGB0   (INT_MIN)
 #define FP_ILOGBNAN (INT_MAX)
 
+#define FP_INFINITE  0
+#define FP_NAN       1
+#define FP_ZERO      2
+#define FP_SUBNORMAL 3
+#define FP_NORMAL    4
+
 int	isnan(float x);
 int	isinf(float x);
 int	isfinite(float x);
+int	isnormal(float x);
+int	fpclassify(float x);
 float	copysignf(float x, float y);
 int	signbit(float x);
 float	nextafterf(float x, float y);

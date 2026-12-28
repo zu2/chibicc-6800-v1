@@ -46,6 +46,8 @@ bool opt_fbuiltin_signbit = true;
 bool opt_fbuiltin_isnan = true;
 bool opt_fbuiltin_isinf = true;
 bool opt_fbuiltin_isfinite = true;
+bool opt_fbuiltin_isnormal = true;
+bool opt_fbuiltin_fpclassify = true;
 bool opt_fbuiltin_ilogbf = true;
 bool opt_fbuiltin_fabsf = true;
 bool opt_fbuiltin_copysignf = true;
@@ -270,6 +272,14 @@ static void parse_args(int argc, char **argv) {
     }
     if (!strcmp(argv[i], "-fno-builtin-isfinite")) {
       opt_fbuiltin_isfinite = false;
+      continue;
+    }
+    if (!strcmp(argv[i], "-fno-builtin-isnormal")) {
+      opt_fbuiltin_isnormal = false;
+      continue;
+    }
+    if (!strcmp(argv[i], "-fno-builtin-fpclassify")) {
+      opt_fbuiltin_fpclassify = false;
       continue;
     }
     if (!strcmp(argv[i], "-fno-builtin-ilogbf")) {

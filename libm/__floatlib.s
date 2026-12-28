@@ -15,6 +15,8 @@
 	.export	_isinf
 	.export	_isnan
 	.export	_isfinite
+	.export	_isnormal
+	.export	_fpclassify
 	.export	_signbit
 	.data
 	.code
@@ -63,6 +65,51 @@ _isfinite:
 __isinf_pInf:				; if +Inf, return 1
 	clra
 	ldab	#1
+	rts
+;
+;	AccAB = isnormal(@long)
+;
+_isnormal:
+	ldab	@long+1
+	ldaa	@long
+	aslb
+	rola				; AccA = exp
+	clrb
+	deca
+	cmpa	#$FE			; exp != 0 && exp != 255
+	rolb
+	clra
+	rts
+;
+;	AccAB = fpclassify(@long)
+;	FP_* in include/math.h
+;
+FP_INFINITE	.equ	0
+FP_NAN		.equ	1
+FP_ZERO		.equ	2
+FP_SUBNORMAL	.equ	3
+FP_NORMAL	.equ	4
+;
+_fpclassify:
+	ldaa	@long+1
+	ldab	@long
+	asla
+	rolb				; AccB = exp
+	beq	__fpclassify_1
+	incb
+	beq	__fpclassify_2
+	ldab	#FP_NORMAL
+	bra	__fpclassify_3
+__fpclassify_1:
+	ldab	#FP_ZERO
+__fpclassify_2:
+	oraa	@long+2
+	oraa	@long+3
+;	FP_INFINITE + (mant != 0) or FP_ZERO + (mant != 0)
+	nega
+	adcb	#0
+__fpclassify_3:
+	clra
 	rts
 ;
 ;	AccAB = signbit(@long)
