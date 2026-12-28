@@ -5520,24 +5520,26 @@ void gen_expr(Node *node)
   case ND_CAS:
   case ND_EXCH:
     assert(0);
-  case ND_BULKINIT:
-    // (ND_BULKINIT str NULL +2 _L_55 12)
-    println("; memcpy(%s,%s,%d);",node->var->name,node->bulk_data->name,node->ty->size);
-    ldd_i(node->ty->size);
+  case ND_BULKINIT: {
+    Node dst = {
+      .kind = ND_VAR, .var = node->var,
+      .ty = node->var->ty, .tok = node->tok,
+    };
+    Node src = {
+      .kind = ND_VAR, .var = node->bulk_data,
+      .ty = node->bulk_data->ty, .tok = node->tok,
+    };
+
+    ldd_i(node->var->ty->size);
     push();
-    println("\tldab #<_%s", node->bulk_data->name);
-    println("\tldaa #>_%s", node->bulk_data->name);
+    gen_addr(&src);
     push();
-    println("\tldab @bp+1");
-    println("\tldaa @bp");
-    if (node->var->offset) {
-      println("\taddb #<%d",node->var->offset);
-      println("\tadca #>%d",node->var->offset);
-    }
+    gen_addr(&dst);
     println("\tjsr _memcpy");
     IX_invalidate();
     remove_args(4);
     return;
+  }
   }
   // Above is a unary operator
   //

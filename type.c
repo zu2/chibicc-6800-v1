@@ -366,6 +366,58 @@ bool is_lvalue(Node *node)
   }
 }
 
+Node *check_assignment(Type *ty, Node *rhs) {
+  add_type(rhs);
+  // void v(void); int x; x = v();
+  if (rhs->ty->kind == TY_VOID) {
+    error_tok(rhs->tok, "assignment from a void value");
+  }
+  // char *p; p = 1;
+  if (ty->kind == TY_PTR
+  &&  is_integer(rhs->ty)
+  && !(is_const_expr(rhs)
+  &&  eval(rhs) == 0)) {
+    warn_tok(rhs->tok, "assignment to a pointer from an integer");
+  }
+  // char *p; int x; x = p;
+  if (rhs->ty->kind == TY_PTR
+  &&  is_integer(ty)
+  &&  ty->kind != TY_BOOL) {
+    error_tok(rhs->tok, "assignment to an integer from a pointer");
+  }
+  // char *p; p = 1.0;
+  if (ty->kind == TY_PTR
+  &&  is_flonum(rhs->ty)) {
+    error_tok(rhs->tok, "assignment to a pointer from a floating point number");
+  }
+  // char *p ; double d; d = p
+  if (rhs->ty->kind == TY_PTR
+  &&  is_flonum(ty)) {
+    error_tok(rhs->tok, "assignment to a floating point number from a pointer");
+  }
+  if (rhs->ty->kind == TY_FUNC) {
+    rhs = new_cast_if_needed(rhs, pointer_to(rhs->ty));
+  }
+  // int f(void); void *p; p = f;
+  if (ty->base && rhs->ty->base) {
+    TypeKind lb = ty->base->kind;
+    TypeKind rb = rhs->ty->base->kind;
+    if ((lb == TY_VOID && rb == TY_FUNC)
+    ||  (lb == TY_FUNC && rb == TY_VOID)) {
+      warn_tok(rhs->tok, "assignment between a void pointer and a function pointer");
+    }
+  }
+  if (ty->kind == TY_STRUCT
+  ||  ty->kind == TY_UNION
+  ||  rhs->ty->kind == TY_STRUCT
+  ||  rhs->ty->kind == TY_UNION  ) {
+    if (!is_compatible(ty, rhs->ty)) {
+      error_tok(rhs->tok, "incompatible struct or union assignment");
+    }
+  }
+  return rhs;
+}
+
 void add_type(Node *node) {
   if (!node || node->ty)
     return;
@@ -428,53 +480,7 @@ void add_type(Node *node) {
     return;
   }
   case ND_ASSIGN:
-    // void v(void); int x; x = v();
-    if (node->rhs->ty->kind == TY_VOID) {
-      error_tok(node->rhs->tok, "assignment from a void value");
-    }
-    // char *p; p = 1;
-    if (node->lhs->ty->kind == TY_PTR
-    &&  is_integer(node->rhs->ty)
-    && !(is_const_expr(node->rhs)
-    &&  eval(node->rhs) == 0)) {
-      warn_tok(node->rhs->tok, "assignment to a pointer from an integer");
-    }
-    // char *p; int x; x = p;
-    if (node->rhs->ty->kind == TY_PTR
-    &&  is_integer(node->lhs->ty)
-    &&  node->lhs->ty->kind != TY_BOOL) {
-      error_tok(node->rhs->tok, "assignment to an integer from a pointer");
-    }
-    // char *p; p = 1.0;
-    if (node->lhs->ty->kind == TY_PTR
-    &&  is_flonum(node->rhs->ty)) {
-      error_tok(node->rhs->tok, "assignment to a pointer from a floating point number");
-    }
-    // char *p ; double d; d = p
-    if (node->rhs->ty->kind == TY_PTR
-    &&  is_flonum(node->lhs->ty)) {
-      error_tok(node->rhs->tok, "assignment to a floating point number from a pointer");
-    }
-    if (node->rhs->ty->kind == TY_FUNC) {
-      node->rhs = new_cast_if_needed(node->rhs, pointer_to(node->rhs->ty));
-    }
-    // int f(void); void *p; p = f;
-    if (node->lhs->ty->base && node->rhs->ty->base) {
-      TypeKind lb = node->lhs->ty->base->kind;
-      TypeKind rb = node->rhs->ty->base->kind;
-      if ((lb == TY_VOID && rb == TY_FUNC)
-      ||  (lb == TY_FUNC && rb == TY_VOID)) {
-        warn_tok(node->rhs->tok, "assignment between a void pointer and a function pointer");
-      }
-    }
-    if (node->lhs->ty->kind == TY_STRUCT
-    ||  node->lhs->ty->kind == TY_UNION
-    ||  node->rhs->ty->kind == TY_STRUCT
-    ||  node->rhs->ty->kind == TY_UNION  ) {
-      if (!is_compatible(node->lhs->ty, node->rhs->ty)) {
-        error_tok(node->rhs->tok, "incompatible struct or union assignment");
-      }
-    }
+    node->rhs = check_assignment(node->lhs->ty, node->rhs);
     if (node->lhs->ty->kind != TY_STRUCT && node->lhs->ty->kind != TY_UNION)
       node->rhs = new_cast_if_needed(node->rhs, node->lhs->ty);
     node->ty = node->lhs->ty;

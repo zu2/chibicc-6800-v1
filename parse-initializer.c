@@ -22,19 +22,6 @@ struct Initializer {
   // `mem` is used to clarify which member is initialized.
   Member *mem;
 
-  // bulk initializer
-  bool is_bulk_init;
-  char *bulk_data;
-  size_t bulk_size;
-};
-
-// For local variable initializer.
-typedef struct InitDesg InitDesg;
-struct InitDesg {
-  InitDesg *next;
-  int idx;
-  Member *member;
-  Obj *var;
 };
 
 static Initializer *new_initializer(Type *ty, bool is_flexible) {
@@ -82,15 +69,6 @@ static void string_initializer(Token *tok, Initializer *init) {
     *init = *new_initializer(array_of(init->ty->base, tok->ty->array_len), false);
 
   int len = MIN(init->ty->array_len, tok->ty->array_len);
-
-  if (init->ty->base->size == 1) {
-    init->is_bulk_init = true;
-    init->bulk_size = init->ty->array_len * init->ty->base->size;
-    init->bulk_data = calloc(1, init->bulk_size);
-    memcpy(init->bulk_data, tok->str, len);
-    // Returning here leaves the global string uninitialized.
-    // Both local and global memory are used, but it’s hard to fix.
-  };
 
   switch (init->ty->base->size) {
   case 1: {
@@ -318,7 +296,6 @@ static Initializer *get_initializer(InitPos *pos) {
   if (init->ty->kind == TY_ARRAY) {
     if (init->is_flexible)
       grow_array(init, pos->idx + 1);
-    init->is_bulk_init = false;
     return init->children[pos->idx];
   }
   if (init->ty->kind == TY_UNION)
@@ -511,162 +488,13 @@ static Initializer *resolve_initializer(InitSyntax *syntax, Type *ty, Type **new
   return init;
 }
 
-static Node *init_desg_expr(InitDesg *desg, Token *tok) {
-  if (desg->var)
-    return new_var_node(desg->var, tok);
-
-  if (desg->member) {
-    Node *node = new_unary(ND_MEMBER, init_desg_expr(desg->next, tok), tok);
-    node->member = desg->member;
-    return node;
-  }
-
-  Node *lhs = init_desg_expr(desg->next, tok);
-  Node *rhs = new_num(desg->idx, tok);
-  return new_unary(ND_DEREF, new_add(lhs, rhs, tok), tok);
-}
-
-static Node *create_lvar_init(Node *cur, Initializer *init, Type *ty,
-                              InitDesg *desg, Token *tok, bool skip_zero) {
-  // ND_BULKINIT copies to bp + var->offset, so it cannot reach a subobject.
-  if (ty->kind == TY_ARRAY && init->is_bulk_init && desg->var) {
-    Obj *bulk_data = new_string_literal(init->bulk_data,desg->var->ty);
-
-    Node *node = new_node(ND_BULKINIT, tok);
-    node->ty  = ty;
-    node->var = desg->var;
-    node->bulk_data = bulk_data;
-    cur->next = new_unary(ND_EXPR_STMT, node, tok);
-    return cur->next;
-  }
-
-  if (ty->kind == TY_ARRAY) {
-    for (int i = 0; i < ty->array_len; i++) {
-      InitDesg desg2 = {desg, i};
-      cur = create_lvar_init(cur, init->children[i], ty->base, &desg2, tok, skip_zero);
-    }
-    return cur;
-  }
-
-  if (ty->kind == TY_STRUCT && !init->expr) {
-    for (Member *mem = ty->members; mem; mem = mem->next) {
-      InitDesg desg2 = {desg, 0, mem};
-      cur = create_lvar_init(cur, init->children[mem->idx], mem->ty, &desg2, tok, skip_zero);
-    }
-    return cur;
-  }
-
-  if (ty->kind == TY_UNION && !init->expr) {
-    Member *mem = init->mem ? init->mem : ty->members;
-    InitDesg desg2 = {desg, 0, mem};
-    return create_lvar_init(cur, init->children[mem->idx], mem->ty, &desg2, tok, skip_zero);
-  }
-
-  if (!init->expr) return cur;
-
-  if (skip_zero && is_integer_or_ptr(ty) && is_const_expr(init->expr)
-  &&  !is_flonum(init->expr->ty) && eval(init->expr) == 0) {
-    return cur;
-  }
-
-  Node *lhs = init_desg_expr(desg, tok);
-  Node *expr = new_binary(ND_ASSIGN, lhs, init->expr, tok);
-  cur->next = new_unary(ND_EXPR_STMT, expr, tok);
-  return cur->next;
-}
-
-static bool is_fully_initialized(Initializer *init, Type *ty) {
-  if (init->expr)
-    return true;
-
-  switch (ty->kind) {
-  case TY_ARRAY:
-    for (int i = 0; i < ty->array_len; i++)
-      if (!is_fully_initialized(init->children[i], ty->base))
-        return false;
-    return true;
-  case TY_STRUCT:
-    for (Member *mem = ty->members; mem; mem = mem->next)
-      if (!is_fully_initialized(init->children[mem->idx], mem->ty))
-        return false;
-    return true;
-  case TY_UNION: {
-    Member *mem = init->mem ? init->mem : ty->members;
-    return is_fully_initialized(init->children[mem->idx], mem->ty);
-  }
-  }
-  return false;
-}
-
-static bool has_side_effect_init(Initializer *init, Type *ty) {
-  if (init->expr)
-    return has_side_effect(init->expr);
-
-  switch (ty->kind) {
-  case TY_ARRAY:
-    for (int i = 0; i < ty->array_len; i++)
-      if (has_side_effect_init(init->children[i], ty->base))
-        return true;
-    return false;
-  case TY_STRUCT:
-    for (Member *mem = ty->members; mem; mem = mem->next)
-      if (has_side_effect_init(init->children[mem->idx], mem->ty))
-        return true;
-    return false;
-  case TY_UNION: {
-    Member *mem = init->mem ? init->mem : ty->members;
-    return has_side_effect_init(init->children[mem->idx], mem->ty);
-  }
-  }
-  return false;
-}
-
-// A variable definition with an initializer is a shorthand notation
-// for a variable definition followed by assignments. This function
-// generates a block of statements for an initializer. For example,
-// `int x[2][2] = {{6, 7}, {8, 9}}` is converted to the following
-// statements:
-//
-//   x[0][0] = 6;
-//   x[0][1] = 7;
-//   x[1][0] = 8;
-//   x[1][1] = 9;
-Node *lvar_initializer_syntax(InitSyntax *syntax, Token *tok, Obj *var) {
-  Initializer *init = resolve_initializer(syntax, var->ty, &var->ty);
-  InitDesg desg = {NULL, 0, NULL, var};
-
-  // Clear the whole object when an omitted initializer needs a zero value.
-  bool cleared = false;
-  switch(var->ty->kind){
-  case TY_ARRAY:
-    cleared = !init->is_bulk_init && !is_fully_initialized(init, var->ty);
-    break;
-  case TY_STRUCT:
-  case TY_UNION:
-    cleared = !is_fully_initialized(init, var->ty);
-    break;
-  }
-
-  bool skip_zero = cleared && !has_side_effect_init(init, var->ty);
-
-  Node head = {};
-  Node *cur = &head;
-
-  if (cleared) {
-    Node *expr = new_unary(ND_MEMZERO, new_var_node(var, tok), tok);
-    cur = cur->next = new_unary(ND_EXPR_STMT, expr, tok);
-  }
-
-  create_lvar_init(cur, init, var->ty, &desg, tok, skip_zero);
-
-  Node *node = new_node(ND_BLOCK, tok);
-  node->body = head.next;
-  return node;
-}
-
-Node *lvar_initializer(Token **rest, Token *tok, Obj *var) {
-  return lvar_initializer_syntax(parse_initializer(rest, tok), tok, var);
-}
+typedef struct {
+  Obj *var;
+  Obj *data;
+  unsigned char *mask;
+  Relocation **rel;
+  Node **body;
+} InitContext;
 
 static uint64_t read_buf(char *buf, int sz) {
   uint64_t val = 0;
@@ -682,105 +510,230 @@ static void write_buf(char *buf, uint64_t val, int sz) {
   }
 }
 
-static Relocation *
-write_gvar_data(Relocation *cur, Initializer *init, Type *ty, char *buf, int offset) {
-  if (ty->kind == TY_ARRAY) {
-    int sz = ty->base->size;
-    for (int i = 0; i < ty->array_len; i++)
-      cur = write_gvar_data(cur, init->children[i], ty->base, buf, offset + sz * i);
-    return cur;
-  }
+static void write_const_init(InitContext *ctx, Node *expr,
+                             Type *ty, int offset) {
+  char *buf = (char *)ctx->data->init_data;
 
-  if (ty->kind == TY_STRUCT) {
-    if (init->expr)
-      error_tok(init->expr->tok, "not a compile-time constant");
+  if (aggregate(ty))
+    error_tok(expr->tok, "not a compile-time constant");
 
-    for (Member *mem = ty->members; mem; mem = mem->next) {
-      if (mem->is_bitfield) {
-        Node *expr = init->children[mem->idx]->expr;
-        if (!expr)
-          continue;
+  expr = check_assignment(ty, expr);
 
-        // mem->bit_offset counts from the LSB of the 16-bit packing unit.
-        char *loc = buf + offset + mem->offset;
-        uint64_t oldval = read_buf(loc, 2);
-        // C99 6.3.1.2: a value becomes 1 if it is not 0.
-        uint64_t newval = (mem->ty->kind == TY_BOOL) ? eval_bool(expr)
-                                                     : eval(expr);
-        uint64_t mask = (1L << mem->bit_width) - 1;
-        uint64_t combined = oldval | ((newval & mask) << mem->bit_offset);
-        write_buf(loc, combined, 2);
-      } else {
-        cur = write_gvar_data(cur, init->children[mem->idx], mem->ty, buf,
-                              offset + mem->offset);
-      }
-    }
-    return cur;
-  }
-
-  if (ty->kind == TY_UNION) {
-    if (!init->mem)
-      return cur;
-    return write_gvar_data(cur, init->children[init->mem->idx],
-                           init->mem->ty, buf, offset);
-  }
-
-  if (!init->expr)
-    return cur;
-
-  if (ty->kind == TY_FLOAT || ty->kind == TY_DOUBLE || ty->kind == TY_LDOUBLE) {
-    union { float f32; uint32_t u32; } u = { eval_double(init->expr) };
-    write_buf(buf+offset, u.u32, ty->size);
-    return cur;
+  if (is_flonum(ty)) {
+    union { float f32; uint32_t u32; } u = { eval_double(expr) };
+    write_buf(buf + offset, u.u32, ty->size);
+    return;
   }
 
   if (ty->kind == TY_BOOL) {
-    write_buf(buf + offset, eval_bool(init->expr), ty->size);
-    return cur;
+    write_buf(buf + offset, eval_bool(expr), ty->size);
+    return;
   }
 
-  // C11 6.7.9p11: an initializer follows the rules of a simple assignment.
-  add_type(init->expr);
-  if (ty->kind == TY_PTR && is_flonum(init->expr->ty))
-    error_tok(init->expr->tok, "initialization of a pointer from a floating point number");
-  if (ty->kind == TY_PTR && is_integer(init->expr->ty) &&
-      !is_null_ptr_constant(init->expr))
-    warn_tok(init->expr->tok, "initialization of a pointer from an integer");
-  if (init->expr->ty->kind == TY_PTR && is_integer(ty))
-    error_tok(init->expr->tok, "initialization of an integer from a pointer");
-
   char **label = NULL;
-  uint64_t val = eval2(init->expr, &label);
+  uint64_t val = eval2(expr, &label);
 
   if (!label) {
     write_buf(buf + offset, val, ty->size);
-    return cur;
+    return;
   }
 
   // Only 16-bit relocations. See ztest/5048-addr-cast.c.
   if (!is_int16_or_ptr(ty))
-    error_tok(init->expr->tok, "relocatable initializer requires a 16-bit object");
+    error_tok(expr->tok, "relocatable initializer requires a 16-bit object");
 
   Relocation *rel = calloc(1, sizeof(Relocation));
   rel->offset = offset;
   rel->label = label;
   rel->addend = val;
-  cur->next = rel;
-  return cur->next;
+  *ctx->rel = rel;
+  ctx->rel = &rel->next;
 }
 
-// Initializers for global variables are evaluated at compile-time and
-// embedded to .data section. This function serializes Initializer
-// objects to a flat byte array. It is a compile error if an
-// initializer list contains a non-constant expression.
+static void write_const_bitfield(InitContext *ctx, Node *expr,
+                                 Member *member, int offset, int size) {
+  char *loc = (char *)ctx->data->init_data + offset;
+  expr = check_assignment(member->ty, expr);
+
+  uint64_t oldval = read_buf(loc, size);
+  uint64_t val = member->ty->kind == TY_BOOL ? eval_bool(expr) : eval(expr);
+  uint64_t mask = (1L << member->bit_width) - 1;
+  // bit_offset counts from the LSB of the packing unit.
+  write_buf(loc, oldval | ((val & mask) << member->bit_offset), size);
+}
+
+static Node *init_lvalue(Obj *var, Type *ty, int offset, Token *tok) {
+  Node *node = new_var_node(var, tok);
+  if (offset == 0 && ty == var->ty)
+    return node;
+
+  node = new_unary(ND_ADDR, node, tok);
+  node = new_cast(node, pointer_to(ty_uchar));
+  node = new_add(node, new_num(offset, tok), tok);
+  node = new_cast(node, pointer_to(ty));
+  return new_unary(ND_DEREF, node, tok);
+}
+
+static void append_init_assignment(InitContext *ctx, Node *lhs, Node *rhs) {
+  Node *node = new_binary(ND_ASSIGN, lhs, rhs, rhs->tok);
+  *ctx->body = new_unary(ND_EXPR_STMT, node, rhs->tok);
+  ctx->body = &(*ctx->body)->next;
+}
+
+static void lower_init_expr(InitContext *ctx, Node *expr,
+                            Type *ty, int offset) {
+  if (ctx->var->is_local && !is_const_expr(expr)) {
+    Node *lhs = init_lvalue(ctx->var, ty, offset, expr->tok);
+    append_init_assignment(ctx, lhs, expr);
+    memset(ctx->mask + offset, 0, ty->size);
+    return;
+  }
+
+  write_const_init(ctx, expr, ty, offset);
+}
+
+static void lower_initializer(InitContext *ctx, Initializer *init,
+                              Type *ty, int offset);
+
+static void lower_member(InitContext *ctx, Initializer *init,
+                         Type *ty, int offset, Member *member) {
+  if (!member->is_bitfield) {
+    lower_initializer(ctx, init, member->ty, offset + member->offset);
+    return;
+  }
+
+  Node *expr = init->expr;
+  if (!expr)
+    return;
+
+  if (ctx->var->is_local && !is_const_expr(expr)) {
+    Node *lhs = init_lvalue(ctx->var, ty, offset, expr->tok);
+    lhs = new_unary(ND_MEMBER, lhs, expr->tok);
+    lhs->member = member;
+    append_init_assignment(ctx, lhs, expr);
+    // Preserve the initial contents of the packing unit.
+    return;
+  }
+
+  write_const_bitfield(ctx, expr, member, offset + member->offset,
+                       MIN(2, ty->size - member->offset));
+}
+
+static void lower_initializer(InitContext *ctx, Initializer *init,
+                              Type *ty, int offset) {
+  if (init->expr) {
+    lower_init_expr(ctx, init->expr, ty, offset);
+    return;
+  }
+
+  switch (ty->kind) {
+  case TY_ARRAY:
+    for (int i = 0; i < ty->array_len; i++)
+      lower_initializer(ctx, init->children[i], ty->base,
+                        offset + i * ty->base->size);
+    return;
+
+  case TY_STRUCT:
+    for (Member *member = ty->members; member; member = member->next)
+      lower_member(ctx, init->children[member->idx], ty, offset, member);
+    return;
+
+  case TY_UNION:
+    if (init->mem)
+      lower_member(ctx, init->children[init->mem->idx], ty, offset, init->mem);
+    return;
+  }
+}
+
+static bool is_all_zero(Obj *data) {
+  if (data->rel)
+    return false;
+  for (int i = 0; i < data->ty->size; i++)
+    if (data->init_data[i])
+      return false;
+  return true;
+}
+
+static Node *new_bulk_initializer(Obj *var, Obj *data,
+                                  unsigned char *mask, Token *tok) {
+  int size = var->ty->size;
+  if (!size || !memchr(mask, 1, size))
+    return NULL;
+
+  if (is_all_zero(data))
+    return new_unary(ND_MEMZERO, new_var_node(var, tok), tok);
+
+  Obj *literal = new_data_literal(data->init_data, var->ty);
+  literal->rel = data->rel;
+
+  Node *node = new_node(ND_BULKINIT, tok);
+  node->ty = var->ty;
+  node->var = var;
+  node->bulk_data = literal;
+  node->bulk_mask = mask;
+  return node;
+}
+
+Node *lvar_initializer_syntax(InitSyntax *syntax, Token *tok, Obj *var) {
+  Initializer *init = resolve_initializer(syntax, var->ty, &var->ty);
+  Node *node = new_node(ND_BLOCK, tok);
+
+  if (!aggregate(var->ty)) {
+    Node *rhs = init->expr ? init->expr : new_num(0, tok);
+    Node *lhs = new_var_node(var, tok);
+    Node *assign = new_binary(ND_ASSIGN, lhs, rhs, tok);
+    node->body = new_unary(ND_EXPR_STMT, assign, tok);
+    return node;
+  }
+
+  int size = var->ty->size;
+  Obj data = {
+    .ty = var->ty,
+    .init_data = calloc(1, size),
+  };
+  unsigned char *mask = calloc(1, size);
+  memset(mask, 1, size);
+  Node *body = NULL;
+
+  InitContext ctx = {
+    .var = var,
+    .data = &data,
+    .mask = mask,
+    .rel = &data.rel,
+    .body = &body,
+  };
+  lower_initializer(&ctx, init, var->ty, 0);
+
+  Node *bulk = new_bulk_initializer(var, &data, mask, tok);
+  if (bulk) {
+    Node *stmt = new_unary(ND_EXPR_STMT, bulk, tok);
+    stmt->next = body;
+    body = stmt;
+  }
+
+  if (!bulk || bulk->kind == ND_MEMZERO) {
+    free(data.init_data);
+    free(mask);
+  }
+
+  node->body = body;
+  return node;
+}
+
+Node *lvar_initializer(Token **rest, Token *tok, Obj *var) {
+  return lvar_initializer_syntax(parse_initializer(rest, tok), tok, var);
+}
+
 void gvar_initializer_syntax(InitSyntax *syntax, Obj *var) {
   Initializer *init = resolve_initializer(syntax, var->ty, &var->ty);
 
-  Relocation head = {};
-  char *buf = calloc(1, var->ty->size);
-  write_gvar_data(&head, init, var->ty, buf, 0);
-  var->init_data = (unsigned char *)buf;
-  var->rel = head.next;
+  var->init_data = calloc(1, var->ty->size);
+  InitContext ctx = {
+    .var = var,
+    .data = var,
+    .rel = &var->rel,
+  };
+  lower_initializer(&ctx, init, var->ty, 0);
 }
 
 void gvar_initializer(Token **rest, Token *tok, Obj *var) {

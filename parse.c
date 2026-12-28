@@ -309,11 +309,15 @@ Node *materialize_compound_literal(Type *ty, InitSyntax *syntax, Token *tok) {
   return new_binary(ND_COMPLIT, lhs, rhs, tok);
 }
 
-Obj *new_string_literal(char *p, Type *ty) {
+Obj *new_data_literal(unsigned char *data, Type *ty) {
   Obj *var = new_anon_gvar(ty);
-  var->init_data = (unsigned char *)p;
-  var->is_literal = 1;
+  var->init_data = data;
+  var->is_literal = true;
   return var;
+}
+
+Obj *new_string_literal(char *p, Type *ty) {
+  return new_data_literal((unsigned char *)p, ty);
 }
 
 static char *get_ident(Token *tok) {

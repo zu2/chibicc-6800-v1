@@ -336,9 +336,9 @@ struct Node {
   // optimize (to be deleted)
   bool retval_unused;
 
-  // ND_MEMCPY for initialize local var
+  // ND_BULKINIT
   Obj *bulk_data;
-  size_t bulk_size;
+  unsigned char *bulk_mask;
 };
 
 Node *new_node(NodeKind kind, Token *tok);
@@ -355,6 +355,7 @@ Node *assign(Token **rest, Token *tok);
 Node *new_add(Node *lhs, Node *rhs, Token *tok);
 Member *get_struct_member(Type *ty, Token *tok);
 Node *new_var_node(Obj *var, Token *tok);
+Obj *new_data_literal(unsigned char *data, Type *ty);
 Obj *new_string_literal(char *p, Type *ty);
 bool consume_end(Token **rest, Token *tok);
 
@@ -492,6 +493,7 @@ void int_promotion(Node **node);
 Type *get_common_type(Type *ty1, Type *ty2);
 void usual_arith_conv(Node **lhs, Node **rhs);
 bool is_lvalue(Node *node);
+Node *check_assignment(Type *ty, Node *rhs);
 void add_type(Node *node);
 
 //
