@@ -336,9 +336,9 @@ struct Node {
   // optimize (to be deleted)
   bool retval_unused;
 
-  // ND_MEMCPY for initialize local var
+  // ND_BULKINIT
   Obj *bulk_data;
-  size_t bulk_size;
+  unsigned char *bulk_mask;
 };
 
 Node *new_node(NodeKind kind, Token *tok);
@@ -355,12 +355,17 @@ Node *assign(Token **rest, Token *tok);
 Node *new_add(Node *lhs, Node *rhs, Token *tok);
 Member *get_struct_member(Type *ty, Token *tok);
 Node *new_var_node(Obj *var, Token *tok);
+Obj *new_data_literal(unsigned char *data, Type *ty);
 Obj *new_string_literal(char *p, Type *ty);
 bool consume_end(Token **rest, Token *tok);
 
 //
 // parse-initializer.c
 //
+typedef struct InitSyntax InitSyntax;
+Node *materialize_compound_literal(Type *ty, InitSyntax *syntax, Token *tok);
+Node *lvar_initializer_syntax(InitSyntax *syntax, Token *tok, Obj *var);
+void gvar_initializer_syntax(InitSyntax *syntax, Obj *var);
 Node *lvar_initializer(Token **rest, Token *tok, Obj *var);
 void gvar_initializer(Token **rest, Token *tok, Obj *var);
 
@@ -488,6 +493,7 @@ void int_promotion(Node **node);
 Type *get_common_type(Type *ty1, Type *ty2);
 void usual_arith_conv(Node **lhs, Node **rhs);
 bool is_lvalue(Node *node);
+Node *check_assignment(Type *ty, Node *rhs);
 void add_type(Node *node);
 
 //
@@ -776,6 +782,8 @@ extern bool opt_fbuiltin_signbit;
 extern bool opt_fbuiltin_isnan;
 extern bool opt_fbuiltin_isinf;
 extern bool opt_fbuiltin_isfinite;
+extern bool opt_fbuiltin_isnormal;
+extern bool opt_fbuiltin_fpclassify;
 extern bool opt_fbuiltin_ilogbf;
 extern bool opt_fbuiltin_fabsf;
 extern bool opt_fbuiltin_copysignf;
@@ -792,6 +800,8 @@ bool builtin_signbit(Node *node);
 bool builtin_isnan(Node *node);
 bool builtin_isinf(Node *node);
 bool builtin_isfinite(Node *node);
+bool builtin_isnormal(Node *node);
+bool builtin_fpclassify(Node *node);
 bool builtin_ilogbf(Node *node);
 bool builtin_fabsf(Node *node);
 bool builtin_copysignf(Node *node);

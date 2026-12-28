@@ -50,7 +50,7 @@
 	.export __f32isNaNorInf
 ;	.export __f32isNaNorInfx
 	.export __fdiv32x32
-	.export	__setup_long
+	.export __setup_long
 	.export __setup_zin
 	.export __f32NaN
 	.export __f32NaNx
@@ -64,19 +64,21 @@
 	.export __f32Onel
 	.export __adj_subnormal
 ;
-	.export	_fabsf
-	.export	_isinf
-	.export	_isnan
-	.export	_isfinite
-        .export _signbit
-        .export _frexpf
-        .export _ldexpf
-        .export _modff
+	.export _fabsf
+	.export _isinf
+	.export _isnan
+	.export _isfinite
+	.export _isnormal
+	.export _fpclassify
+	.export _signbit
+	.export _frexpf
+	.export _ldexpf
+	.export _modff
 ;
-	.export	__check_nan
-	.export	__float_to_str
-	.export	__float_to_exp_str
-	.export	__float_to_hex_str
+	.export __check_nan
+	.export __float_to_str
+	.export __float_to_exp_str
+	.export __float_to_hex_str
 ;
 __i16tof32:
 __u16tof32:
@@ -136,6 +138,8 @@ _fabsf:
 _isinf:
 _isnan:
 _isfinite:
+_isnormal:
+_fpclassify:
 _signbit:
 _frexpf:
 _ldexpf:
@@ -146,18 +150,18 @@ __float_to_str:
 __float_to_exp_str:
 __float_to_hex_str:
 ;
-        ldx #dummy_mes
-        bra mes_start
+	ldx #dummy_mes
+	bra mes_start
 loop:
-        jsr _putchar
-        inx
+	jsr _putchar
+	inx
 mes_start:
-        ldab 0,x
-        bne loop
-        ldab #$ff
-        jmp _abort
+	ldab 0,x
+	bne loop
+	ldab #$ff
+	jmp _abort
 ;
 dummy_mes:
-        .ascii "Dummy floating-point library called."
-        .byte   0
+	.ascii "Dummy floating-point library called."
+	.byte   0
         

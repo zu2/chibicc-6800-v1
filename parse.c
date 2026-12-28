@@ -297,11 +297,27 @@ static Obj *new_anon_gvar(Type *ty) {
   return new_gvar(new_unique_name(), ty);
 }
 
-Obj *new_string_literal(char *p, Type *ty) {
+Node *materialize_compound_literal(Type *ty, InitSyntax *syntax, Token *tok) {
+  if (scope->next == NULL) {
+    Obj *var = new_anon_gvar(ty);
+    gvar_initializer_syntax(syntax, var);
+    return new_var_node(var, tok);
+  }
+  Obj *var = new_lvar("", ty);
+  Node *lhs = lvar_initializer_syntax(syntax, tok, var);
+  Node *rhs = new_var_node(var, tok);
+  return new_binary(ND_COMPLIT, lhs, rhs, tok);
+}
+
+Obj *new_data_literal(unsigned char *data, Type *ty) {
   Obj *var = new_anon_gvar(ty);
-  var->init_data = (unsigned char *)p;
-  var->is_literal = 1;
+  var->init_data = data;
+  var->is_literal = true;
   return var;
+}
+
+Obj *new_string_literal(char *p, Type *ty) {
+  return new_data_literal((unsigned char *)p, ty);
 }
 
 static char *get_ident(Token *tok) {

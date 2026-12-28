@@ -159,10 +159,148 @@ bool builtin_isfinite(Node *node)
     println("\tldaa %s", make_byte_operand(mem, 0));
     println("\taslb");
     println("\trola");
+    println("\tclrb");
     println("\tcmpa #$FF");
-    println("\tldab #0");
     println("\trolb");
     println("\tclra");
+    return true;
+  }
+  return false;
+}
+
+//
+// isnormal(x):
+//
+bool builtin_isnormal(Node *node)
+{
+  if (node->lhs->kind == ND_VAR
+  && !strcmp(node->lhs->var->name, "isnormal")
+  && !node->lhs->var->is_static
+  && node->args && !node->args->next) {
+    Node   *arg = node->args;
+    double  fval;
+
+    if (!is_flonum(arg->ty)) {
+      error_tok(arg->tok, "a non-floating point value as an argument");
+    }
+
+    if (is_flonum_constant(arg, &fval)) {
+      ldd_i(isnormal((float)fval) != 0);
+      return true;
+    }
+
+    if (test_addr_ext_ix(arg)) {
+      MemOperand *mem = gen_addr_ext_ix(arg);
+      println("\tldab %s", make_byte_operand(mem, 1));
+      println("\tldaa %s", make_byte_operand(mem, 0));
+    } else {
+      gen_expr(arg);
+      println("\tldab @long+1");
+      println("\tldaa @long");
+    }
+    println("\taslb");
+    println("\trola");
+    println("\tclrb");
+    // exp != 0 && exp != 255
+    println("\tdeca");
+    println("\tcmpa #$FE");
+    println("\trolb");
+    println("\tclra");
+    return true;
+  }
+
+  return false;
+}
+
+//
+// FP_* in include/math.h
+//
+enum {
+  TARGET_FP_INFINITE = 0,
+  TARGET_FP_NAN = 1,
+  TARGET_FP_ZERO = 2,
+  TARGET_FP_SUBNORMAL = 3,
+  TARGET_FP_NORMAL = 4,
+};
+
+static void gen_fpclassify(const MemOperand *mem)
+{
+  char *L1 = new_jump_label();
+  char *L2 = new_jump_label();
+  char *L3 = new_jump_label();
+
+  println("\tldaa %s", make_byte_operand(mem, 1));
+  println("\tldab %s", make_byte_operand(mem, 0));
+  println("\tasla");
+  println("\trolb");
+  println("\tbeq %s", L1);
+  println("\tincb");
+  println("\tbeq %s", L2);
+  ldab_i(TARGET_FP_NORMAL);
+  println("\tbra %s", L3);
+
+  println("%s:", L1);
+  ldab_i(TARGET_FP_ZERO);
+  println("%s:", L2);
+  println("\toraa %s", make_byte_operand(mem, 2));
+  println("\toraa %s", make_byte_operand(mem, 3));
+  // FP_INFINITE + (mant != 0) or FP_ZERO + (mant != 0)
+  println("\tnega");
+  println("\tadcb #0");
+
+  println("%s:", L3);
+  println("\tclra");
+}
+
+//
+// fpclassify(x):
+//
+bool builtin_fpclassify(Node *node)
+{
+  if (node->lhs->kind == ND_VAR
+  && !strcmp(node->lhs->var->name, "fpclassify")
+  && !node->lhs->var->is_static
+  && node->args && !node->args->next) {
+    Node   *arg = node->args;
+    double  fval;
+
+    if (!is_flonum(arg->ty)) {
+      error_tok(arg->tok, "a non-floating point value as an argument");
+    }
+    if (is_flonum_constant(arg, &fval)) {
+      union { float f32; uint32_t u32; } u = { fval };
+      int exp = (u.u32 >> 23) & 0xff;
+      uint32_t frac = u.u32 & 0x7fffff;
+
+      switch (fpclassify((float)fval)) {
+      case FP_NAN:
+        ldd_i(TARGET_FP_NAN);
+        break;
+      case FP_INFINITE:
+        ldd_i(TARGET_FP_INFINITE);
+        break;
+      case FP_ZERO:
+        ldd_i(TARGET_FP_ZERO);
+        break;
+      case FP_SUBNORMAL:
+        ldd_i(TARGET_FP_SUBNORMAL);
+        break;
+      case FP_NORMAL:
+        ldd_i(TARGET_FP_NORMAL);
+        break;
+      default:
+        unreachable();
+      }
+      return true;
+    }
+    if (test_addr_ext_ix(arg)) {
+      MemOperand *mem = gen_addr_ext_ix(arg);
+      gen_fpclassify(mem);
+      return true;
+    }
+    gen_expr(arg);
+    const MemOperand mem = {.kind = MEM_EXT, .base = "@long"};
+    gen_fpclassify(&mem);
     return true;
   }
   return false;

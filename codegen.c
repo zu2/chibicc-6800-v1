@@ -3325,6 +3325,12 @@ static void gen_funcall(Node *node)
   if (opt_fbuiltin_isfinite && builtin_isfinite(node)) {
     return;
   }
+  if (opt_fbuiltin_isnormal && builtin_isnormal(node)) {
+    return;
+  }
+  if (opt_fbuiltin_fpclassify && builtin_fpclassify(node)) {
+    return;
+  }
   if (opt_fbuiltin_ilogbf && builtin_ilogbf(node)) {
     return;
   }
@@ -4598,6 +4604,191 @@ static void opeq(Node *node)
   }
 }
 
+static int gen_memfill(Node *dst, int value, bool test)
+{
+  int size = dst->var->ty->size;
+  int off = dst->var->offset;
+  if (!size) return 0;
+  if (!test) {
+    println("; memfill %s size=%d, offset=%d, value=%d",
+            dst->var->name ? dst->var->name : "(noname)", size, off, value);
+  }
+
+  if (!dst->var->is_local) {
+    if (test) return 9 + (value != 0);
+    MemOperand *mem = gen_addr_ext(dst);
+    MemOperand imm = {.kind = MEM_IMM, .base = mem->base, .off = mem->off};
+    ldx_mem(&imm);
+    ldab_i(value);
+    int c = count();
+    println("L_memzero_%d:", c);
+    println("\tstab 0,x");
+    println("\tinx");
+    imm.off += size;
+    cpx_mem(&imm);
+    println("\tbne L_memzero_%d", c);
+    IX_invalidate();
+  } else if (size <= 6 && size + off < 256) {
+    if (test) return 1 + (value != 0) + 2 * size;
+    MemOperand *mem = gen_addr_to_ext_ix(dst);
+    ldab_i(value);
+    for (int i = 0; i < size; i++) {
+      println("\tstab %lld,x", (long long)(mem->off+i));
+    }
+  } else if (size / 2 > 255) {
+    if (test) return 16;
+    ldd_i(size);
+    push();
+    ldd_i(value);
+    push();
+    gen_addr(dst);
+    println("\tjsr _memset");
+    IX_invalidate();
+    remove_args(4);
+  } else {
+    if (test) return 12 + (value != 0) + 2 * (size & 1);
+    MemOperand *mem = gen_addr_to_ext_ix(dst);
+    ldaa_i(value);
+    if (size >= 2) {
+      ldab_i(size / 2);
+      int c = count();
+      println("L_memzero_%d:", c);
+      println("\tstaa %lld,x", (long long)mem->off);
+      println("\tstaa %lld,x", (long long)(mem->off+1));
+      println("\tinx");
+      println("\tinx");
+      println("\tdecb");
+      println("\tbne L_memzero_%d", c);
+    }
+    if (size % 2) {
+      println("\tstaa %lld,x", (long long)mem->off);
+    }
+    IX_invalidate();
+  }
+  return 0;
+}
+
+static int gen_bulk_stores(Node *dst, const unsigned char *data,
+                           const int *count, bool fill, int value, bool test)
+{
+  int end = dst->var->ty->size;
+  if (fill) {
+    while (end && data[end-1] == value) {
+      end--;
+    }
+  }
+  if (end > 256) return INT_MAX;
+
+  int cost = fill ? gen_memfill(dst, value, test) : 0;
+  if (!end) return cost;
+
+  int off = 0;
+  if (!test) {
+    MemOperand *mem = gen_addr_to_ext_ix(dst);
+    if (mem->kind == MEM_EXT) {
+      gen_addr_to_x(dst);
+    } else {
+      assert(mem->kind == MEM_IX);
+      off = mem->off;
+      if (off + end > 256) {
+        ldab_i(off);
+        abx();
+        off = 0;
+      }
+    }
+  }
+
+  cost += 2 * (dst->var->ty->size - (fill ? count[value] : 0))
+        + (fill ? 2 : 0);
+  int prev = -1;
+  for (int c = 0; c < 256; c++) {
+    if (count[c] && (!fill || c != value)) {
+      if (prev >= 0 && c == prev + 1) {
+        cost++;
+        if (!test) {
+          println("\tinca");
+        }
+      } else {
+        cost += c ? 2 : 1;
+        if (!test) {
+          ldaa_i(c);
+        }
+      }
+      if (!test) {
+        for (int i = 0; i < end; i++) {
+          if (data[i] == c) {
+            println("\tstaa %d,x", off+i);
+          }
+        }
+      }
+      prev = c;
+    }
+  }
+  return cost;
+}
+
+static int gen_bulkcopy(Node *dst, Obj *literal, bool test)
+{
+  int size = dst->var->ty->size;
+  if (test) return 16 + (literal->is_definition ? 0 : size);
+  literal->is_definition = true;
+  Node src = {
+    .kind = ND_VAR, .var = literal,
+    .ty = literal->ty, .tok = dst->tok,
+  };
+  ldd_i(size);
+  push();
+  gen_addr(&src);
+  push();
+  gen_addr(dst);
+  println("\tjsr _memcpy");
+  IX_invalidate();
+  remove_args(4);
+  return 0;
+}
+
+static void gen_bulkinit(Node *node)
+{
+  Obj *literal = node->bulk_data;
+  const unsigned char *data = literal->init_data;
+  Node dst = {
+    .kind = ND_VAR, .var = node->var,
+    .ty = node->var->ty, .tok = node->tok,
+  };
+
+  if (!opt_foptimize || opt('O','0') || literal->rel) {
+    goto copy;
+  }
+
+  int count[256] = {};
+  for (int i = 0; i < dst.ty->size; i++) {
+    count[data[i]]++;
+  }
+  int value = 0;
+  for (int c = 1; c < 256; c++) {
+    if (count[c] > count[value]) {
+      value = c;
+    }
+  }
+
+  // Approximate size, excluding destination address generation.
+  int direct = gen_bulk_stores(&dst, data, count, false, 0, true);
+  int fill = gen_bulk_stores(&dst, data, count, true, value, true);
+  int copy = gen_bulkcopy(&dst, literal, true);
+  int limit = copy + (opt('O','s') ? 0 : opt('O','2') ? 32 : 16);
+
+  if (direct <= limit && (!opt('O','s') || direct <= fill)) {
+    gen_bulk_stores(&dst, data, count, false, 0, false);
+    return;
+  }
+  if (fill <= limit) {
+    gen_bulk_stores(&dst, data, count, true, value, false);
+    return;
+  }
+copy:
+  gen_bulkcopy(&dst, literal, false);
+}
+
 // Generate code for a given node.
 void gen_expr(Node *node)
 {
@@ -5327,67 +5518,7 @@ void gen_expr(Node *node)
     cast(node->lhs->ty, node->ty);
     return;
   case ND_MEMZERO:
-    // `rep stosb` is equivalent to `memset(%rdi, %al, %rcx)`.
-    if (node->lhs->var->ty->size == 0)
-      return;
-    if (node->lhs->var->name) {
-      println("; ND_MEMZERO %s size=%d, offset=%d,  %s %s %d",
-                 node->lhs->var->name, node->lhs->var->ty->size, node->lhs->var->offset,
-                 __func__, __FILE__, __LINE__);
-    }else{
-      println("; ND_MEMZERO (noname) size=%d, offset=%d,  %s %s %d",
-                 node->lhs->var->ty->size, node->lhs->var->offset,
-                 __func__, __FILE__, __LINE__);
-    }
-    if (!node->lhs->var->is_local) {
-      MemOperand *mem = gen_addr_ext(node->lhs);
-      MemOperand imm = {.kind = MEM_IMM, .base = mem->base, .off = mem->off};
-      ldx_mem(&imm);
-      println("\tclrb");
-      int c = count();
-      println("L_memzero_%d:", c);
-      println("\tstab 0,x");
-      println("\tinx");
-      imm.off += node->lhs->var->ty->size;
-      cpx_mem(&imm);
-      println("\tbne L_memzero_%d", c);
-      IX_invalidate();
-    }else if (node->lhs->var->ty->size <= 6
-    && node->lhs->var->ty->size + node->lhs->var->offset < 256) {
-      MemOperand *mem = gen_addr_to_ext_ix(node->lhs);
-      println("\tclrb");
-      for (int i=0; i<node->lhs->var->ty->size; i++){
-        println("\tstab %lld,x",(long long)(mem->off+i));
-      }
-    } else if (node->lhs->var->ty->size/2 > 255) {
-      // decb cannot count more than 255 rounds
-      ldd_i(node->lhs->var->ty->size);
-      push();
-      ldd_i(0);
-      push();
-      gen_addr(node->lhs);
-      println("\tjsr _memset");
-      IX_invalidate();
-      remove_args(4);
-    } else {
-      MemOperand *mem = gen_addr_to_ext_ix(node->lhs);
-      println("\tclra");
-      if (node->lhs->var->ty->size>=2) {
-        ldab_i(node->lhs->var->ty->size/2);
-        int c = count();
-        println("L_memzero_%d:", c);
-        println("\tstaa %lld,x",(long long)mem->off);
-        println("\tstaa %lld,x",(long long)(mem->off+1));
-        println("\tinx");
-        println("\tinx");
-        println("\tdecb");
-        println("\tbne L_memzero_%d", c);
-      }
-      if (node->lhs->var->ty->size % 2) {
-        println("\tstaa %lld,x",(long long)mem->off);
-      }
-      IX_invalidate();
-    }
+    gen_memfill(node->lhs, 0, false);
     return;
   case ND_COND: {
     int c = count();
@@ -5521,22 +5652,7 @@ void gen_expr(Node *node)
   case ND_EXCH:
     assert(0);
   case ND_BULKINIT:
-    // (ND_BULKINIT str NULL +2 _L_55 12)
-    println("; memcpy(%s,%s,%d);",node->var->name,node->bulk_data->name,node->ty->size);
-    ldd_i(node->ty->size);
-    push();
-    println("\tldab #<_%s", node->bulk_data->name);
-    println("\tldaa #>_%s", node->bulk_data->name);
-    push();
-    println("\tldab @bp+1");
-    println("\tldaa @bp");
-    if (node->var->offset) {
-      println("\taddb #<%d",node->var->offset);
-      println("\tadca #>%d",node->var->offset);
-    }
-    println("\tjsr _memcpy");
-    IX_invalidate();
-    remove_args(4);
+    gen_bulkinit(node);
     return;
   }
   // Above is a unary operator
