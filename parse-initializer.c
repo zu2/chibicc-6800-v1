@@ -564,6 +564,42 @@ static void lower_value(InitContext *ctx, Initializer *init) {
 
 static void lower_object(InitContext *ctx, Initializer *init);
 
+// symbol + constant offset
+static bool is_init_reloc(Node *node) {
+  switch (node->kind) {
+  case ND_VAR:
+    return !node->var->is_local
+        && (node->ty->kind == TY_ARRAY || node->ty->kind == TY_FUNC);
+  case ND_CAST:
+    return is_int16_or_ptr(node->ty) && is_init_reloc(node->lhs);
+  case ND_ADD:
+  case ND_SUB:
+    return is_int16_or_ptr(node->ty)
+        && is_init_reloc(node->lhs) && is_const_expr(node->rhs);
+  case ND_ADDR:
+    node = node->lhs;
+    break;
+  case ND_MEMBER:
+    if (node->ty->kind != TY_ARRAY) return false;
+    break;
+  default:
+    return false;
+  }
+
+  // Address of an object or subobject.
+  while (node->kind == ND_MEMBER) {
+    node = node->lhs;
+  }
+  if (node->kind == ND_VAR) return !node->var->is_local;
+  return node->kind == ND_DEREF && is_init_reloc(node->lhs);
+}
+
+static bool can_write_const_init(Type *ty, Node *expr) {
+  if (aggregate(ty)) return false;
+  if (is_const_expr(expr)) return true;
+  return is_int16_or_ptr(ty) && is_init_reloc(expr);
+}
+
 // Build a constant image and collect runtime writes.
 static void lower_initializer(InitContext *ctx, Initializer *init, int offset) {
   if (!init) return;
@@ -591,14 +627,16 @@ static void lower_initializer(InitContext *ctx, Initializer *init, int offset) {
     memset(loc, 0, ty->size);
     memcpy(loc, init->tok->str, MIN(ty->size, init->tok->ty->size));
     break;
-  case BASE_EXPR:
-    if (ctx->body && (aggregate(ty) || !is_const_expr(init->value->expr))) {
+  case BASE_EXPR: {
+    Node *expr = init->value->expr;
+    if (ctx->body && !can_write_const_init(ty, expr)) {
       memset(ctx->mask + offset, 0, ty->size);
       lower_object(ctx, init);
     } else {
-      write_const_init(ctx, init->value->expr, ty, offset);
+      write_const_init(ctx, expr, ty, offset);
     }
     return;
+  }
   }
   for (int i = 0; i < init->len; i++) {
     Initializer *child = init->children[i];

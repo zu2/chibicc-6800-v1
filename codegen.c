@@ -4669,12 +4669,20 @@ static int gen_memfill(Node *dst, int value, bool test)
   return 0;
 }
 
-static int gen_bulk_stores(Node *dst, const unsigned char *data,
+static int gen_bulk_stores(Node *dst, Obj *literal,
                            const int *count, bool fill, int value, bool test)
 {
-  int end = dst->ty->size;
+  const unsigned char *data = literal->init_data;
+  int size = dst->ty->size;
+  int end = size;
+  int nrel = 0;
+  int reloc_end = 0;
+  for (Relocation *rel = literal->rel; rel; rel = rel->next) {
+    nrel++;
+    reloc_end = rel->offset + 2;
+  }
   if (fill) {
-    while (end && data[end-1] == value) {
+    while (end > reloc_end && data[end-1] == value) {
       end--;
     }
   }
@@ -4699,7 +4707,7 @@ static int gen_bulk_stores(Node *dst, const unsigned char *data,
     }
   }
 
-  cost += 2 * (dst->ty->size - (fill ? count[value] : 0))
+  cost += 8 * nrel + 2 * (size - 2*nrel - (fill ? count[value] : 0))
         + (fill ? 2 : 0);
   int prev = -1;
   for (int c = 0; c < 256; c++) {
@@ -4716,13 +4724,31 @@ static int gen_bulk_stores(Node *dst, const unsigned char *data,
         }
       }
       if (!test) {
-        for (int i = 0; i < end; i++) {
-          if (data[i] == c) {
-            println("\tstaa %d,x", off+i);
+        Relocation *rel = literal->rel;
+        for (int i = 0; i < end;) {
+          if (rel && rel->offset == i) {
+            i += 2;
+            rel = rel->next;
+          } else {
+            if (data[i] == c) {
+              println("\tstaa %d,x", off+i);
+            }
+            i++;
           }
         }
       }
       prev = c;
+    }
+  }
+  if (!test) {
+    for (Relocation *rel = literal->rel; rel; rel = rel->next) {
+      MemOperand imm = {
+        .kind = MEM_IMM,
+        .base = format("_%s", *rel->label),
+        .off = rel->addend,
+      };
+      op_mem(&imm, ty_uint, "ldab", "ldaa");
+      store_x(ty_uint, off + rel->offset);
     }
   }
   return cost;
@@ -4731,7 +4757,7 @@ static int gen_bulk_stores(Node *dst, const unsigned char *data,
 static int gen_bulkcopy(Node *dst, Obj *literal, bool test)
 {
   int size = dst->ty->size;
-  if (test) return 16 + (literal->is_definition ? 0 : size);
+  if (test) return 20 + (literal->is_definition ? 0 : size);
   literal->is_definition = true;
   Node src = {
     .kind = ND_VAR, .var = literal,
@@ -4754,13 +4780,17 @@ static void gen_bulkinit(Node *node)
   const unsigned char *data = literal->init_data;
   Node *dst = node->lhs;
 
-  if (!opt_foptimize || opt('O','0') || literal->rel) {
+  if (!opt_foptimize || opt('O','0')) {
     goto copy;
   }
 
   int count[256] = {};
   for (int i = 0; i < dst->ty->size; i++) {
     count[data[i]]++;
+  }
+  for (Relocation *rel = literal->rel; rel; rel = rel->next) {
+    count[data[rel->offset]]--;
+    count[data[rel->offset+1]]--;
   }
   int value = 0;
   for (int c = 1; c < 256; c++) {
@@ -4770,17 +4800,18 @@ static void gen_bulkinit(Node *node)
   }
 
   // Approximate size, excluding destination address generation.
-  int direct = gen_bulk_stores(dst, data, count, false, 0, true);
-  int fill = gen_bulk_stores(dst, data, count, true, value, true);
+  int direct = gen_bulk_stores(dst, literal, count, false, 0, true);
+  int fill = gen_bulk_stores(dst, literal, count, true, value, true);
   int copy = gen_bulkcopy(dst, literal, true);
-  int limit = copy + (opt('O','s') ? 0 : opt('O','2') ? 32 : 16);
+  // -O2/-O3: prioritize stores.
+  int limit = opt('O','2') ? 128 : MIN(128, copy + 16);
 
   if (direct <= limit && (!opt('O','s') || direct <= fill)) {
-    gen_bulk_stores(dst, data, count, false, 0, false);
+    gen_bulk_stores(dst, literal, count, false, 0, false);
     return;
   }
   if (fill <= limit) {
-    gen_bulk_stores(dst, data, count, true, value, false);
+    gen_bulk_stores(dst, literal, count, true, value, false);
     return;
   }
 copy:
