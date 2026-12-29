@@ -1,5 +1,4 @@
-// checks that chibicc keeps the explicit 0 store after an initializer expression writes the same element
-// (gcc returns 7 for a[1] here and clang returns 0, so only chibicc is checked)
+// Initializer side effects need not follow initializer-list order.
 
 int set_second(int *p)
 {
@@ -10,6 +9,7 @@ int set_second(int *p)
 int main(void)
 {
   int a[3] = {set_second(a), 0};
-  if (a[1] != 0) return 1;
+  if (a[0] != 1 || a[2] != 0) return 1;
+  if (a[1] != 0 && a[1] != 7) return 2;
   return 0;
 }

@@ -1,100 +1,13 @@
 #include "chibicc.h"
 
-// This struct represents a variable initializer. Since initializers
-// can be nested (e.g. `int x[2][2] = {{1, 2}, {3, 4}}`), this struct
-// is a tree data structure.
-typedef struct Initializer Initializer;
-struct Initializer {
-  Initializer *next;
-  Type *ty;
-  Token *tok;
-  bool is_flexible;
-
-  // If it's not an aggregate type and has an initializer,
-  // `expr` has an initialization expression.
-  Node *expr;
-
-  // If it's an initializer for an aggregate type (e.g. array or struct),
-  // `children` has initializers for its children.
-  Initializer **children;
-
-  // Only one member can be initialized for a union.
-  // `mem` is used to clarify which member is initialized.
-  Member *mem;
-
-};
-
-static Initializer *new_initializer(Type *ty, bool is_flexible) {
-  Initializer *init = calloc(1, sizeof(Initializer));
-  init->ty = ty;
-
-  if (ty->kind == TY_ARRAY) {
-    if (is_flexible && ty->size < 0) {
-      init->is_flexible = true;
-      return init;
-    }
-
-    init->children = calloc(ty->array_len, sizeof(Initializer *));
-    for (int i = 0; i < ty->array_len; i++)
-      init->children[i] = new_initializer(ty->base, false);
-    return init;
-  }
-
-  if (ty->kind == TY_STRUCT || ty->kind == TY_UNION) {
-    // Count the number of struct members.
-    int len = 0;
-    for (Member *mem = ty->members; mem; mem = mem->next)
-      len++;
-
-    init->children = calloc(len, sizeof(Initializer *));
-
-    for (Member *mem = ty->members; mem; mem = mem->next) {
-      if (is_flexible && ty->is_flexible && !mem->next) {
-        Initializer *child = calloc(1, sizeof(Initializer));
-        child->ty = mem->ty;
-        child->is_flexible = true;
-        init->children[mem->idx] = child;
-      } else {
-        init->children[mem->idx] = new_initializer(mem->ty, false);
-      }
-    }
-    return init;
-  }
-
-  return init;
-}
-
-static void string_initializer(Token *tok, Initializer *init) {
-  if (init->is_flexible)
-    *init = *new_initializer(array_of(init->ty->base, tok->ty->array_len), false);
-
-  int len = MIN(init->ty->array_len, tok->ty->array_len);
-
-  switch (init->ty->base->size) {
-  case 1: {
-    char *str = tok->str;
-    for (int i = 0; i < len; i++)
-      init->children[i]->expr = new_num(str[i], tok);
-    break;
-  }
-  case 2: {
-    uint16_t *str = (uint16_t *)tok->str;
-    for (int i = 0; i < len; i++)
-      init->children[i]->expr = new_num(str[i], tok);
-    break;
-  }
-  case 4: {
-    uint32_t *str = (uint32_t *)tok->str;
-    for (int i = 0; i < len; i++)
-      init->children[i]->expr = new_num(str[i], tok);
-    break;
-  }
-  default:
-    unreachable();
-  }
-}
-
 // Syntax tree before destination type resolution.
+typedef struct {
+  Node *expr;
+  Type *ty;
+  int refs;
+  Obj *temp;
+} InitValue;
+
 typedef struct InitItem InitItem;
 typedef struct Designator Designator;
 typedef enum {
@@ -106,7 +19,7 @@ typedef enum {
 struct InitSyntax {
   InitKind kind;
   Token *tok;
-  Node *expr;
+  InitValue *value;
   InitItem *items;
   Type *literal_ty;
 };
@@ -132,21 +45,24 @@ static Designator *parse_designators(Token **rest, Token *tok) {
     d->tok = tok;
     if (equal(tok, ".")) {
       tok = tok->next;
-      if (tok->kind != TK_IDENT)
+      if (tok->kind != TK_IDENT) {
         error_tok(tok, "expected a field designator");
+      }
       d->name = tok;
       tok = tok->next;
     } else {
       d->begin = const_expr(&tok, tok->next);
       d->end = d->begin;
-      if (consume(&tok, tok, "..."))
+      if (consume(&tok, tok, "...")) {
         d->end = const_expr(&tok, tok);
+      }
       tok = skip(tok, "]");
     }
     cur = cur->next = d;
   }
-  if (head.next)
+  if (head.next) {
     consume(&tok, tok, "=");
+  }
   *rest = tok;
   return head.next;
 }
@@ -156,8 +72,9 @@ static InitItem *parse_initializer_list(Token **rest, Token *tok) {
   InitItem *cur = &head;
   tok = skip(tok, "{");
   while (!consume_end(rest, tok)) {
-    if (cur != &head)
+    if (cur != &head) {
       tok = skip(tok, ",");
+    }
     InitItem *item = calloc(1, sizeof(InitItem));
     item->designators = parse_designators(&tok, tok);
     item->value = parse_initializer(&tok, tok);
@@ -173,20 +90,19 @@ static bool initializer_end(Token *tok) {
 static Token *after_group(Token *tok, char *open, char *close) {
   int depth = 0;
   for (; tok->kind != TK_EOF; tok = tok->next) {
-    if (equal(tok, open))
+    if (equal(tok, open)) {
       depth++;
-    else if (equal(tok, close) && --depth == 0)
+    } else if (equal(tok, close) && --depth == 0) {
       return tok->next;
+    }
   }
   return NULL;
 }
 
 static bool is_bare_compound_literal(Token *tok) {
-  if (!equal(tok, "(") || !is_typename(tok->next))
-    return false;
+  if (!equal(tok, "(") || !is_typename(tok->next)) return false;
   tok = after_group(tok, "(",")");
-  if (!tok || !equal(tok, "{"))
-    return false;
+  if (!tok || !equal(tok, "{")) return false;
   tok = after_group(tok, "{","}");
   return tok && initializer_end(tok);
 }
@@ -207,284 +123,342 @@ static InitSyntax *parse_initializer(Token **rest, Token *tok) {
     init->items = parse_initializer_list(rest, tok);
   } else {
     init->kind = INIT_EXPR;
-    init->expr = assign(rest, tok);
-    add_type(init->expr);
+    init->value = calloc(1, sizeof(InitValue));
+    init->value->expr = assign(rest, tok);
+    add_type(init->value->expr);
   }
   return init;
 }
 
-// Current subobject within one brace level.
-typedef struct InitPos InitPos;
-struct InitPos {
-  InitPos *parent;
-  Initializer *container;
-  Member *member;
-  int idx;
+// A whole-object initializer followed by subobject overrides.
+typedef enum {
+  BASE_NONE,
+  BASE_ZERO,
+  BASE_STRING,
+  BASE_EXPR,
+} InitBase;
+
+typedef struct Initializer Initializer;
+struct Initializer {
+  Initializer *parent;
+  Type *ty;
+  int index;
+  int len;
+  bool is_flexible;
+  Initializer **children;
+  InitBase base;
+  Token *tok;
+  InitValue *value;
 };
-
-static InitPos *new_pos(InitPos *parent, Initializer *init) {
-  InitPos *pos = calloc(1, sizeof(InitPos));
-  pos->parent = parent;
-  pos->container = init;
-  return pos;
-}
-
-static InitPos *first_subobject(InitPos *parent, Initializer *init) {
-  Type *ty = init->ty;
-  if (ty->kind == TY_ARRAY) {
-    if (!init->is_flexible && ty->array_len <= 0)
-      return NULL;
-  } else if (ty->kind == TY_STRUCT || ty->kind == TY_UNION) {
-    if (!ty->members)
-      return NULL;
-  } else {
-    return NULL;
-  }
-  InitPos *pos = new_pos(parent, init);
-  if (ty->kind != TY_ARRAY)
-    pos->member = ty->members;
-  return pos;
-}
-
-static InitPos *next_subobject(InitPos *pos) {
-  while (pos) {
-    Initializer *init = pos->container;
-    Type *ty = init->ty;
-    if (ty->kind == TY_ARRAY) {
-      if (init->is_flexible || pos->idx + 1 < ty->array_len) {
-        pos->idx++;
-        return pos;
-      }
-    } else if (ty->kind == TY_STRUCT && pos->member->next) {
-      pos->member = pos->member->next;
-      return pos;
-    }
-    InitPos *parent = pos->parent;
-    free(pos);
-    pos = parent;
-  }
-  return NULL;
-}
-
-static void clear_pos(InitPos *pos, InitPos *stop) {
-  while (pos != stop) {
-    InitPos *parent = pos->parent;
-    free(pos);
-    pos = parent;
-  }
-}
-
-static void grow_array(Initializer *init, int len) {
-  int old_len = init->children ? init->ty->array_len : 0;
-  if (len <= old_len)
-    return;
-  assert(init->is_flexible);
-  init->children = realloc(init->children, (size_t)len * sizeof(Initializer *));
-  assert(init->children);
-  for (int i = old_len; i < len; i++)
-    init->children[i] = new_initializer(init->ty->base, false);
-  init->ty = array_of(init->ty->base, len);
-}
-
-static Type *pos_type(InitPos *pos) {
-  return pos->member ? pos->member->ty : pos->container->ty->base;
-}
-
-static Initializer *get_initializer(InitPos *pos) {
-  Initializer *init = pos->container;
-  init->expr = NULL;
-  if (init->ty->kind == TY_ARRAY) {
-    if (init->is_flexible)
-      grow_array(init, pos->idx + 1);
-    return init->children[pos->idx];
-  }
-  if (init->ty->kind == TY_UNION)
-    init->mem = pos->member;
-  return init->children[pos->member->idx];
-}
 
 static bool aggregate(Type *ty) {
   return ty->kind == TY_ARRAY || ty->kind == TY_STRUCT || ty->kind == TY_UNION;
 }
 
-static bool is_string_initializer(Type *ty, InitSyntax *value) {
-  if (value->kind != INIT_STRING || ty->kind != TY_ARRAY)
-    return false;
+static Initializer *new_initializer(Type *ty, Initializer *parent,
+                                    int index, bool flexible) {
+  Initializer *init = calloc(1, sizeof(Initializer));
+  init->parent = parent;
+  init->ty = ty;
+  init->index = index;
+  if (ty->kind == TY_ARRAY) {
+    init->is_flexible = flexible;
+    init->len = MAX(0, ty->array_len);
+  } else if (ty->kind == TY_STRUCT || ty->kind == TY_UNION) {
+    for (Member *m = ty->members; m; m = m->next) {
+      init->len++;
+    }
+  }
+  init->children = calloc(init->len, sizeof(Initializer *));
+  return init;
+}
 
-  Type *base = value->tok->ty->base;
+static void clear_children(Initializer *init);
+
+static void free_initializer(Initializer *init) {
+  if (!init) return;
+  clear_children(init);
+  free(init->children);
+  free(init);
+}
+
+static void clear_children(Initializer *init) {
+  for (int i = 0; i < init->len; i++) {
+    free_initializer(init->children[i]);
+    init->children[i] = NULL;
+  }
+  if (init->is_flexible) {
+    init->len = 0;
+  }
+}
+
+static void grow_array(Initializer *init, int len) {
+  if (len <= init->len) return;
+  assert(init->is_flexible);
+  init->children = realloc(init->children, len * sizeof(Initializer *));
+  for (int i = init->len; i < len; i++) {
+    init->children[i] = NULL;
+  }
+  init->len = len;
+}
+
+static Member *init_member(Initializer *init) {
+  if (!init->parent || init->parent->ty->kind == TY_ARRAY) return NULL;
+  for (Member *m = init->parent->ty->members; m; m = m->next) {
+    if (m->idx == init->index) return m;
+  }
+  unreachable();
+}
+
+// Select subobjects; switching union members discards previous overrides.
+static Initializer *array_element(Initializer *init, int i) {
+  grow_array(init, i + 1);
+  if (!init->children[i]) {
+    init->children[i] = new_initializer(init->ty->base, init, i, false);
+  }
+  return init->children[i];
+}
+
+static Initializer *member_object(Initializer *init, Member *m) {
+  if (!init->children[m->idx]) {
+    if (init->ty->kind == TY_UNION) {
+      clear_children(init);
+    }
+    bool flexible = !init->parent && init->ty->is_flexible && !m->next;
+    init->children[m->idx] = new_initializer(m->ty, init, m->idx, flexible);
+  }
+  return init->children[m->idx];
+}
+
+static Initializer *first_subobject(Initializer *init) {
+  if (init->ty->kind == TY_ARRAY) {
+    if (init->len || init->is_flexible) return array_element(init, 0);
+  } else if (aggregate(init->ty)) {
+    for (Member *m = init->ty->members; m; m = m->next) {
+      if (!m->is_bitfield || m->name) return member_object(init, m);
+    }
+  }
+  return NULL;
+}
+
+static Initializer *next_subobject(Initializer *root, Initializer *init) {
+  while (init != root) {
+    Initializer *parent = init->parent;
+    if (parent->ty->kind == TY_ARRAY) {
+      int i = init->index + 1;
+      if (i < parent->len || parent->is_flexible) return array_element(parent, i);
+    } else if (parent->ty->kind == TY_STRUCT) {
+      for (Member *m = init_member(init)->next; m; m = m->next) {
+        if (!m->is_bitfield || m->name) return member_object(parent, m);
+      }
+    }
+    init = parent;
+  }
+  return NULL;
+}
+
+static bool is_string_initializer(Type *ty, InitSyntax *syntax) {
+  if (syntax->kind != INIT_STRING || ty->kind != TY_ARRAY) return false;
+  Type *base = syntax->tok->ty->base;
   return base->kind == TY_CHAR ? ty->base->kind == TY_CHAR
                               : is_compatible(ty->base, base);
 }
 
-static bool can_initialize_whole(Type *ty, InitSyntax *value) {
-  if (value->kind == INIT_LIST)
-    return true;
-  if (!aggregate(ty))
-    return true;
-  if (value->kind == INIT_STRING)
-    return is_string_initializer(ty, value);
-  Type *src = value->kind == INIT_EXPR ? value->expr->ty : value->literal_ty;
-  return (ty->kind == TY_STRUCT || ty->kind == TY_UNION) && ty->kind == src->kind;
+static bool can_initialize_whole(Type *ty, InitSyntax *syntax) {
+  if (syntax->kind == INIT_LIST || !aggregate(ty)) return true;
+  if (syntax->kind == INIT_STRING) return is_string_initializer(ty, syntax);
+  Type *src = syntax->kind == INIT_EXPR ? syntax->value->expr->ty : syntax->literal_ty;
+  return ty->kind != TY_ARRAY && is_compatible(ty, src);
 }
 
-static void initialize_object(Initializer *init, InitSyntax *value);
-
-static InitPos *initialize_at(InitPos *pos, InitSyntax *value) {
-  while (!can_initialize_whole(pos_type(pos), value)) {
-    Initializer *init = get_initializer(pos);
-    pos = first_subobject(pos, init);
-    if (!pos)
-      error_tok(value->tok, "excess elements in initializer");
+static uint64_t eval_initializer(Type *ty, Node *expr, char ***label) {
+  if (aggregate(ty)) {
+    error_tok(expr->tok, "not a compile-time constant");
   }
-  initialize_object(get_initializer(pos), value);
-  return pos;
+  if (is_flonum(ty)) {
+    union { float f32; uint32_t u32; } u = { eval_double(expr) };
+    return u.u32;
+  }
+  if (ty->kind == TY_BOOL) return eval_bool(expr);
+  uint64_t val = eval2(expr, label);
+  if (label && *label && !is_int16_or_ptr(ty)) {
+    error_tok(expr->tok, "relocatable initializer requires a 16-bit object");
+  }
+  return val;
 }
 
-static InitPos *resolve_designators(InitPos *parent, Initializer *init, Designator *d, InitSyntax *value) {
-  if (!d)
-    return initialize_at(parent, value);
+// Check even initializers that will be overridden.
+static InitValue *resolve_value(Initializer *init, InitSyntax *syntax, bool static_init) {
+  if (!syntax->value) {
+    syntax->value = calloc(1, sizeof(InitValue));
+    if (syntax->kind == INIT_STRING) {
+      Obj *str = new_string_literal(syntax->tok->str, syntax->tok->ty);
+      syntax->value->expr = new_var_node(str, syntax->tok);
+    } else {
+      InitSyntax body = {.kind = INIT_LIST, .tok = syntax->tok, .items = syntax->items};
+      syntax->value->expr = materialize_compound_literal(syntax->literal_ty, &body, syntax->tok);
+    }
+  }
+  InitValue *value = syntax->value;
+  if (!value->ty) {
+    value->ty = init->ty;
+    value->expr = check_assignment(init->ty, value->expr);
+    if (static_init) {
+      Member *m = init_member(init);
+      char **label = NULL;
+      eval_initializer(init->ty, value->expr, m && m->is_bitfield ? NULL : &label);
+    }
+  }
+  return value;
+}
 
+static void initialize_object(Initializer *init, InitSyntax *syntax, bool static_init);
+
+static Initializer *initialize_at(Initializer *init, InitSyntax *syntax, bool static_init) {
+  while (!can_initialize_whole(init->ty, syntax)) {
+    init = first_subobject(init);
+    if (!init) {
+      error_tok(syntax->tok, "excess elements in initializer");
+    }
+  }
+  initialize_object(init, syntax, static_init);
+  return init;
+}
+
+static Initializer *resolve_designators(Initializer *init, Designator *d,
+                                        InitSyntax *syntax, bool static_init) {
+  if (!d) return initialize_at(init, syntax, static_init);
   Type *ty = init->ty;
   if (d->name) {
-    if (ty->kind != TY_STRUCT && ty->kind != TY_UNION)
+    if (ty->kind != TY_STRUCT && ty->kind != TY_UNION) {
       error_tok(d->tok, "field name not in struct or union initializer");
-    Member *member = get_struct_member(ty, d->name);
-    if (!member)
+    }
+    Member *m = get_struct_member(ty, d->name);
+    if (!m) {
       error_tok(d->tok, "struct has no such member");
-    InitPos *pos = new_pos(parent, init);
-    pos->member = member;
-    Designator *next = member->name ? d->next : d;
-    if (!next)
-      return initialize_at(pos, value);
-    return resolve_designators(pos, get_initializer(pos), next, value);
+    }
+    return resolve_designators(member_object(init, m), m->name ? d->next : d,
+                               syntax, static_init);
   }
 
-  if (ty->kind != TY_ARRAY)
+  if (ty->kind != TY_ARRAY) {
     error_tok(d->tok, "array index in non-array initializer");
-  if (d->begin < 0 || d->end < d->begin || d->end >= INT_MAX ||
-      (!init->is_flexible && d->end >= ty->array_len))
-    error_tok(d->tok, "array designator index exceeds array bounds");
-  for (int i = d->begin; ; i++) {
-    InitPos *pos = new_pos(parent, init);
-    pos->idx = i;
-    if (d->next)
-      pos = resolve_designators(pos, get_initializer(pos), d->next, value);
-    else
-      pos = initialize_at(pos, value);
-    if (i == d->end)
-      return pos;
-    clear_pos(pos, parent);
   }
+  if (d->begin < 0 || d->end < d->begin || d->end >= INT_MAX ||
+      (!init->is_flexible && d->end >= init->len)) {
+    error_tok(d->tok, "array designator index exceeds array bounds");
+  }
+  Initializer *last = NULL;
+  for (int i = d->begin; i <= d->end; i++) {
+    last = resolve_designators(array_element(init, i), d->next, syntax, static_init);
+  }
+  return last;
 }
 
-static void initialize_list(Initializer *init, InitItem *item) {
-  InitPos *pos = first_subobject(NULL, init);
+static void initialize_list(Initializer *init, InitItem *item, bool static_init) {
+  Initializer *pos = init;
   for (; item; item = item->next) {
     if (item->designators) {
-      clear_pos(pos, NULL);
-      pos = resolve_designators(NULL, init, item->designators, item->value);
-    } else if (pos) {
-      pos = initialize_at(pos, item->value);
+      pos = resolve_designators(init, item->designators, item->value, static_init);
     } else {
-      warn_tok(item->value->tok, "excess elements in initializer");
-      continue;
+      if (pos == init) {
+        pos = first_subobject(init);
+      } else if (pos) {
+        pos = next_subobject(init, pos);
+      }
+      if (pos) {
+        pos = initialize_at(pos, item->value, static_init);
+      } else {
+        warn_tok(item->value->tok, "excess elements in initializer");
+      }
     }
-    pos = next_subobject(pos);
   }
-  clear_pos(pos, NULL);
 }
 
-static void initialize_object(Initializer *init, InitSyntax *value) {
+// Whole-object initialization replaces previous subobject initializers.
+static void initialize_object(Initializer *init, InitSyntax *syntax, bool static_init) {
   Type *ty = init->ty;
-  if (value->kind == INIT_LIST) {
-    InitItem *item = value->items;
+  if (syntax->kind == INIT_LIST) {
+    InitItem *item = syntax->items;
     if (item && !item->next && !item->designators &&
-        is_string_initializer(ty, item->value))
-      value = item->value;
-  }
-
-  if (value->kind == INIT_LIST) {
-    if (aggregate(ty)) {
-      initialize_list(init, value->items);
-      return;
+        is_string_initializer(ty, item->value)) {
+      syntax = item->value;
     }
-    if (!value->items)
-      return;
-    if (value->items->designators || value->items->next)
-      error_tok(value->tok, "excess elements in scalar initializer");
-    initialize_object(init, value->items->value);
+  }
+
+  clear_children(init);
+  init->base = BASE_ZERO;
+  init->tok = syntax->tok;
+  init->value = NULL;
+
+  if (syntax->kind == INIT_LIST) {
+    if (aggregate(ty)) {
+      initialize_list(init, syntax->items, static_init);
+    } else if (syntax->items) {
+      if (syntax->items->designators || syntax->items->next) {
+        error_tok(syntax->tok, "excess elements in scalar initializer");
+      }
+      initialize_object(init, syntax->items->value, static_init);
+    }
     return;
   }
 
-  if (is_string_initializer(ty, value)) {
-    string_initializer(value->tok, init);
+  if (is_string_initializer(ty, syntax)) {
+    if (init->is_flexible) {
+      grow_array(init, syntax->tok->ty->array_len);
+    }
+    init->base = BASE_STRING;
     return;
   }
 
-  if (value->kind == INIT_COMPOUND && ty->kind == TY_STRUCT &&
-      is_compatible(ty, value->literal_ty)) {
-    initialize_list(init, value->items);
+  if (static_init && syntax->kind == INIT_COMPOUND &&
+      (ty->kind == TY_STRUCT || ty->kind == TY_UNION) &&
+      is_compatible(ty, syntax->literal_ty)) {
+    initialize_list(init, syntax->items, static_init);
     return;
   }
 
-  if (!can_initialize_whole(ty, value)) {
-    InitItem one = {.value = value};
-    initialize_list(init, &one);
-    return;
+  if (!can_initialize_whole(ty, syntax)) {
+    error_tok(syntax->tok, "invalid initializer");
   }
-
-  switch (value->kind) {
-  case INIT_EXPR:
-    init->expr = value->expr;
-    return;
-  case INIT_STRING:
-    init->expr = new_var_node(new_string_literal(value->tok->str, value->tok->ty), value->tok);
-    return;
-  case INIT_COMPOUND: {
-    InitSyntax body = {.kind = INIT_LIST, .tok = value->tok, .items = value->items};
-    init->expr = materialize_compound_literal(value->literal_ty, &body, value->tok);
-    return;
-  }
-  default:
-    unreachable();
-  }
+  init->base = BASE_EXPR;
+  init->value = resolve_value(init, syntax, static_init);
 }
 
 static Type *copy_struct_type(Type *ty) {
   ty = copy_type(ty);
-
   Member head = {};
   Member *cur = &head;
-  for (Member *mem = ty->members; mem; mem = mem->next) {
-    Member *m = calloc(1, sizeof(Member));
-    *m = *mem;
-    cur = cur->next = m;
+  for (Member *m = ty->members; m; m = m->next) {
+    Member *copy = calloc(1, sizeof(Member));
+    *copy = *m;
+    cur = cur->next = copy;
   }
-
   ty->members = head.next;
   return ty;
 }
 
-static Initializer *resolve_initializer(InitSyntax *syntax, Type *ty, Type **new_ty) {
-  Initializer *init = new_initializer(ty, true);
-  initialize_object(init, syntax);
-  if (init->is_flexible && !init->children)
-    init->ty = array_of(ty->base, 0);
-
-  if ((ty->kind == TY_STRUCT || ty->kind == TY_UNION) && ty->is_flexible) {
+static Initializer *resolve_initializer(InitSyntax *syntax, Obj *var, bool static_init) {
+  Type *ty = var->ty;
+  Initializer *init = new_initializer(ty, NULL, 0, ty->size < 0);
+  initialize_object(init, syntax, static_init);
+  if (init->is_flexible) {
+    init->ty = array_of(ty->base, init->len);
+  } else if ((ty->kind == TY_STRUCT || ty->kind == TY_UNION) && ty->is_flexible) {
     ty = copy_struct_type(ty);
-
-    Member *mem = ty->members;
-    while (mem->next)
-      mem = mem->next;
-    mem->ty = init->children[mem->idx]->ty;
-    ty->size += mem->ty->size;
-
-    *new_ty = ty;
-    return init;
+    Member *m = ty->members;
+    while (m->next) {
+      m = m->next;
+    }
+    Initializer *child = init->children[m->idx];
+    m->ty = array_of(m->ty->base, child ? child->len : 0);
+    if (child) {
+      child->ty = m->ty;
+    }
+    ty->size += m->ty->size;
+    init->ty = ty;
   }
-
-  *new_ty = init->ty;
+  var->ty = init->ty;
   return init;
 }
 
@@ -496,51 +470,28 @@ typedef struct {
   Node **body;
 } InitContext;
 
-static uint64_t read_buf(char *buf, int sz) {
+static uint64_t read_buf(unsigned char *buf, int size) {
   uint64_t val = 0;
-  for (int i = 0; i < sz; i++)
-    val = (val << 8) | (unsigned char)buf[i];
+  for (int i = 0; i < size; i++) {
+    val = (val << 8) | buf[i];
+  }
   return val;
 }
 
-static void write_buf(char *buf, uint64_t val, int sz) {
-  for (int i = sz - 1; i >= 0; i--) {
+static void write_buf(unsigned char *buf, uint64_t val, int size) {
+  for (int i = size - 1; i >= 0; i--) {
     buf[i] = val & 0xff;
     val >>= 8;
   }
 }
 
-static void write_const_init(InitContext *ctx, Node *expr,
-                             Type *ty, int offset) {
-  char *buf = (char *)ctx->data->init_data;
-
-  if (aggregate(ty))
-    error_tok(expr->tok, "not a compile-time constant");
-
-  expr = check_assignment(ty, expr);
-
-  if (is_flonum(ty)) {
-    union { float f32; uint32_t u32; } u = { eval_double(expr) };
-    write_buf(buf + offset, u.u32, ty->size);
-    return;
-  }
-
-  if (ty->kind == TY_BOOL) {
-    write_buf(buf + offset, eval_bool(expr), ty->size);
-    return;
-  }
-
+static void write_const_init(InitContext *ctx, Node *expr, Type *ty, int offset) {
   char **label = NULL;
-  uint64_t val = eval2(expr, &label);
-
+  uint64_t val = eval_initializer(ty, expr, &label);
   if (!label) {
-    write_buf(buf + offset, val, ty->size);
+    write_buf(ctx->data->init_data + offset, val, ty->size);
     return;
   }
-
-  // Only 16-bit relocations. See ztest/5048-addr-cast.c.
-  if (!is_int16_or_ptr(ty))
-    error_tok(expr->tok, "relocatable initializer requires a 16-bit object");
 
   Relocation *rel = calloc(1, sizeof(Relocation));
   rel->offset = offset;
@@ -551,173 +502,240 @@ static void write_const_init(InitContext *ctx, Node *expr,
 }
 
 static void write_const_bitfield(InitContext *ctx, Node *expr,
-                                 Member *member, int offset, int size) {
-  char *loc = (char *)ctx->data->init_data + offset;
-  expr = check_assignment(member->ty, expr);
-
-  uint64_t oldval = read_buf(loc, size);
-  uint64_t val = member->ty->kind == TY_BOOL ? eval_bool(expr) : eval(expr);
-  uint64_t mask = (1L << member->bit_width) - 1;
-  // bit_offset counts from the LSB of the packing unit.
-  write_buf(loc, oldval | ((val & mask) << member->bit_offset), size);
+                                 Member *m, int offset, int size) {
+  unsigned char *loc = ctx->data->init_data + offset;
+  uint64_t val = eval_initializer(m->ty, expr, NULL);
+  uint64_t mask = (1ULL << m->bit_width) - 1;
+  uint64_t old = read_buf(loc, size);
+  write_buf(loc, (old & ~(mask << m->bit_offset)) |
+                 ((val & mask) << m->bit_offset), size);
 }
 
-static Node *init_lvalue(Obj *var, Type *ty, int offset, Token *tok) {
-  Node *node = new_var_node(var, tok);
-  if (offset == 0 && ty == var->ty)
-    return node;
+static int child_offset(Initializer *init) {
+  Member *m = init_member(init);
+  return m ? m->offset : init->index * init->ty->size;
+}
 
-  node = new_unary(ND_ADDR, node, tok);
-  node = new_cast(node, pointer_to(ty_uchar));
-  node = new_add(node, new_num(offset, tok), tok);
-  node = new_cast(node, pointer_to(ty));
-  return new_unary(ND_DEREF, node, tok);
+static Node *initializer_lhs(Obj *var, Initializer *init, Token *tok) {
+  if (!init->parent) return new_var_node(var, tok);
+  Node *lhs = initializer_lhs(var, init->parent, tok);
+  Member *m = init_member(init);
+  if (m) {
+    lhs = new_unary(ND_MEMBER, lhs, tok);
+    lhs->member = m;
+    return lhs;
+  }
+  return new_unary(ND_DEREF, new_add(lhs, new_num(init->index, tok), tok), tok);
+}
+
+static void count_init_values(Initializer *init) {
+  if (!init) return;
+  if (init->value) {
+    init->value->refs++;
+  }
+  for (int i = 0; i < init->len; i++) {
+    count_init_values(init->children[i]);
+  }
 }
 
 static void append_init_assignment(InitContext *ctx, Node *lhs, Node *rhs) {
+  add_type(lhs);
+  if (!aggregate(lhs->ty)) {
+    rhs = new_cast_if_needed(rhs, lhs->ty);
+  }
   Node *node = new_binary(ND_ASSIGN, lhs, rhs, rhs->tok);
+  node->ty = lhs->ty;
   *ctx->body = new_unary(ND_EXPR_STMT, node, rhs->tok);
   ctx->body = &(*ctx->body)->next;
 }
 
-static void lower_init_expr(InitContext *ctx, Node *expr,
-                            Type *ty, int offset) {
-  if (ctx->var->is_local && !is_const_expr(expr)) {
-    Node *lhs = init_lvalue(ctx->var, ty, offset, expr->tok);
-    append_init_assignment(ctx, lhs, expr);
-    memset(ctx->mask + offset, 0, ty->size);
-    return;
+static void lower_value(InitContext *ctx, Initializer *init) {
+  InitValue *value = init->value;
+  Node *rhs = value->expr;
+  if (value->refs > 1 && !is_const_expr(rhs)) {
+    if (!value->temp) {
+      value->temp = new_anon_lvar(value->ty);
+      append_init_assignment(ctx, new_var_node(value->temp, rhs->tok), rhs);
+    }
+    rhs = new_var_node(value->temp, rhs->tok);
   }
-
-  write_const_init(ctx, expr, ty, offset);
+  append_init_assignment(ctx, initializer_lhs(ctx->var, init, rhs->tok), rhs);
 }
 
-static void lower_initializer(InitContext *ctx, Initializer *init,
-                              Type *ty, int offset);
+static void lower_object(InitContext *ctx, Initializer *init);
 
-static void lower_member(InitContext *ctx, Initializer *init,
-                         Type *ty, int offset, Member *member) {
-  if (!member->is_bitfield) {
-    lower_initializer(ctx, init, member->ty, offset + member->offset);
-    return;
+// symbol + constant offset
+static bool is_init_reloc(Node *node) {
+  switch (node->kind) {
+  case ND_VAR:
+    return !node->var->is_local
+        && (node->ty->kind == TY_ARRAY || node->ty->kind == TY_FUNC);
+  case ND_CAST:
+    return is_int16_or_ptr(node->ty) && is_init_reloc(node->lhs);
+  case ND_ADD:
+  case ND_SUB:
+    return is_int16_or_ptr(node->ty)
+        && is_init_reloc(node->lhs) && is_const_expr(node->rhs);
+  case ND_ADDR:
+    node = node->lhs;
+    break;
+  case ND_MEMBER:
+    if (node->ty->kind != TY_ARRAY) return false;
+    break;
+  default:
+    return false;
   }
 
-  Node *expr = init->expr;
-  if (!expr)
-    return;
-
-  if (ctx->var->is_local && !is_const_expr(expr)) {
-    Node *lhs = init_lvalue(ctx->var, ty, offset, expr->tok);
-    lhs = new_unary(ND_MEMBER, lhs, expr->tok);
-    lhs->member = member;
-    append_init_assignment(ctx, lhs, expr);
-    // Preserve the initial contents of the packing unit.
-    return;
+  // Address of an object or subobject.
+  while (node->kind == ND_MEMBER) {
+    node = node->lhs;
   }
-
-  write_const_bitfield(ctx, expr, member, offset + member->offset,
-                       MIN(2, ty->size - member->offset));
+  if (node->kind == ND_VAR) return !node->var->is_local;
+  return node->kind == ND_DEREF && is_init_reloc(node->lhs);
 }
 
-static void lower_initializer(InitContext *ctx, Initializer *init,
-                              Type *ty, int offset) {
-  if (init->expr) {
-    lower_init_expr(ctx, init->expr, ty, offset);
+static bool can_write_const_init(Type *ty, Node *expr) {
+  if (aggregate(ty)) return false;
+  if (is_const_expr(expr)) return true;
+  return is_int16_or_ptr(ty) && is_init_reloc(expr);
+}
+
+// Build a constant image and collect runtime writes.
+static void lower_initializer(InitContext *ctx, Initializer *init, int offset) {
+  if (!init) return;
+  Type *ty = init->ty;
+  Member *m = init_member(init);
+  if (m && m->is_bitfield) {
+    if (init->base == BASE_NONE) return;
+    Node *expr = init->value ? init->value->expr : new_num(0, init->tok);
+    if (ctx->body && !is_const_expr(expr)) {
+      lower_object(ctx, init);
+    } else {
+      write_const_bitfield(ctx, expr, m, offset, MIN(2, init->parent->ty->size - m->offset));
+    }
     return;
   }
 
-  switch (ty->kind) {
-  case TY_ARRAY:
-    for (int i = 0; i < ty->array_len; i++)
-      lower_initializer(ctx, init->children[i], ty->base,
-                        offset + i * ty->base->size);
+  unsigned char *loc = ctx->data->init_data + offset;
+  switch (init->base) {
+  case BASE_NONE:
+    break;
+  case BASE_ZERO:
+    memset(loc, 0, ty->size);
+    break;
+  case BASE_STRING:
+    memset(loc, 0, ty->size);
+    memcpy(loc, init->tok->str, MIN(ty->size, init->tok->ty->size));
+    break;
+  case BASE_EXPR: {
+    Node *expr = init->value->expr;
+    if (ctx->body && !can_write_const_init(ty, expr)) {
+      memset(ctx->mask + offset, 0, ty->size);
+      lower_object(ctx, init);
+    } else {
+      write_const_init(ctx, expr, ty, offset);
+    }
     return;
-
-  case TY_STRUCT:
-    for (Member *member = ty->members; member; member = member->next)
-      lower_member(ctx, init->children[member->idx], ty, offset, member);
-    return;
-
-  case TY_UNION:
-    if (init->mem)
-      lower_member(ctx, init->children[init->mem->idx], ty, offset, init->mem);
-    return;
+  }
+  }
+  for (int i = 0; i < init->len; i++) {
+    Initializer *child = init->children[i];
+    if (child) {
+      lower_initializer(ctx, child, offset + child_offset(child));
+    }
   }
 }
 
 static bool is_all_zero(Obj *data) {
-  if (data->rel)
-    return false;
-  for (int i = 0; i < data->ty->size; i++)
-    if (data->init_data[i])
-      return false;
+  if (data->rel) return false;
+  for (int i = 0; i < data->ty->size; i++) {
+    if (data->init_data[i]) return false;
+  }
   return true;
 }
 
-static Node *new_bulk_initializer(Obj *var, Obj *data,
-                                  unsigned char *mask, Token *tok) {
-  int size = var->ty->size;
-  if (!size || !memchr(mask, 1, size))
-    return NULL;
+static Node *new_bulk_initializer(Node *lhs, Obj *data, unsigned char *mask, Token *tok) {
+  add_type(lhs);
+  int size = lhs->ty->size;
+  if (!size || !memchr(mask, 1, size)) return NULL;
 
-  if (is_all_zero(data))
-    return new_unary(ND_MEMZERO, new_var_node(var, tok), tok);
+  if (is_all_zero(data)) {
+    return new_unary(ND_MEMZERO, lhs, tok);
+  }
 
-  Obj *literal = new_data_literal(data->init_data, var->ty);
+  Obj *literal = new_data_literal(data->init_data, lhs->ty);
   literal->is_definition = false;
   literal->rel = data->rel;
-
-  Node *node = new_node(ND_BULKINIT, tok);
-  node->ty = var->ty;
-  node->var = var;
+  Node *node = new_unary(ND_BULKINIT, lhs, tok);
+  node->ty = lhs->ty;
   node->bulk_data = literal;
   node->bulk_mask = mask;
   return node;
 }
 
-Node *lvar_initializer_syntax(InitSyntax *syntax, Token *tok, Obj *var) {
-  Initializer *init = resolve_initializer(syntax, var->ty, &var->ty);
-  Node *node = new_node(ND_BLOCK, tok);
-
-  if (!aggregate(var->ty)) {
-    Node *rhs = init->expr ? init->expr : new_num(0, tok);
-    Node *lhs = new_var_node(var, tok);
-    Node *assign = new_binary(ND_ASSIGN, lhs, rhs, tok);
-    node->body = new_unary(ND_EXPR_STMT, assign, tok);
-    return node;
-  }
-
-  int size = var->ty->size;
-  Obj data = {
-    .ty = var->ty,
-    .init_data = calloc(1, size),
-  };
-  unsigned char *mask = calloc(1, size);
+static void lower_region(InitContext *ctx, Initializer *init) {
+  int size = init->ty->size;
+  if (!size) return;
+  Obj data = {.ty = init->ty, .init_data = calloc(1, size)};
+  unsigned char *mask = malloc(size);
   memset(mask, 1, size);
   Node *body = NULL;
-
-  InitContext ctx = {
-    .var = var,
+  InitContext region = {
+    .var = ctx->var,
     .data = &data,
     .mask = mask,
     .rel = &data.rel,
     .body = &body,
   };
-  lower_initializer(&ctx, init, var->ty, 0);
+  lower_initializer(&region, init, 0);
 
-  Node *bulk = new_bulk_initializer(var, &data, mask, tok);
+  Node *lhs = initializer_lhs(ctx->var, init, init->tok);
+  Node *bulk = new_bulk_initializer(lhs, &data, mask, init->tok);
   if (bulk) {
-    Node *stmt = new_unary(ND_EXPR_STMT, bulk, tok);
-    stmt->next = body;
-    body = stmt;
+    *ctx->body = new_unary(ND_EXPR_STMT, bulk, init->tok);
+    ctx->body = &(*ctx->body)->next;
   }
-
   if (!bulk || bulk->kind == ND_MEMZERO) {
     free(data.init_data);
     free(mask);
   }
+  *ctx->body = body;
+  ctx->body = body ? region.body : ctx->body;
+}
 
-  node->body = body;
+// Apply a copy first, then initialize only the overridden subobjects.
+static void lower_object(InitContext *ctx, Initializer *init) {
+  if (!init) return;
+  switch (init->base) {
+  case BASE_EXPR:
+    lower_value(ctx, init);
+    break;
+  case BASE_ZERO:
+    if (!aggregate(init->ty)) {
+      append_init_assignment(ctx, initializer_lhs(ctx->var, init, init->tok),
+                             new_num(0, init->tok));
+      return;
+    }
+    lower_region(ctx, init);
+    return;
+  case BASE_STRING:
+    lower_region(ctx, init);
+    return;
+  case BASE_NONE:
+    break;
+  }
+  for (int i = 0; i < init->len; i++) {
+    lower_object(ctx, init->children[i]);
+  }
+}
+
+Node *lvar_initializer_syntax(InitSyntax *syntax, Token *tok, Obj *var) {
+  Initializer *init = resolve_initializer(syntax, var, false);
+  count_init_values(init);
+  Node *node = new_node(ND_BLOCK, tok);
+  InitContext ctx = {.var = var, .body = &node->body};
+  lower_object(&ctx, init);
+  free_initializer(init);
   return node;
 }
 
@@ -726,15 +744,11 @@ Node *lvar_initializer(Token **rest, Token *tok, Obj *var) {
 }
 
 void gvar_initializer_syntax(InitSyntax *syntax, Obj *var) {
-  Initializer *init = resolve_initializer(syntax, var->ty, &var->ty);
-
+  Initializer *init = resolve_initializer(syntax, var, true);
   var->init_data = calloc(1, var->ty->size);
-  InitContext ctx = {
-    .var = var,
-    .data = var,
-    .rel = &var->rel,
-  };
-  lower_initializer(&ctx, init, var->ty, 0);
+  InitContext ctx = {.var = var, .data = var, .rel = &var->rel};
+  lower_initializer(&ctx, init, 0);
+  free_initializer(init);
 }
 
 void gvar_initializer(Token **rest, Token *tok, Obj *var) {

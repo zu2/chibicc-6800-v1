@@ -735,11 +735,12 @@ bool gen_long_opeq(Node *node)
   if (rhs.kind == LONG_IMM) {
     return false;
   }
-  if (lhs.kind == LONG_OTHER || rhs.kind == LONG_OTHER) {
+  if (lhs.kind == LONG_OTHER) {
     return false;
   }
-  if (long_ix_count2(&lhs, &rhs) > 1) {
-    return false;
+  if (rhs.kind == LONG_OTHER || long_ix_count2(&lhs, &rhs) > 1) {
+    gen_expr(node->rhs);
+    rhs = long_acc;
   }
 
   gen_long_binop(node->kind, &lhs, &rhs, &lhs, node->retval_unused);

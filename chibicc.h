@@ -247,7 +247,7 @@ typedef enum {
   ND_VLA_PTR,   // VLA designator
   ND_NUM,       // 44: Integer
   ND_CAST,      // Type cast
-  ND_MEMZERO,   // Zero-clear a stack variable
+  ND_MEMZERO,   // Zero-clear an object
   ND_ASM,       // "asm"
   ND_CAS,       // Atomic compare-and-swap
   ND_EXCH,      // Atomic exchange
@@ -263,7 +263,7 @@ typedef enum {
   ND_XOREQ,	// ^=
   ND_SHLEQ,	// <<=
   ND_SHREQ,	// >>=
-  ND_BULKINIT,	// bulk initialize a stack variable
+  ND_BULKINIT,	// bulk initialize an object
   ND_COMPLIT,	// compound literal
 } NodeKind;
 
@@ -363,6 +363,7 @@ bool consume_end(Token **rest, Token *tok);
 // parse-initializer.c
 //
 typedef struct InitSyntax InitSyntax;
+Obj *new_anon_lvar(Type *ty);
 Node *materialize_compound_literal(Type *ty, InitSyntax *syntax, Token *tok);
 Node *lvar_initializer_syntax(InitSyntax *syntax, Token *tok, Obj *var);
 void gvar_initializer_syntax(InitSyntax *syntax, Obj *var);

@@ -10,3 +10,5 @@ for i in [0-9]*.c; do
     fi
   done
 done
+
+sh init-errors.sh

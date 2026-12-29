@@ -275,6 +275,10 @@ static Obj *new_lvar(char *name, Type *ty) {
   return var;
 }
 
+Obj *new_anon_lvar(Type *ty) {
+  return new_lvar("", ty);
+}
+
 static Obj *new_gvar(char *name, Type *ty) {
   Obj *var = new_var(name, ty);
   var->next = globals;
@@ -2785,8 +2789,13 @@ static Type *union_decl(Token **rest, Token *tok) {
   for (Member *mem = ty->members; mem; mem = mem->next) {
     if (ty->align < mem->align)
       ty->align = mem->align;
-    if (ty->size < mem->ty->size)
-      ty->size = mem->ty->size;
+    int size = mem->ty->size;
+    if (mem->is_bitfield && mem->bit_width) {
+      size = 2; // Bitfield packing unit (16 bits)
+    }
+    if (ty->size < size) {
+      ty->size = size;
+    }
   }
   ty->size = align_to(ty->size, ty->align);
   return ty;

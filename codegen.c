@@ -1068,6 +1068,7 @@ void gen_jsr_shift(NodeKind kind, Type *ty)
 }
 
 
+// Preserves @long.
 static bool gen_base_sub(Node *base, int *off, char *opb, char *opa, bool test)
 {
   if (base->kind == ND_ADDR) {
@@ -1113,6 +1114,7 @@ static bool can_base(Node *base, char *opb, char *opa)
   return gen_base_sub(base, &off, opb, opa, true);
 }
 
+// Preserves @long.
 static bool gen_base(Node *base, int *off, char *opb, char *opa)
 {
   return gen_base_sub(base, off, opb, opa, false);
@@ -1243,6 +1245,7 @@ bool find_local_addr(Node *node, int *offset)
   return false;
 }
 
+// Preserves none.
 static int gen_base_off(Node *base, Node *index, int off)
 {
   if (index == NULL) {
@@ -1282,6 +1285,7 @@ static int gen_base_off(Node *base, Node *index, int off)
 }
 
 
+// Preserves none.
 static int gen_addr_off(Node *node)
 {
   switch (node->kind) {
@@ -1350,6 +1354,7 @@ static int gen_addr_off(Node *node)
 }
 
 
+// Preserves none.
 void gen_addr(Node *node)
 {
   int off = gen_addr_off(node);
@@ -1368,6 +1373,7 @@ static MemOperand *gen_addr_to_ix(Node *node);
 
 #define TRUE_MEM ((MemOperand *)1)
 
+// Preserves D, X and @long.
 static MemOperand *gen_addr_ext_sub(Node *node, bool test)
 {
   int64_t off = 0;
@@ -1411,6 +1417,7 @@ static MemOperand *gen_addr_ext_sub(Node *node, bool test)
 // (!= ty_int (ND_CAST TY_PTR(10):u (ND_VAR TY_ARRAY(12) arr global)) (ND_CAST TY_PTR(10):u (ND_VAR TY_PTR(10) _L_5 global)))
 // (!= ty_int (ND_CAST TY_PTR(10):u (+ TY_ARRAY(12) (ND_VAR TY_ARRAY(12) arr global) 0)) (ND_CAST TY_PTR(10):u (ND_VAR TY_PTR(10) _L_5 global)))
 // (!= ty_int (ND_CAST TY_PTR(10):u (+ TY_ARRAY(12) (ND_VAR TY_ARRAY(12) arr global) 100)) (ND_CAST TY_PTR(10):u (ND_VAR TY_PTR(10) _L_5 global)))
+// Preserves D, X and @long.
 static MemOperand *gen_addr_imm_sub(Node *node, bool test)
 {
   int64_t off = 0;
@@ -1530,6 +1537,7 @@ void gen_shr_mem(const MemOperand *mem, Type *ty, int val)
   IX_invalidate_mem(mem);
 }
 
+// Preserves D and @long.
 static bool gen_expr_x_sub(Node *node,bool test)
 {
   Node *lhs = node->lhs;
@@ -1772,6 +1780,7 @@ static bool gen_expr_x_sub(Node *node,bool test)
   error_tok(node->tok, "invalid expression at %s node->kind %d",__func__,node->kind);
 }
 
+// Preserves D and @long.
 void gen_expr_x(Node *node)
 {
   if (!gen_expr_x_sub(node,false)) {
@@ -1779,6 +1788,7 @@ void gen_expr_x(Node *node)
   }
 }
 
+// Preserves none.
 static void gen_expr_to_x(Node *node)
 {
   switch (node->kind) {
@@ -1816,6 +1826,7 @@ static void gen_expr_to_x(Node *node)
   tfr_dx();
 }
 
+// Preserves D and @long.
 static MemOperand *gen_base_x_off_sub(Node *base, int off, bool test)
 {
   if (off < 0) {
@@ -1873,11 +1884,13 @@ static bool test_base_x_off(Node *base, int off)
   return gen_base_x_off_sub(base, off, true) != NULL;
 }
 
+// Preserves D and @long.
 static MemOperand *gen_base_x_off(Node *base, int off)
 {
   return gen_base_x_off_sub(base, off, false);
 }
 
+// Preserves D and @long.
 static MemOperand *gen_expr_x_off_sub(Node *node,bool test)
 {
   int64_t off = 0;
@@ -1901,6 +1914,7 @@ static MemOperand *gen_expr_x_off_sub(Node *node,bool test)
   return mem;
 }
 
+// Preserves D and @long.
 int gen_expr_x_off(Node *node)
 {
   return gen_expr_x_off_sub(node,false)->off;
@@ -1916,7 +1930,8 @@ bool test_expr_x(Node *node)
   return  gen_expr_x_sub(node,true);
 }
 
-// Generate a value in D (B for 8-bit values) without changing X.
+// Generate a value in D (B for 8-bit values).
+// Preserves X and @long.
 static bool gen_expr_d_sub(Node *node, bool test)
 {
   if (!is_int8(node->ty) && !is_int16_or_ptr(node->ty)) {
@@ -2069,6 +2084,7 @@ bool test_expr_d(Node *node)
   return gen_expr_d_sub(node,true);
 }
 
+// Preserves X and @long.
 void gen_expr_d(Node *node)
 {
   if (!gen_expr_d_sub(node,false)) {
@@ -2077,6 +2093,7 @@ void gen_expr_d(Node *node)
 }
 
 
+// Preserves D and @long.
 static MemOperand *gen_addr_ix_sub(Node *node,bool test)
 {
 //Node *rhs = node->rhs;
@@ -2119,6 +2136,7 @@ static MemOperand *gen_addr_ix_sub(Node *node,bool test)
   error_tok(node->tok, "not an lvalue at gen_addr_ix, node->kind %d",node->kind);
 }
 
+// Preserves D, X and @long.
 MemOperand *gen_addr_ext(Node *node)
 {
   return gen_addr_ext_sub(node, false);
@@ -2129,6 +2147,7 @@ bool test_addr_ext(Node *node)
   return gen_addr_ext_sub(node, true) != NULL;
 }
 
+// Preserves D, X and @long.
 MemOperand *gen_addr_imm(Node *node)
 {
   return gen_addr_imm_sub(node, false);
@@ -2139,6 +2158,7 @@ bool test_addr_imm(Node *node)
   return gen_addr_imm_sub(node, true) != NULL;
 }
 
+// Preserves D and @long.
 MemOperand *gen_addr_ix(Node *node)
 {
   return gen_addr_ix_sub(node,false);
@@ -2149,6 +2169,7 @@ bool test_addr_ix(Node *node)
   return gen_addr_ix_sub(node,true) != NULL;
 }
 
+// Preserves D and @long.
 MemOperand *gen_addr_ext_ix(Node *node)
 {
   if (test_addr_ext(node)) {
@@ -2279,6 +2300,7 @@ void op_store_mem(const MemOperand *mem, Type *ty, char *opb, char *opa)
   IX_invalidate_mem(mem);
 }
 
+// Preserves none.
 static MemOperand *gen_addr_to_ix(Node *node)
 {
   if (test_addr_ix(node)) {
@@ -2311,6 +2333,7 @@ static MemOperand *gen_addr_to_ix(Node *node)
   return mem;
 }
 
+// Preserves none.
 MemOperand *gen_addr_to_ext_ix(Node *node)
 {
   if (test_addr_ext(node)) {
@@ -2319,6 +2342,7 @@ MemOperand *gen_addr_to_ext_ix(Node *node)
   return gen_addr_to_ix(node);
 }
 
+// Preserves none.
 void gen_addr_to_x(Node *node)
 {
   switch (node->kind) {
@@ -4606,15 +4630,10 @@ static void opeq(Node *node)
 
 static int gen_memfill(Node *dst, int value, bool test)
 {
-  int size = dst->var->ty->size;
-  int off = dst->var->offset;
+  int size = dst->ty->size;
   if (!size) return 0;
-  if (!test) {
-    println("; memfill %s size=%d, offset=%d, value=%d",
-            dst->var->name ? dst->var->name : "(noname)", size, off, value);
-  }
 
-  if (!dst->var->is_local) {
+  if (test_addr_ext(dst)) {
     if (test) return 9 + (value != 0);
     MemOperand *mem = gen_addr_ext(dst);
     MemOperand imm = {.kind = MEM_IMM, .base = mem->base, .off = mem->off};
@@ -4628,12 +4647,18 @@ static int gen_memfill(Node *dst, int value, bool test)
     cpx_mem(&imm);
     println("\tbne L_memzero_%d", c);
     IX_invalidate();
-  } else if (size <= 6 && size + off < 256) {
+  } else if (size <= 6) {
     if (test) return 1 + (value != 0) + 2 * size;
-    MemOperand *mem = gen_addr_to_ext_ix(dst);
+    MemOperand *mem = gen_addr_to_ix(dst);
+    int off = mem->off;
+    if (off + size > 256) {
+      ldab_i(off);
+      abx();
+      off = 0;
+    }
     ldab_i(value);
     for (int i = 0; i < size; i++) {
-      println("\tstab %lld,x", (long long)(mem->off+i));
+      println("\tstab %lld,x", (long long)(off+i));
     }
   } else if (size / 2 > 255) {
     if (test) return 16;
@@ -4647,7 +4672,7 @@ static int gen_memfill(Node *dst, int value, bool test)
     remove_args(4);
   } else {
     if (test) return 12 + (value != 0) + 2 * (size & 1);
-    MemOperand *mem = gen_addr_to_ext_ix(dst);
+    MemOperand *mem = gen_addr_to_ix(dst);
     ldaa_i(value);
     if (size >= 2) {
       ldab_i(size / 2);
@@ -4668,12 +4693,20 @@ static int gen_memfill(Node *dst, int value, bool test)
   return 0;
 }
 
-static int gen_bulk_stores(Node *dst, const unsigned char *data,
+static int gen_bulk_stores(Node *dst, Obj *literal,
                            const int *count, bool fill, int value, bool test)
 {
-  int end = dst->var->ty->size;
+  const unsigned char *data = literal->init_data;
+  int size = dst->ty->size;
+  int end = size;
+  int nrel = 0;
+  int reloc_end = 0;
+  for (Relocation *rel = literal->rel; rel; rel = rel->next) {
+    nrel++;
+    reloc_end = rel->offset + 2;
+  }
   if (fill) {
-    while (end && data[end-1] == value) {
+    while (end > reloc_end && data[end-1] == value) {
       end--;
     }
   }
@@ -4698,7 +4731,7 @@ static int gen_bulk_stores(Node *dst, const unsigned char *data,
     }
   }
 
-  cost += 2 * (dst->var->ty->size - (fill ? count[value] : 0))
+  cost += 8 * nrel + 2 * (size - 2*nrel - (fill ? count[value] : 0))
         + (fill ? 2 : 0);
   int prev = -1;
   for (int c = 0; c < 256; c++) {
@@ -4715,13 +4748,31 @@ static int gen_bulk_stores(Node *dst, const unsigned char *data,
         }
       }
       if (!test) {
-        for (int i = 0; i < end; i++) {
-          if (data[i] == c) {
-            println("\tstaa %d,x", off+i);
+        Relocation *rel = literal->rel;
+        for (int i = 0; i < end;) {
+          if (rel && rel->offset == i) {
+            i += 2;
+            rel = rel->next;
+          } else {
+            if (data[i] == c) {
+              println("\tstaa %d,x", off+i);
+            }
+            i++;
           }
         }
       }
       prev = c;
+    }
+  }
+  if (!test) {
+    for (Relocation *rel = literal->rel; rel; rel = rel->next) {
+      MemOperand imm = {
+        .kind = MEM_IMM,
+        .base = format("_%s", *rel->label),
+        .off = rel->addend,
+      };
+      op_mem(&imm, ty_uint, "ldab", "ldaa");
+      store_x(ty_uint, off + rel->offset);
     }
   }
   return cost;
@@ -4729,8 +4780,8 @@ static int gen_bulk_stores(Node *dst, const unsigned char *data,
 
 static int gen_bulkcopy(Node *dst, Obj *literal, bool test)
 {
-  int size = dst->var->ty->size;
-  if (test) return 16 + (literal->is_definition ? 0 : size);
+  int size = dst->ty->size;
+  if (test) return 20 + (literal->is_definition ? 0 : size);
   literal->is_definition = true;
   Node src = {
     .kind = ND_VAR, .var = literal,
@@ -4751,18 +4802,19 @@ static void gen_bulkinit(Node *node)
 {
   Obj *literal = node->bulk_data;
   const unsigned char *data = literal->init_data;
-  Node dst = {
-    .kind = ND_VAR, .var = node->var,
-    .ty = node->var->ty, .tok = node->tok,
-  };
+  Node *dst = node->lhs;
 
-  if (!opt_foptimize || opt('O','0') || literal->rel) {
+  if (!opt_foptimize || opt('O','0')) {
     goto copy;
   }
 
   int count[256] = {};
-  for (int i = 0; i < dst.ty->size; i++) {
+  for (int i = 0; i < dst->ty->size; i++) {
     count[data[i]]++;
+  }
+  for (Relocation *rel = literal->rel; rel; rel = rel->next) {
+    count[data[rel->offset]]--;
+    count[data[rel->offset+1]]--;
   }
   int value = 0;
   for (int c = 1; c < 256; c++) {
@@ -4772,24 +4824,26 @@ static void gen_bulkinit(Node *node)
   }
 
   // Approximate size, excluding destination address generation.
-  int direct = gen_bulk_stores(&dst, data, count, false, 0, true);
-  int fill = gen_bulk_stores(&dst, data, count, true, value, true);
-  int copy = gen_bulkcopy(&dst, literal, true);
-  int limit = copy + (opt('O','s') ? 0 : opt('O','2') ? 32 : 16);
+  int direct = gen_bulk_stores(dst, literal, count, false, 0, true);
+  int fill = gen_bulk_stores(dst, literal, count, true, value, true);
+  int copy = gen_bulkcopy(dst, literal, true);
+  // -O2/-O3: prioritize stores.
+  int limit = opt('O','2') ? 128 : MIN(128, copy + 16);
 
   if (direct <= limit && (!opt('O','s') || direct <= fill)) {
-    gen_bulk_stores(&dst, data, count, false, 0, false);
+    gen_bulk_stores(dst, literal, count, false, 0, false);
     return;
   }
   if (fill <= limit) {
-    gen_bulk_stores(&dst, data, count, true, value, false);
+    gen_bulk_stores(dst, literal, count, true, value, false);
     return;
   }
 copy:
-  gen_bulkcopy(&dst, literal, false);
+  gen_bulkcopy(dst, literal, false);
 }
 
 // Generate code for a given node.
+// Preserves none.
 void gen_expr(Node *node)
 {
   Node *lhs = node->lhs;
