@@ -93,6 +93,28 @@ static int long_ix_count3(const LongOperand *lhs, const LongOperand *rhs,
   return count;
 }
 
+static bool can_mem_x1(const LongOperand *op)
+{
+  return op->kind != LONG_OTHER;
+}
+
+static bool can_mem_x2(const LongOperand *lhs, const LongOperand *rhs)
+{
+  if (!can_mem_x1(lhs) || !can_mem_x1(rhs)) {
+    return false;
+  }
+  return long_ix_count2(lhs, rhs) <= 1;
+}
+
+static bool can_mem_x3(const LongOperand *lhs, const LongOperand *rhs,
+                       const LongOperand *dst)
+{
+  if (!can_mem_x1(lhs) || !can_mem_x1(rhs) || !can_mem_x1(dst)) {
+    return false;
+  }
+  return long_ix_count3(lhs, rhs, dst) <= 1;
+}
+
 // May change X. Call only after expression evaluation is complete.
 static const MemOperand *long_mem_operand(const LongOperand *op)
 {
@@ -129,11 +151,16 @@ static char *long_byte(const MemOperand *mem, int i)
   return format("#%d", imm);
 }
 
+static void op_long_8(char *op, const MemOperand *mem, int i)
+{
+  println("\t%s %s", op, long_byte(mem, i));
+}
+
 static void gen_long2(const LongOperand *src, const LongOperand *dst,
                       char *op, char *next_op, bool retval_unused)
 {
   assert(dst->kind != LONG_IMM);
-  assert(long_ix_count2(src, dst) <= 1);
+  assert(can_mem_x2(src, dst));
 
   const MemOperand *smem = long_mem_operand(src);
   const MemOperand *dmem = smem;
@@ -179,7 +206,7 @@ static void gen_long_shr1(const LongOperand *src, const LongOperand *dst,
                           char *op, char *next_op, bool retval_unused)
 {
   assert(dst->kind != LONG_IMM);
-  assert(long_ix_count2(src, dst) <= 1);
+  assert(can_mem_x2(src, dst));
 
   const MemOperand *smem = long_mem_operand(src);
   const MemOperand *dmem = smem;
@@ -225,7 +252,7 @@ static void gen_long_neg(const LongOperand *src, const LongOperand *dst,
                          bool retval_unused)
 {
   assert(src->kind != LONG_IMM && dst->kind != LONG_IMM);
-  assert(long_ix_count2(src, dst) <= 1);
+  assert(can_mem_x2(src, dst));
 
   const MemOperand *smem = long_mem_operand(src);
   const MemOperand *dmem = long_mem_operand(dst);
@@ -267,7 +294,7 @@ static void gen_long3(const LongOperand *lhs, const LongOperand *rhs,
                       const LongOperand *dst, char *opb, char *opa, bool retval_unused)
 {
   assert(dst->kind != LONG_IMM);
-  assert(long_ix_count3(lhs, rhs, dst) <= 1);
+  assert(can_mem_x3(lhs, rhs, dst));
 
   const MemOperand *lmem = long_mem_operand(lhs);
   const MemOperand *rmem;
@@ -288,35 +315,35 @@ static void gen_long3(const LongOperand *lhs, const LongOperand *rhs,
   }
 
   if (dst->kind == LONG_ACC || retval_unused) {
-    println("\tldab %s", long_byte(lmem, 3));
-    println("\t%s %s", opb, long_byte(rmem, 3));
-    println("\tstab %s", long_byte(dmem, 3));
-    println("\tldaa %s", long_byte(lmem, 2));
-    println("\t%s %s", opa, long_byte(rmem, 2));
-    println("\tstaa %s", long_byte(dmem, 2));
-    println("\tldaa %s", long_byte(lmem, 1));
-    println("\t%s %s", opa, long_byte(rmem, 1));
-    println("\tstaa %s", long_byte(dmem, 1));
-    println("\tldaa %s", long_byte(lmem, 0));
-    println("\t%s %s", opa, long_byte(rmem, 0));
-    println("\tstaa %s", long_byte(dmem, 0));
+    op_long_8("ldab", lmem, 3);
+    op_long_8(opb, rmem, 3);
+    op_long_8("stab", dmem, 3);
+    op_long_8("ldaa", lmem, 2);
+    op_long_8(opa, rmem, 2);
+    op_long_8("staa", dmem, 2);
+    op_long_8("ldaa", lmem, 1);
+    op_long_8(opa, rmem, 1);
+    op_long_8("staa", dmem, 1);
+    op_long_8("ldaa", lmem, 0);
+    op_long_8(opa, rmem, 0);
+    op_long_8("staa", dmem, 0);
   } else {
-    println("\tldab %s", long_byte(lmem, 3));
-    println("\t%s %s", opb, long_byte(rmem, 3));
-    println("\tstab %s", long_byte(&long_mem, 3));
-    println("\tstab %s", long_byte(dmem, 3));
-    println("\tldaa %s", long_byte(lmem, 2));
-    println("\t%s %s", opa, long_byte(rmem, 2));
-    println("\tstaa %s", long_byte(&long_mem, 2));
-    println("\tstaa %s", long_byte(dmem, 2));
-    println("\tldaa %s", long_byte(lmem, 1));
-    println("\t%s %s", opa, long_byte(rmem, 1));
-    println("\tstaa %s", long_byte(&long_mem, 1));
-    println("\tstaa %s", long_byte(dmem, 1));
-    println("\tldaa %s", long_byte(lmem, 0));
-    println("\t%s %s", opa, long_byte(rmem, 0));
-    println("\tstaa %s", long_byte(&long_mem, 0));
-    println("\tstaa %s", long_byte(dmem, 0));
+    op_long_8("ldab", lmem, 3);
+    op_long_8(opb, rmem, 3);
+    op_long_8("stab", &long_mem, 3);
+    op_long_8("stab", dmem, 3);
+    op_long_8("ldaa", lmem, 2);
+    op_long_8(opa, rmem, 2);
+    op_long_8("staa", &long_mem, 2);
+    op_long_8("staa", dmem, 2);
+    op_long_8("ldaa", lmem, 1);
+    op_long_8(opa, rmem, 1);
+    op_long_8("staa", &long_mem, 1);
+    op_long_8("staa", dmem, 1);
+    op_long_8("ldaa", lmem, 0);
+    op_long_8(opa, rmem, 0);
+    op_long_8("staa", &long_mem, 0);
+    op_long_8("staa", dmem, 0);
   }
   IX_invalidate_mem(dmem);
 }
@@ -370,7 +397,7 @@ bool gen_long_expr(Node *node)
   if (rhs.kind == LONG_OTHER) {
     return false;
   }
-  if (lhs.kind != LONG_OTHER && long_ix_count2(&lhs, &rhs) <= 1) {
+  if (can_mem_x2(&lhs, &rhs)) {
     gen_long_binop(node->kind, &lhs, &rhs, &long_acc, false);
     return true;
   }
@@ -410,7 +437,7 @@ static bool gen_long_shift(Node *node, const LongOperand *src,
   if (src->kind == LONG_OTHER || src->kind == LONG_IMM || dst->kind == LONG_OTHER) {
     return false;
   }
-  if (long_ix_count2(src, dst) > 1) {
+  if (!can_mem_x2(src, dst)) {
     return false;
   }
 
@@ -636,7 +663,7 @@ bool gen_long_assign(Node *node)
     if (src.kind == LONG_OTHER || src.kind == LONG_IMM || dst.kind == LONG_OTHER) {
       return false;
     }
-    if (long_ix_count2(&src, &dst) > 1) {
+    if (!can_mem_x2(&src, &dst)) {
       return false;
     }
 
@@ -663,7 +690,7 @@ bool gen_long_assign(Node *node)
     if (src.kind == LONG_OTHER || src.kind == LONG_IMM || dst.kind == LONG_OTHER) {
       return false;
     }
-    if (long_ix_count2(&src, &dst) > 1) {
+    if (!can_mem_x2(&src, &dst)) {
       return false;
     }
 
@@ -699,7 +726,7 @@ bool gen_long_assign(Node *node)
   if (lhs.kind == LONG_OTHER || rhs.kind == LONG_OTHER || dst.kind == LONG_OTHER) {
     return false;
   }
-  if (long_ix_count3(&lhs, &rhs, &dst) > 1) {
+  if (!can_mem_x3(&lhs, &rhs, &dst)) {
     return false;
   }
 
@@ -738,7 +765,7 @@ bool gen_long_opeq(Node *node)
   if (lhs.kind == LONG_OTHER) {
     return false;
   }
-  if (rhs.kind == LONG_OTHER || long_ix_count2(&lhs, &rhs) > 1) {
+  if (!can_mem_x2(&lhs, &rhs)) {
     gen_expr(node->rhs);
     rhs = long_acc;
   }
