@@ -1068,6 +1068,7 @@ void gen_jsr_shift(NodeKind kind, Type *ty)
 }
 
 
+// Preserves @long.
 static bool gen_base_sub(Node *base, int *off, char *opb, char *opa, bool test)
 {
   if (base->kind == ND_ADDR) {
@@ -1113,6 +1114,7 @@ static bool can_base(Node *base, char *opb, char *opa)
   return gen_base_sub(base, &off, opb, opa, true);
 }
 
+// Preserves @long.
 static bool gen_base(Node *base, int *off, char *opb, char *opa)
 {
   return gen_base_sub(base, off, opb, opa, false);
@@ -1243,6 +1245,7 @@ bool find_local_addr(Node *node, int *offset)
   return false;
 }
 
+// Preserves none.
 static int gen_base_off(Node *base, Node *index, int off)
 {
   if (index == NULL) {
@@ -1282,6 +1285,7 @@ static int gen_base_off(Node *base, Node *index, int off)
 }
 
 
+// Preserves none.
 static int gen_addr_off(Node *node)
 {
   switch (node->kind) {
@@ -1350,6 +1354,7 @@ static int gen_addr_off(Node *node)
 }
 
 
+// Preserves none.
 void gen_addr(Node *node)
 {
   int off = gen_addr_off(node);
@@ -1368,6 +1373,7 @@ static MemOperand *gen_addr_to_ix(Node *node);
 
 #define TRUE_MEM ((MemOperand *)1)
 
+// Preserves D, X and @long.
 static MemOperand *gen_addr_ext_sub(Node *node, bool test)
 {
   int64_t off = 0;
@@ -1411,6 +1417,7 @@ static MemOperand *gen_addr_ext_sub(Node *node, bool test)
 // (!= ty_int (ND_CAST TY_PTR(10):u (ND_VAR TY_ARRAY(12) arr global)) (ND_CAST TY_PTR(10):u (ND_VAR TY_PTR(10) _L_5 global)))
 // (!= ty_int (ND_CAST TY_PTR(10):u (+ TY_ARRAY(12) (ND_VAR TY_ARRAY(12) arr global) 0)) (ND_CAST TY_PTR(10):u (ND_VAR TY_PTR(10) _L_5 global)))
 // (!= ty_int (ND_CAST TY_PTR(10):u (+ TY_ARRAY(12) (ND_VAR TY_ARRAY(12) arr global) 100)) (ND_CAST TY_PTR(10):u (ND_VAR TY_PTR(10) _L_5 global)))
+// Preserves D, X and @long.
 static MemOperand *gen_addr_imm_sub(Node *node, bool test)
 {
   int64_t off = 0;
@@ -1530,6 +1537,7 @@ void gen_shr_mem(const MemOperand *mem, Type *ty, int val)
   IX_invalidate_mem(mem);
 }
 
+// Preserves D and @long.
 static bool gen_expr_x_sub(Node *node,bool test)
 {
   Node *lhs = node->lhs;
@@ -1772,6 +1780,7 @@ static bool gen_expr_x_sub(Node *node,bool test)
   error_tok(node->tok, "invalid expression at %s node->kind %d",__func__,node->kind);
 }
 
+// Preserves D and @long.
 void gen_expr_x(Node *node)
 {
   if (!gen_expr_x_sub(node,false)) {
@@ -1779,6 +1788,7 @@ void gen_expr_x(Node *node)
   }
 }
 
+// Preserves none.
 static void gen_expr_to_x(Node *node)
 {
   switch (node->kind) {
@@ -1816,6 +1826,7 @@ static void gen_expr_to_x(Node *node)
   tfr_dx();
 }
 
+// Preserves D and @long.
 static MemOperand *gen_base_x_off_sub(Node *base, int off, bool test)
 {
   if (off < 0) {
@@ -1873,11 +1884,13 @@ static bool test_base_x_off(Node *base, int off)
   return gen_base_x_off_sub(base, off, true) != NULL;
 }
 
+// Preserves D and @long.
 static MemOperand *gen_base_x_off(Node *base, int off)
 {
   return gen_base_x_off_sub(base, off, false);
 }
 
+// Preserves D and @long.
 static MemOperand *gen_expr_x_off_sub(Node *node,bool test)
 {
   int64_t off = 0;
@@ -1901,6 +1914,7 @@ static MemOperand *gen_expr_x_off_sub(Node *node,bool test)
   return mem;
 }
 
+// Preserves D and @long.
 int gen_expr_x_off(Node *node)
 {
   return gen_expr_x_off_sub(node,false)->off;
@@ -1916,7 +1930,8 @@ bool test_expr_x(Node *node)
   return  gen_expr_x_sub(node,true);
 }
 
-// Generate a value in D (B for 8-bit values) without changing X.
+// Generate a value in D (B for 8-bit values).
+// Preserves X and @long.
 static bool gen_expr_d_sub(Node *node, bool test)
 {
   if (!is_int8(node->ty) && !is_int16_or_ptr(node->ty)) {
@@ -2069,6 +2084,7 @@ bool test_expr_d(Node *node)
   return gen_expr_d_sub(node,true);
 }
 
+// Preserves X and @long.
 void gen_expr_d(Node *node)
 {
   if (!gen_expr_d_sub(node,false)) {
@@ -2077,6 +2093,7 @@ void gen_expr_d(Node *node)
 }
 
 
+// Preserves D and @long.
 static MemOperand *gen_addr_ix_sub(Node *node,bool test)
 {
 //Node *rhs = node->rhs;
@@ -2119,6 +2136,7 @@ static MemOperand *gen_addr_ix_sub(Node *node,bool test)
   error_tok(node->tok, "not an lvalue at gen_addr_ix, node->kind %d",node->kind);
 }
 
+// Preserves D, X and @long.
 MemOperand *gen_addr_ext(Node *node)
 {
   return gen_addr_ext_sub(node, false);
@@ -2129,6 +2147,7 @@ bool test_addr_ext(Node *node)
   return gen_addr_ext_sub(node, true) != NULL;
 }
 
+// Preserves D, X and @long.
 MemOperand *gen_addr_imm(Node *node)
 {
   return gen_addr_imm_sub(node, false);
@@ -2139,6 +2158,7 @@ bool test_addr_imm(Node *node)
   return gen_addr_imm_sub(node, true) != NULL;
 }
 
+// Preserves D and @long.
 MemOperand *gen_addr_ix(Node *node)
 {
   return gen_addr_ix_sub(node,false);
@@ -2149,6 +2169,7 @@ bool test_addr_ix(Node *node)
   return gen_addr_ix_sub(node,true) != NULL;
 }
 
+// Preserves D and @long.
 MemOperand *gen_addr_ext_ix(Node *node)
 {
   if (test_addr_ext(node)) {
@@ -2279,6 +2300,7 @@ void op_store_mem(const MemOperand *mem, Type *ty, char *opb, char *opa)
   IX_invalidate_mem(mem);
 }
 
+// Preserves none.
 static MemOperand *gen_addr_to_ix(Node *node)
 {
   if (test_addr_ix(node)) {
@@ -2311,6 +2333,7 @@ static MemOperand *gen_addr_to_ix(Node *node)
   return mem;
 }
 
+// Preserves none.
 MemOperand *gen_addr_to_ext_ix(Node *node)
 {
   if (test_addr_ext(node)) {
@@ -2319,6 +2342,7 @@ MemOperand *gen_addr_to_ext_ix(Node *node)
   return gen_addr_to_ix(node);
 }
 
+// Preserves none.
 void gen_addr_to_x(Node *node)
 {
   switch (node->kind) {
@@ -4819,6 +4843,7 @@ copy:
 }
 
 // Generate code for a given node.
+// Preserves none.
 void gen_expr(Node *node)
 {
   Node *lhs = node->lhs;
