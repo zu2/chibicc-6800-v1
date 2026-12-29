@@ -320,13 +320,28 @@ static const uint32_t cv[] = {
   0x3ffeaab7UL, 0x3fffaaabUL, 0x3fffeaabUL, 0x3ffffaabUL, 0x3ffffeabUL, 0x3fffffabUL,
   0x3fffffebUL, 0x3ffffffbUL, 0x3fffffffUL, 0x40000000UL, 0x40000000UL
 };
-static const uint32_t eg[] = {
-  0x0d47a1c8UL, 0x1a8f4390UL, 0x0bb482ecUL, 0x0668a340UL, 0x04af79f5UL, 0x015594f6UL,
-  0x00aab47eUL, 0x00555a50UL, 0x002ab2caUL, 0x00156559UL, 0x000acaabUL, 0x00059555UL,
-  0x00032aabUL, 0x00025555UL, 0x0000aaabUL, 0x00005555UL, 0x00002aabUL, 0x00001555UL,
-  0x00000aabUL, 0x00000555UL, 0x000002abUL, 0x00000155UL, 0x000000abUL, 0x00000055UL,
-  0x0000002bUL, 0x00000015UL, 0x0000000bUL, 0x00000005UL, 0x00000003UL, 0x00000001UL,
-  0x00000001UL
+// Hyperbolic rotation angles, rounded to Q29.
+static const uint32_t en[] = {
+  0x00000000UL, 0x2327d4f6UL, 0x20b15df5UL, 0x202b1239UL, 0x200ab116UL, 0x2002ab11UL,
+  0x2000aab1UL, 0x20002aabUL, 0x20000aaaUL, 0x200002aaUL, 0x200000aaUL, 0x2000002aUL,
+  0x2000000aUL, 0x20000002UL, 0x20000000UL, 0x20000000UL, 0x20000000UL
+};
+static const uint32_t e2[] = {
+  0x00000000UL, 0x32b80347UL, 0x2f2a71beUL, 0x2e68b244UL, 0x2e39fb92UL, 0x2e2e6840UL,
+  0x2e2b850cUL, 0x2e2acc59UL, 0x2e2a9e2eUL, 0x2e2a92a3UL, 0x2e2a8fc0UL, 0x2e2a8f08UL,
+  0x2e2a8edaUL, 0x2e2a8eceUL, 0x2e2a8eccUL, 0x2e2a8ecaUL, 0x2e2a8ecaUL
+};
+static const uint32_t e10[] = {
+  0x00000000UL, 0x0f4493cbUL, 0x0e32c519UL, 0x0df8722bUL, 0x0dea623eUL, 0x0de6e632UL,
+  0x0de607acUL, 0x0de5d012UL, 0x0de5c22cUL, 0x0de5beb3UL, 0x0de5bdd5UL, 0x0de5bd9dUL,
+  0x0de5bd8fUL, 0x0de5bd8cUL, 0x0de5bd8bUL, 0x0de5bd8bUL, 0x0de5bd8aUL
+};
+
+// Difference-coordinate gain, indexed by starting stage.
+static const uint32_t hg[] = {
+  0xd47a1c8UL, 0x351e8720UL, 0x2ed20bb2UL, 0x33451a03UL, 0x4af79f50UL, 0x2ab29ec3UL,
+  0x2aad1f69UL, 0x2aad27d9UL, 0x2ab2c9faUL, 0x2acab283UL, 0x2b2aaca5UL, 0x2caaab2eUL,
+  0x32aaaad1UL, 0x4aaaaabeUL, 0x2aaaaaadUL, 0x2aaaaaabUL, 0x2aaaaaabUL
 };
 #define NORM_GAIN 0x3500901fUL
 
@@ -335,22 +350,23 @@ static const uint32_t eg[] = {
 #define L10_2_HI 0x1.344000p-2f
 #define L10_2_LO 0x1.3509f8p-18f
 
-// exp(r * ln(base)) - 1 and exp(-r * ln(base)) - 1,
-// both scaled by 2^k, k chosen from r.
-// Shared rotation direction for both coordinates.
-static int32_t ep, em;
-static int ek;
+// Hyperbolic rotation in difference coordinates, both Q30.
+// a = r*ln(base), s = sinh(a)*2^k, d = (cosh(a)-1)*2^(2*k).
+// Scale d by 2^-k on return, so both results have the same exponent.
+static int32_t hs, hd;
+static int hk;
 
-static void exp_pair(float r, const uint32_t *table)
+static void rotate_hyperbolic(float r, const uint32_t *table)
 {
-  static int32_t u, v, z, step, t;
+  static int32_t ds, t;
+  static uint32_t z;
   int i, j, rep, k;
   if (r == 0.0f) {
-    ep = em = ek = 0;
+    hs = hd = hk = 0;
     return;
   }
   k = -ilogbf(r)-1;
-  if (table == h10) {
+  if (table == e10) {
     k -= 2;
   }
   if (k < 0) {
@@ -359,30 +375,30 @@ static void exp_pair(float r, const uint32_t *table)
   if (k > 30) {
     k = 30;
   }
-  u = v = eg[k];
+  hd = hg[k < 16 ? k : 16];
+  hs = 0;
   i = k ? k : 1;
-  z = (int32_t)ldexpf(r, 29+i);
+  z = (uint32_t)(int32_t)ldexpf(r, 29+i);
   for (; i <= k+30; ++i) {
     j = i-k;
-    step = ONE >> j;
-    t = rshift(table[i < 16 ? i : 16], table==h10?2:1);
+    t = table[i < 16 ? i : 16];
     rep = (i == 4 || i == 13 || i == 40) ? 2 : 1;
     do {
-      if (z >= 0) {
-        u += step + rshift(u, i);
-        v -= step + rshift(v, i);
+      ds = (ONE >> j) + rshift(hd, i+k);
+      if ((int32_t)z >= 0) {
+        hd += rshift(hs, j);
+        hs += ds;
         z -= t;
       } else {
-        u -= step + rshift(u, i);
-        v += step + rshift(v, i);
+        hd -= rshift(hs, j);
+        hs -= ds;
         z += t;
       }
     } while (--rep);
-    z = (int32_t)((uint32_t)z << 1);
+    z <<= 1;
   }
-  ep = u;
-  em = v;
-  ek = k;
+  hd = rshift(hd, k);
+  hk = k;
 }
 
 // x = n * ln(2) + r.
@@ -409,8 +425,8 @@ float expf(float x)
   if (fabsf(x) < 0x1p-26f) {
     return 1.0f;
   }
-  exp_pair(reduce_exp(x, &n), hn);
-  return ldexpf((float)(ONE+rshift(ep, ek)), n-30);
+  rotate_hyperbolic(reduce_exp(x, &n), en);
+  return ldexpf((float)(ONE+rshift(hs+hd, hk)), n-30);
 }
 
 float exp2f(float x)
@@ -429,8 +445,8 @@ float exp2f(float x)
     return 1.0f;
   }
   n = (int)(x+copysignf(0.5f, x));
-  exp_pair(x-(float)n, h2);
-  return ldexpf((float)(ONE+rshift(ep, ek)), n-30);
+  rotate_hyperbolic(x-(float)n, e2);
+  return ldexpf((float)(ONE+rshift(hs+hd, hk)), n-30);
 }
 
 float exp10f(float x)
@@ -451,8 +467,8 @@ float exp10f(float x)
   }
   n = (int)(x*0x1.a934f0p+1f+copysignf(0.5f, x));
   fn = (float)n;
-  exp_pair((x-fn*L10_2_HI)-fn*L10_2_LO, h10);
-  return ldexpf((float)(ONE+rshift(ep, ek)), n-30);
+  rotate_hyperbolic((x-fn*L10_2_HI)-fn*L10_2_LO, e10);
+  return ldexpf((float)(ONE+rshift(hs+hd, hk)), n-30);
 }
 
 float expm1f(float x)
@@ -471,11 +487,11 @@ float expm1f(float x)
   if (fabsf(x) < 0x1p-25f) {
     return x;
   }
-  exp_pair(reduce_exp(x, &n), hn);
+  rotate_hyperbolic(reduce_exp(x, &n), en);
   if (!n) {
-    return ldexpf((float)ep, -ek-30);
+    return ldexpf((float)(hs+hd), -hk-30);
   }
-  p = ONE+rshift(ep, ek);
+  p = ONE+rshift(hs+hd, hk);
   if (n >= 31) {
     return ldexpf((float)p, n-30);
   }
@@ -490,17 +506,16 @@ static void hyperbola(float a)
 {
   int n;
   uint32_t p, q;
-  exp_pair(reduce_exp(a, &n), hn);
+  rotate_hyperbolic(reduce_exp(a, &n), en);
   if (!n) {
-    // u-v can require 32 unsigned bits; halve before storing signed.
-    result.s = ((uint32_t)ep-(uint32_t)em)>>1;
-    result.c = ONE+rshift(ep+em, ek+1);
-    result.es = -ek-30;
+    result.s = hs;
+    result.c = ONE+rshift(hd, hk);
+    result.es = -hk-30;
     result.ec = -30;
     return;
   }
-  p = ONE+rshift(ep, ek);
-  q = rshift(ONE+rshift(em, ek), 2*n);
+  p = ONE+rshift(hs+hd, hk);
+  q = rshift(ONE+rshift(hd-hs, hk), 2*n);
   result.s = p-q;
   result.c = p+q;
   result.es = result.ec = n-31;
@@ -592,24 +607,23 @@ static uint32_t vector(int32_t x, int32_t y, int k, const uint32_t *table)
   i=k>1?k-1:1;
   for (; i<=k+30; ++i) {
     j=i-k;
-    dx=rshift(y, i+k);
-    dy=j<0?x+x:rshift(x, j);
     t=table[i<16?i:16];
     t=j<0?t+t:(uint32_t)rshift(t, j);
     rep=table!=cv && (i==4||i==13||i==40||i==121||i==364)?2:1;
     do {
+      dx=rshift(y, i+k);
+      dy=j<0?x+x:rshift(x, j);
+      if (table!=cv) {
+        dx=-dx;
+      }
       if (y>=0) {
-        x += table==cv?dx:-dx;
+        x += dx;
         y -= dy;
         z += t;
       } else {
-        x -= table==cv?dx:-dx;
+        x -= dx;
         y += dy;
         z -= t;
-      }
-      if (rep>1) {
-        dx=rshift(y, i+k);
-        dy=j<0?x+x:rshift(x, j);
       }
     } while (--rep);
   }
