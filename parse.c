@@ -275,6 +275,10 @@ static Obj *new_lvar(char *name, Type *ty) {
   return var;
 }
 
+Obj *new_anon_lvar(Type *ty) {
+  return new_lvar("", ty);
+}
+
 static Obj *new_gvar(char *name, Type *ty) {
   Obj *var = new_var(name, ty);
   var->next = globals;

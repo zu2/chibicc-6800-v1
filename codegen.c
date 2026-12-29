@@ -4606,15 +4606,10 @@ static void opeq(Node *node)
 
 static int gen_memfill(Node *dst, int value, bool test)
 {
-  int size = dst->var->ty->size;
-  int off = dst->var->offset;
+  int size = dst->ty->size;
   if (!size) return 0;
-  if (!test) {
-    println("; memfill %s size=%d, offset=%d, value=%d",
-            dst->var->name ? dst->var->name : "(noname)", size, off, value);
-  }
 
-  if (!dst->var->is_local) {
+  if (test_addr_ext(dst)) {
     if (test) return 9 + (value != 0);
     MemOperand *mem = gen_addr_ext(dst);
     MemOperand imm = {.kind = MEM_IMM, .base = mem->base, .off = mem->off};
@@ -4628,12 +4623,18 @@ static int gen_memfill(Node *dst, int value, bool test)
     cpx_mem(&imm);
     println("\tbne L_memzero_%d", c);
     IX_invalidate();
-  } else if (size <= 6 && size + off < 256) {
+  } else if (size <= 6) {
     if (test) return 1 + (value != 0) + 2 * size;
-    MemOperand *mem = gen_addr_to_ext_ix(dst);
+    MemOperand *mem = gen_addr_to_ix(dst);
+    int off = mem->off;
+    if (off + size > 256) {
+      ldab_i(off);
+      abx();
+      off = 0;
+    }
     ldab_i(value);
     for (int i = 0; i < size; i++) {
-      println("\tstab %lld,x", (long long)(mem->off+i));
+      println("\tstab %lld,x", (long long)(off+i));
     }
   } else if (size / 2 > 255) {
     if (test) return 16;
@@ -4647,7 +4648,7 @@ static int gen_memfill(Node *dst, int value, bool test)
     remove_args(4);
   } else {
     if (test) return 12 + (value != 0) + 2 * (size & 1);
-    MemOperand *mem = gen_addr_to_ext_ix(dst);
+    MemOperand *mem = gen_addr_to_ix(dst);
     ldaa_i(value);
     if (size >= 2) {
       ldab_i(size / 2);
@@ -4671,7 +4672,7 @@ static int gen_memfill(Node *dst, int value, bool test)
 static int gen_bulk_stores(Node *dst, const unsigned char *data,
                            const int *count, bool fill, int value, bool test)
 {
-  int end = dst->var->ty->size;
+  int end = dst->ty->size;
   if (fill) {
     while (end && data[end-1] == value) {
       end--;
@@ -4698,7 +4699,7 @@ static int gen_bulk_stores(Node *dst, const unsigned char *data,
     }
   }
 
-  cost += 2 * (dst->var->ty->size - (fill ? count[value] : 0))
+  cost += 2 * (dst->ty->size - (fill ? count[value] : 0))
         + (fill ? 2 : 0);
   int prev = -1;
   for (int c = 0; c < 256; c++) {
@@ -4729,7 +4730,7 @@ static int gen_bulk_stores(Node *dst, const unsigned char *data,
 
 static int gen_bulkcopy(Node *dst, Obj *literal, bool test)
 {
-  int size = dst->var->ty->size;
+  int size = dst->ty->size;
   if (test) return 16 + (literal->is_definition ? 0 : size);
   literal->is_definition = true;
   Node src = {
@@ -4751,17 +4752,14 @@ static void gen_bulkinit(Node *node)
 {
   Obj *literal = node->bulk_data;
   const unsigned char *data = literal->init_data;
-  Node dst = {
-    .kind = ND_VAR, .var = node->var,
-    .ty = node->var->ty, .tok = node->tok,
-  };
+  Node *dst = node->lhs;
 
   if (!opt_foptimize || opt('O','0') || literal->rel) {
     goto copy;
   }
 
   int count[256] = {};
-  for (int i = 0; i < dst.ty->size; i++) {
+  for (int i = 0; i < dst->ty->size; i++) {
     count[data[i]]++;
   }
   int value = 0;
@@ -4772,21 +4770,21 @@ static void gen_bulkinit(Node *node)
   }
 
   // Approximate size, excluding destination address generation.
-  int direct = gen_bulk_stores(&dst, data, count, false, 0, true);
-  int fill = gen_bulk_stores(&dst, data, count, true, value, true);
-  int copy = gen_bulkcopy(&dst, literal, true);
+  int direct = gen_bulk_stores(dst, data, count, false, 0, true);
+  int fill = gen_bulk_stores(dst, data, count, true, value, true);
+  int copy = gen_bulkcopy(dst, literal, true);
   int limit = copy + (opt('O','s') ? 0 : opt('O','2') ? 32 : 16);
 
   if (direct <= limit && (!opt('O','s') || direct <= fill)) {
-    gen_bulk_stores(&dst, data, count, false, 0, false);
+    gen_bulk_stores(dst, data, count, false, 0, false);
     return;
   }
   if (fill <= limit) {
-    gen_bulk_stores(&dst, data, count, true, value, false);
+    gen_bulk_stores(dst, data, count, true, value, false);
     return;
   }
 copy:
-  gen_bulkcopy(&dst, literal, false);
+  gen_bulkcopy(dst, literal, false);
 }
 
 // Generate code for a given node.

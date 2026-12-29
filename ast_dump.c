@@ -351,7 +351,9 @@ static void ast_dump(Node *node)
     return;
 //46   ND_MEMZERO,   // Zero-clear a stack variable
   case ND_MEMZERO:
-    printout("(ND_MEMZERO %s %d)",node->lhs->var->name,node->lhs->var->ty->size);
+    printout("(ND_MEMZERO ");
+    ast_dump(node->lhs);
+    printout(" %d)",node->lhs->ty->size);
     return;
   case ND_ASM:
     printout("(ND_ASM \"%s\")\n; ",node->asm_str);
@@ -399,17 +401,9 @@ static void ast_dump(Node *node)
     ast_dump_binary_ty(node,">>=");
     return;
   case ND_BULKINIT:
-    printout("(ND_BULKINIT %s ",node->var->name);
-    printout("%s ",type_str(node->var->ty));
-    if (!node->var->is_local) {
-      printout("global ");
-    }
-    if (node->var->is_static) {
-      printout("static ");
-    }
-    if (node->var->is_local) {
-      printout("+%d ",node->var->offset);
-    }
+    printout("(ND_BULKINIT ");
+    ast_dump(node->lhs);
+    printout(" ");
     printout("%s ", node->bulk_data->name);
     printout("%d) ",node->ty->size);
     return;
