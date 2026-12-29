@@ -17,10 +17,11 @@
 
 float log1pf(float x)
 {
-  if (isnan(x)) {
+  // |x| < 0x1.6ap-24: log1p(x) rounds to x.
+  if ((*(unsigned int *)&x & 0x7fffu) < 0x33b5u) {
     return x;
   }
-  if (x == 0.0f) {
+  if (isnan(x)) {
     return x;
   }
   if (x < -1.0f) {
@@ -33,31 +34,30 @@ float log1pf(float x)
     return INFINITY;
   }
 
-  float u = 1.0f + x;
-
-  // c is the exact rounding error of u, and stays inside the final rounding
-  float c = (x > 1.0f) ? (1.0f - (u - x)) : (x - (u - 1.0f));
-  c /= u;
-
   int e;
-  float m = frexpf(u, &e);
+  float f;
 
-  // Precise range reduction: [0.75, 1.5)
-  if (m < 0.75f) {
-    m *= 2.0f;
-    e--;
+  // Ng range reduction: f = (1+x)*2^(-e) - 1
+  if (x >= -0.25f && x < 0.5f) {
+    e = 0;
+    f = x;
+  } else {
+    float m = frexpf(1.0f + x, &e);
+    if (m < 0.75f) {
+      e--;
+    }
+    f = ldexpf(x, -e) + (ldexpf(1.0f, -e) - 1.0f);
   }
 
-  float f = m - 1.0f;
   float s = f / (2.0f + f);
   float z = s * s;
   float hfsq = 0.5f * f * f;
   float R = z * (L0 + z * (L1 + z * (L2 + z * L3)));
 
   if (e == 0) {
-    return f - (hfsq - (s * (hfsq + R) + c));
+    return f - (hfsq - s * (hfsq + R));
   }
 
   float e_f = (float)e;
-  return e_f * LN2_HI - ((hfsq - (s * (hfsq + R) + (e_f * LN2_LO + c))) - f);
+  return e_f * LN2_HI - ((hfsq - (s * (hfsq + R) + e_f * LN2_LO)) - f);
 }
