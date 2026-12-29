@@ -46,7 +46,7 @@ coldx:	.ds	4
 cptr:	.ds	2
 ck:	.ds	1
 ci:	.ds	1
-ccos:	.ds	1
+ccos:	.ds	1	; 0: sin, 1: cos, -1: half-angle cos
 csign:	.ds	1
 
 chyper:	.ds	1
@@ -88,9 +88,14 @@ ___cordic_cos:
 	anda	#$7f
 	cmpa	#$39
 	bcs	cos_small
-	jne	init
+	bne	cos_nonzero
 	tst	@long+1
-	jmi	init
+	bpl	cos_small
+cos_nonzero:
+	cmpa	#$3e
+	jcc	init
+	neg	ccos
+	bra	init
 cos_small:
 	ldx	#$3f80
 	stx	@long
@@ -148,6 +153,9 @@ init:
 	jsr	unpack_exp
 	tst	ccos
 	beq	init_sin
+	bpl	init_cos
+	inc	ck			; half-angle
+init_cos:
 	clr	csign
 init_sin:
 
@@ -212,6 +220,7 @@ rotation_pack:
 circle_single:
 	ldab	#128
 	tst	ccos
+	bmi	cos_half_pack
 	bne	cos_pack
 	subb	ck
 	ldx	#cx
@@ -260,6 +269,23 @@ pack_low:
 	stab	@long
 	ldx	1,x
 	stx	@long+2
+	rts
+
+; cos(r) = 1 - 2*sin(r/2)^2, 2^-12 <= |r| < 2^-3
+; cx = sin(r/2) * 2^(30+ck), result bits = 0x3f800000 - d
+cos_half_pack:
+	jsr	square_cx_q30
+	ldaa	ck
+	asla
+	adda	#5
+	jsr	round32			; d = round(2*sin(r/2)^2 * 2^24)
+	jsr	__neg32
+	ldab	@long+1
+	addb	#$80
+	stab	@long+1
+	ldaa	@long
+	adca	#$3f
+	staa	@long
 	rts
 
 unpack_exp:
@@ -717,6 +743,7 @@ square_q30:
 	stx	cx
 	ldx	@long+2
 	stx	cx+2
+square_cx_q30:
 	ldaa	cx
 	ldab	cx+1
 	pshb
