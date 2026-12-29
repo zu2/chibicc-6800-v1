@@ -8,21 +8,16 @@ OBJ =	__float.o __floatlib.o __floatconst.o \
 	__fmaxf.o __fmodf.o __modff.o __isintf.o \
 	__ilogbf.o __frexpf.o __ldexpf.o \
 	__sqrtf.o \
-	sincosf.o \
-	atanf.o atan2f.o asincosf.o \
-	explogf.o powf.o \
+	cordic.o powf.o \
 	__copysignf.o __nearbyintf.o __nextafterf.o \
 	__fracmask.o __get_lexp_sign.o \
-	__polyf.o __cordic.o \
-	__rem_pio2f.o
+	__polyf.o
 
 .s.o:
 	as6800 $<
 
 .c.o:
 	../chibicc -O2 -B../ -I../include -c $<
-
-sincosf.o atanf.o atan2f.o asincosf.o explogf.o: cordic.h
 
 libm.a: $(OBJ)
 	rm -f libm.a
