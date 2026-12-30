@@ -407,7 +407,7 @@ static void rotate_hyperbolic(float r, const uint32_t *table)
 static float reduce_exp(float x, int *n)
 {
   static float fn;
-  *n = (int)(x*M_LOG2E+copysignf(0.5f, x));
+  *n = (int)roundf(x*M_LOG2E);
   fn = (float)*n;
   return (x - fn*LN2_HI) - fn*LN2_LO;
 }
@@ -446,7 +446,7 @@ float exp2f(float x)
   if (fabsf(x) < 0x1p-26f) {
     return 1.0f;
   }
-  n = (int)(x+copysignf(0.5f, x));
+  n = (int)roundf(x);
   rotate_hyperbolic(x-(float)n, e2);
   return ldexpf((float)(ONE+rshift(hs+hd, hk)), n-30);
 }
@@ -467,7 +467,7 @@ float exp10f(float x)
   if (fabsf(x) < 0x1p-27f) {
     return 1.0f;
   }
-  n = (int)(x*0x1.a934f0p+1f+copysignf(0.5f, x));
+  n = (int)roundf(x*0x1.a934f0p+1f);
   fn = (float)n;
   rotate_hyperbolic((x-fn*L10_2_HI)-fn*L10_2_LO, e10);
   return ldexpf((float)(ONE+rshift(hs+hd, hk)), n-30);
