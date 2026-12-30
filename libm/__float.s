@@ -127,6 +127,7 @@ __f32isNaN_1:				; Z=0, C=0 not NaN,Inf
 ;
 ;	0.0 == 0x0000 0000 or 0x8000 0000
 ;	Z = (x == 0.0)
+;	X unchanged
 ;
 __f32iszero:
 	ldab	@long

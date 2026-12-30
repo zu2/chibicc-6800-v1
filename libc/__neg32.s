@@ -8,7 +8,7 @@
 	.code
 ;
 ;	__neg32		negate 32bit long, break IX
-;	__neg32x	negate 32bit long (0-3,x)
+;	__neg32x	negate 32bit long (0-3,x), X unchanged
 ;
 _labs:
 	tst long

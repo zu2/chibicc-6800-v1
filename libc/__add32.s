@@ -8,7 +8,7 @@
 
 	.code
 ;
-;	__add32x	@long += (0-3,x)
+;	__add32x	@long += (0-3,x), X unchanged
 ;
 __add32bx:
 	clra

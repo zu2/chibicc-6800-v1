@@ -666,7 +666,7 @@ bool gen_long_assign(Node *node)
     if (node->retval_unused && is_same_var(node->lhs, expr->lhs)) {
       gen_addr_to_x(node->lhs);
       println("\tjsr __neg32x");
-      IX_invalidate();
+      // IX_invalidate();
       return true;
     }
 

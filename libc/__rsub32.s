@@ -8,7 +8,7 @@
 	.code
 ;
 ;
-;	__rsub32x	@long = (0-3,x) - @long
+;	__rsub32x	@long = (0-3,x) - @long, X unchanged
 ;
 __rsub32bx:
 	clra
