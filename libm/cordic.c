@@ -1,7 +1,8 @@
 //
 // Circular and hyperbolic CORDIC
 // J. S. Walther, A Unified Algorithm for Elementary Functions (1971)
-// Non-reentrant, no additional zero page
+// Non-reentrant: static locals for speed
+// No additional zero page
 //
 #include <math.h>
 #include <stdint.h>
@@ -27,7 +28,7 @@ static const uint32_t cg[] = {
 // Round x / 2^n to nearest, ties to even.
 static int32_t rshift(int32_t x, unsigned int n)
 {
-  int32_t q;
+  static int32_t q;
   if (n == 0) {
     return x;
   }
@@ -46,7 +47,7 @@ static int32_t rshift(int32_t x, unsigned int n)
 static uint32_t ratio(uint32_t a, uint32_t b)
 {
   static uint32_t q;
-  unsigned char i;
+  static unsigned char i;
   q = 0;
   while (a >= b) {
     a -= b;
@@ -65,14 +66,13 @@ static uint32_t ratio(uint32_t a, uint32_t b)
 
 typedef struct {
   uint32_t m;
-  int e;
-  int n;
-  int negative;
+  signed char e;
+  unsigned char n, negative;
 } Angle;
 
 typedef struct {
   int32_t s, c;
-  int es, ec;
+  signed char es, ec;
 } Pair;
 
 static Angle angle;
@@ -80,7 +80,7 @@ static Pair result;
 
 static uint32_t mantissa(float x)
 {
-  union {float f; uint32_t u;} v;
+  static union {float f; uint32_t u;} v;
   v.f = x;
   return (v.u & 0x7fffffUL) | 0x800000UL;
 }
@@ -119,11 +119,12 @@ static const unsigned char two_over_pi[] = {
 static void reduce(float x)
 {
   static uint32_t hi, lo, m;
-  uint16_t p;
+  static uint16_t p;
   static union { unsigned char b[10]; uint32_t w[2]; } product;
-  unsigned char carry, digit;
+  static unsigned char carry, digit;
   static const unsigned char *t;
-  int i, j, ex, off;
+  static signed char i, ex;
+  static unsigned char j, off;
 
   ex = ilogbf(x);
   off = ex < 0 ? 0 : ex;
@@ -191,11 +192,11 @@ static const uint32_t ca[] = {
 
 // Circular rotation in difference coordinates, both Q30.
 // s = sin(r)*2^k, d = (1-cos(r))*2^(2*k), angle in pi/2 units.
-static void rotate(uint32_t m, int e)
+static void rotate(uint32_t m, signed char e)
 {
   static uint32_t z, s, d, theta;
   static int32_t ds, dd;
-  int k, j, i;
+  static unsigned char k, j, i;
 
   k = -e;
   d = cg[k < 16 ? k : 16];
@@ -234,8 +235,10 @@ static void circle(float x)
     result.s = -result.s;
   }
   if (angle.n & 1) {
-    int32_t v = result.s;
-    int e = result.es;
+    static int32_t v;
+    static signed char e;
+    v = result.s;
+    e = result.es;
     result.s = result.c;
     result.c = -v;
     result.es = result.ec;
@@ -249,6 +252,7 @@ static void circle(float x)
 
 float sinf(float x)
 {
+  static float y;
   if (isnan(x)) {
     return x;
   }
@@ -259,7 +263,7 @@ float sinf(float x)
     return x;
   }
   circle(fabsf(x));
-  float y = ldexpf((float)result.s, result.es);
+  y = ldexpf((float)result.s, result.es);
   return signbit(x) ? -y : y;
 }
 
@@ -280,8 +284,8 @@ float cosf(float x)
 
 float tanf(float x)
 {
-  uint32_t s, c;
-  float y;
+  static uint32_t s, c;
+  static float y;
   if (isnan(x)) {
     return x;
   }
@@ -353,13 +357,14 @@ static const uint32_t hg[] = {
 // a = r*ln(base), s = sinh(a)*2^k, d = (cosh(a)-1)*2^(2*k).
 // Scale d by 2^-k on return, so both results have the same exponent.
 static int32_t hs, hd;
-static int hk;
+static unsigned char hk;
 
 static void rotate_hyperbolic(float r, const uint32_t *table)
 {
   static int32_t ds, t;
   static uint32_t z;
-  int i, j, rep, k;
+  static unsigned char i, j, rep;
+  static signed char k;
   if (r == 0.0f) {
     hs = hd = hk = 0;
     return;
@@ -403,7 +408,7 @@ static void rotate_hyperbolic(float r, const uint32_t *table)
 // x = n * ln(2) + r.
 static float reduce_exp(float x, int *n)
 {
-  float fn;
+  static float fn;
   *n = (int)(x*M_LOG2E+copysignf(0.5f, x));
   fn = (float)*n;
   return (x - fn*LN2_HI) - fn*LN2_LO;
@@ -411,7 +416,7 @@ static float reduce_exp(float x, int *n)
 
 float expf(float x)
 {
-  int n;
+  static int n;
   if (isnan(x)) {
     return x;
   }
@@ -430,7 +435,7 @@ float expf(float x)
 
 float exp2f(float x)
 {
-  int n;
+  static int n;
   if (isnan(x)) {
     return x;
   }
@@ -450,8 +455,8 @@ float exp2f(float x)
 
 float exp10f(float x)
 {
-  int n;
-  float fn;
+  static int n;
+  static float fn;
   if (isnan(x)) {
     return x;
   }
@@ -472,8 +477,8 @@ float exp10f(float x)
 
 float expm1f(float x)
 {
-  int n;
-  uint32_t p;
+  static int n;
+  static uint32_t p;
   if (isnan(x)) {
     return x;
   }
@@ -503,8 +508,8 @@ float expm1f(float x)
 // Align exp(a) and exp(-a) before sum/difference.
 static void hyperbola(float a)
 {
-  int n;
-  uint32_t p, q;
+  static int n;
+  static uint32_t p, q;
   rotate_hyperbolic(reduce_exp(a, &n), en);
   if (!n) {
     result.s = hs;
@@ -522,7 +527,8 @@ static void hyperbola(float a)
 
 float sinhf(float x)
 {
-  float a = fabsf(x);
+  static float a;
+  a = fabsf(x);
   if (!isfinite(x)) {
     return x;
   }
@@ -538,7 +544,8 @@ float sinhf(float x)
 
 float coshf(float x)
 {
-  float a = fabsf(x);
+  static float a;
+  a = fabsf(x);
   if (isnan(x)) {
     return x;
   }
@@ -554,7 +561,8 @@ float coshf(float x)
 
 float tanhf(float x)
 {
-  float a = fabsf(x);
+  static float a;
+  a = fabsf(x);
   if (isnan(x)) {
     return x;
   }
@@ -575,7 +583,7 @@ typedef struct {
   int e;
 } Scaled;
 
-static void normalize(uint32_t m, int e, Scaled *s)
+static void normalize(uint32_t m, signed char e, Scaled *s)
 {
   if (!m) { s->m=0; s->e=0; return; }
   while (m >= ONE) { m = (m>>1)+(m&1); ++e; }
@@ -586,7 +594,7 @@ static void normalize(uint32_t m, int e, Scaled *s)
 
 static void coordinate(float x, Scaled *s)
 {
-  int e;
+  static int e;
   x = frexpf(x, &e);
   s->m=(uint32_t)ldexpf(x, 30);
   s->e=e;
@@ -600,7 +608,9 @@ static uint32_t vector(int32_t x, int32_t y, int k, const uint32_t *table)
 {
   static int32_t dx;
   static uint32_t z, t;
-  int i, j, rep;
+  static int i;
+  static signed char j;
+  static unsigned char rep;
   z=0;
   i=k>1?k-1:1;
   y=rshift(y, k+1-i);
@@ -634,10 +644,10 @@ static uint32_t vector(int32_t x, int32_t y, int k, const uint32_t *table)
 // log_base(1+d), |d| <= 0.5.  (2+d, d) without rounded float sum.
 static float log_mantissa(float d, const uint32_t *table)
 {
-  Scaled y;
-  int32_t x;
-  uint32_t z;
-  int k, ex;
+  static Scaled y;
+  static int32_t x;
+  static uint32_t z;
+  static unsigned char k, ex;
   if (d==0.0f) {
     return d;
   }
@@ -651,8 +661,8 @@ static float log_mantissa(float d, const uint32_t *table)
 
 static float logarithm(float x, const uint32_t *table)
 {
-  int e;
-  float f, m, l;
+  static int e;
+  static float f, m, l;
   if (isnan(x)) {
     return x;
   }
@@ -687,8 +697,8 @@ float log10f(float x) { return logarithm(x, h10); }
 
 float log1pf(float x)
 {
-  float m, f, t, z, l;
-  int e;
+  static float m, f, t, z, l;
+  static int e;
   if (isnan(x)||x==0.0f) {
     return x;
   }
@@ -727,10 +737,11 @@ float log1pf(float x)
 }
 
 // atan2(y, x): positive magnitudes, quadrant from negative_x.
-static float vector_angle(Scaled *x, Scaled *y, int negative_x)
+static float vector_angle(Scaled *x, Scaled *y, _Bool negative_x)
 {
-  int swapped, k;
-  uint32_t z, a;
+  static unsigned char swapped;
+  static int k;
+  static uint32_t z, a;
   if (!y->m) {
     return negative_x?M_PI:0.0f;
   }
@@ -759,8 +770,8 @@ static float vector_angle(Scaled *x, Scaled *y, int negative_x)
 
 float atan2f(float y, float x)
 {
-  Scaled a, b;
-  float r;
+  static Scaled a, b;
+  static float r;
   if (isnan(x)||isnan(y)) {
     return NAN;
   }
@@ -793,23 +804,28 @@ float atanf(float x)
 // Unit circle coordinates, without CORDIC gain.
 static void unit_coordinates(float a, Scaled *s, Scaled *c)
 {
+  static signed char k;
+  static uint32_t x, y;
+  static int32_t d;
+
   coordinate(a, s);
   coordinate(sqrtf((1.0f-a)*(1.0f+a)), c);
 
   // Align the 26-bit coordinates to the cosine exponent.
-  int k = (30-26) + c->e - s->e;
-  uint32_t x = k < 0 ? s->m << -k : rshift(s->m, k);
-  uint32_t y = c->m >> (30-26);
+  k = (30-26) + c->e - s->e;
+  x = k < 0 ? s->m << -k : rshift(s->m, k);
+  y = c->m >> (30-26);
   // 1-x^2-y^2: the scaled unit term vanishes modulo 2^32.
-  int32_t d = (int32_t)-(x*x + y*y);
+  d = (int32_t)-(x*x + y*y);
   // Newton correction in Q30: (d/(2*y)) * 2^(30-26).
   normalize(c->m + d/(int32_t)(y >> (30-26-1)), c->e, c);
 }
 
 float asinf(float x)
 {
-  Scaled a, b;
-  float t=fabsf(x);
+  static Scaled a, b;
+  static float t;
+  t = fabsf(x);
   if (isnan(x)) {
     return x;
   }
@@ -828,8 +844,9 @@ float asinf(float x)
 
 float acosf(float x)
 {
-  Scaled a, b;
-  float t=fabsf(x);
+  static Scaled a, b;
+  static float t;
+  t = fabsf(x);
   if (isnan(x)) {
     return x;
   }
