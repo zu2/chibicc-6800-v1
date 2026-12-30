@@ -11,7 +11,7 @@ __or32bx:               ; or 32bit from b,x
         clra
 __or32dx:		; or 32bit from d,x
 	jsr  __adx
-__or32x:
+__or32x:			; X unchanged
         ldab    3,x
 	orab	@long+3
 	stab	@long+3

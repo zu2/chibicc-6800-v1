@@ -627,7 +627,7 @@ static bool gen_jump_if_false_float(Node *node, char *if_false)
       gen_expr(node->lhs);
       if ((node->kind == ND_EQ || node->kind == ND_NE) && fval == 0.0) {
         println("\tjsr __f32iszero");	// ±0.0: Z=1, others: Z=0
-        IX_invalidate();
+        // IX_invalidate();
         if (node->kind == ND_EQ) {
           println("\tjne %s", if_false);
         } else {
@@ -1502,7 +1502,7 @@ static bool gen_jump_if_true_float(Node *node, char *if_true)
       gen_expr(node->lhs);
       if ((node->kind == ND_EQ || node->kind == ND_NE) && fval == 0.0) {
         println("\tjsr __f32iszero");	// ±0.0: Z=1, NaN and others: Z=0
-        IX_invalidate();
+        // IX_invalidate();
         if (node->kind == ND_EQ) {
           println("\tjeq %s", if_true);
         } else {

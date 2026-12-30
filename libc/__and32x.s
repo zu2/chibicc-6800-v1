@@ -13,7 +13,7 @@ __and32bx:              ; and 32bit from b,x
         clra
 __and32dx:		; and 32bit from d,x
 	jsr  __adx
-__and32x:
+__and32x:			; X unchanged
 	ldab    3,x
 	andb	@long+3
 	stab	@long+3
