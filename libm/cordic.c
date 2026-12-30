@@ -38,8 +38,9 @@ static int32_t rshift(int32_t x, unsigned int n)
 
   // Guard bit and sticky bits: ties to even.
   q = x >> (n - 1);
-  if ((q & 1) && ((q & 2) || ((uint32_t)q << (n - 1)) != (uint32_t)x))
+  if ((q & 1) && ((q & 2) || ((uint32_t)q << (n - 1)) != (uint32_t)x)) {
     return (q >> 1) + 1;
+  }
   return q >> 1;
 }
 
@@ -80,7 +81,10 @@ static Pair result;
 
 static uint32_t mantissa(float x)
 {
-  static union {float f; uint32_t u;} v;
+  static union {
+    float f;
+    uint32_t u;
+  } v;
   v.f = x;
   return (v.u & 0x7fffffUL) | 0x800000UL;
 }
@@ -120,7 +124,10 @@ static void reduce(float x)
 {
   static uint32_t hi, lo, m;
   static uint16_t p;
-  static union { unsigned char b[10]; uint32_t w[2]; } product;
+  static union {
+    unsigned char b[10];
+    uint32_t w[2];
+  } product;
   static unsigned char carry, digit;
   static signed char i, ex;
   static unsigned char j, off, window;
@@ -130,7 +137,9 @@ static void reduce(float x)
   m = mantissa(x);
   // Schoolbook multiplication in base 256.
   // 255*255 + 255 + 255 fits in uint16_t.
-  for (i = 0; i < 10; i++) product.b[i] = 0;
+  for (i = 0; i < 10; i++) {
+    product.b[i] = 0;
+  }
   for (j = 0; j < 3; j++) {
     digit = m;
     m >>= 8;
@@ -206,7 +215,7 @@ static void rotate(uint32_t m, signed char e)
   s = 0;
   for (unit = ONE, j = 0, i = k; j < 31; unit >>= 1, i++, j++) {
     theta = ca[i < 16 ? i : 16];
-    ds = unit - rshift(d, i+k);
+    ds = unit - rshift(d, i + k);
     dd = rshift(s, j);
     if ((int32_t)z < 0) {
       s -= ds;
@@ -220,7 +229,7 @@ static void rotate(uint32_t m, signed char e)
     z <<= 1;
   }
   result.s = s;
-  result.c = ONE - rshift(d, 2*k);
+  result.c = ONE - rshift(d, 2 * k);
   result.es = e - 30;
   result.ec = -30;
 }
@@ -298,9 +307,11 @@ float tanf(float x)
   s = result.s < 0 ? -result.s : result.s;
   c = result.c < 0 ? -result.c : result.c;
   y = __ldexpf_ul(ratio(s, c), result.es - result.ec - 30);
-  return ((result.s < 0) != (result.c < 0)) != (signbit(x) != 0) ? -y : y;
+  if (((result.s < 0) != (result.c < 0)) != (signbit(x) != 0)) {
+    return -y;
+  }
+  return y;
 }
-
 
 // atanh(2^-i) * 2^i, Q30 (Q31 for base 10).
 static const uint32_t hn[] = {
@@ -368,7 +379,7 @@ static void rotate_hyperbolic(float r, const uint32_t *table)
     hs = hd = hk = 0;
     return;
   }
-  k = -ilogbf(r)-1;
+  k = -ilogbf(r) - 1;
   if (table == e10) {
     k -= 2;
   }
@@ -381,13 +392,17 @@ static void rotate_hyperbolic(float r, const uint32_t *table)
   hd = hg[k < 16 ? k : 16];
   hs = 0;
   i = k ? k : 1;
-  z = (uint32_t)(int32_t)ldexpf(r, 29+i);
-  j = i-k;
+  z = (uint32_t)(int32_t)ldexpf(r, 29 + i);
+  j = i - k;
   for (unit = ONE >> j; j <= 30; unit >>= 1, ++i, ++j) {
     t = table[i < 16 ? i : 16];
-    rep = (i == 4 || i == 13 || i == 40) ? 2 : 1;
+    if (i == 4 || i == 13 || i == 40) {
+      rep = 2;
+    } else {
+      rep = 1;
+    }
     do {
-      ds = unit + rshift(hd, i+k);
+      ds = unit + rshift(hd, i + k);
       if ((int32_t)z >= 0) {
         hd += rshift(hs, j);
         hs += ds;
@@ -408,9 +423,9 @@ static void rotate_hyperbolic(float r, const uint32_t *table)
 static float reduce_exp(float x, int *n)
 {
   static float fn;
-  *n = (int)roundf(x*M_LOG2E);
+  *n = (int)roundf(x * M_LOG2E);
   fn = (float)*n;
-  return (x - fn*LN2_HI) - fn*LN2_LO;
+  return (x - fn * LN2_HI) - fn * LN2_LO;
 }
 
 float expf(float x)
@@ -429,7 +444,7 @@ float expf(float x)
     return 1.0f;
   }
   rotate_hyperbolic(reduce_exp(x, &n), en);
-  return __ldexpf_ul(ONE+rshift(hs+hd, hk), n-30);
+  return __ldexpf_ul(ONE + rshift(hs + hd, hk), n - 30);
 }
 
 float exp2f(float x)
@@ -448,8 +463,8 @@ float exp2f(float x)
     return 1.0f;
   }
   n = (int)roundf(x);
-  rotate_hyperbolic(x-(float)n, e2);
-  return __ldexpf_ul(ONE+rshift(hs+hd, hk), n-30);
+  rotate_hyperbolic(x - (float)n, e2);
+  return __ldexpf_ul(ONE + rshift(hs + hd, hk), n - 30);
 }
 
 float exp10f(float x)
@@ -468,10 +483,10 @@ float exp10f(float x)
   if (fabsf(x) < 0x1p-27f) {
     return 1.0f;
   }
-  n = (int)roundf(x*0x1.a934f0p+1f);
+  n = (int)roundf(x * 0x1.a934f0p+1f);
   fn = (float)n;
-  rotate_hyperbolic((x-fn*L10_2_HI)-fn*L10_2_LO, e10);
-  return __ldexpf_ul(ONE+rshift(hs+hd, hk), n-30);
+  rotate_hyperbolic((x - fn * L10_2_HI) - fn * L10_2_LO, e10);
+  return __ldexpf_ul(ONE + rshift(hs + hd, hk), n - 30);
 }
 
 float expm1f(float x)
@@ -492,16 +507,16 @@ float expm1f(float x)
   }
   rotate_hyperbolic(reduce_exp(x, &n), en);
   if (!n) {
-    return __ldexpf_l(hs+hd, -hk-30);
+    return __ldexpf_l(hs + hd, -hk - 30);
   }
-  p = ONE+rshift(hs+hd, hk);
+  p = ONE + rshift(hs + hd, hk);
   if (n >= 31) {
-    return __ldexpf_ul(p, n-30);
+    return __ldexpf_ul(p, n - 30);
   }
   if (n > 0) {
-    return __ldexpf_ul(p-(ONE>>n), n-30);
+    return __ldexpf_ul(p - (ONE >> n), n - 30);
   }
-  return __ldexpf_l(rshift(p, -n)-(int32_t)ONE, -30);
+  return __ldexpf_l(rshift(p, -n) - (int32_t)ONE, -30);
 }
 
 // Align exp(a) and exp(-a) before sum/difference.
@@ -512,16 +527,16 @@ static void hyperbola(float a)
   rotate_hyperbolic(reduce_exp(a, &n), en);
   if (!n) {
     result.s = hs;
-    result.c = ONE+rshift(hd, hk);
-    result.es = -hk-30;
+    result.c = ONE + rshift(hd, hk);
+    result.es = -hk - 30;
     result.ec = -30;
     return;
   }
-  p = ONE+rshift(hs+hd, hk);
-  q = rshift(ONE+rshift(hd-hs, hk), 2*n);
-  result.s = p-q;
-  result.c = p+q;
-  result.es = result.ec = n-31;
+  p = ONE + rshift(hs + hd, hk);
+  q = rshift(ONE + rshift(hd - hs, hk), 2 * n);
+  result.s = p - q;
+  result.c = p + q;
+  result.es = result.ec = n - 31;
 }
 
 float sinhf(float x)
@@ -573,7 +588,7 @@ float tanhf(float x)
   }
   hyperbola(a);
   return copysignf(__ldexpf_ul(ratio(result.s, result.c),
-                         result.es-result.ec-30), x);
+                             result.es - result.ec - 30), x);
 }
 
 // Normalized coordinate: m * 2^(e-30), 2^29 <= m < 2^30.
@@ -584,17 +599,27 @@ typedef struct {
 
 static void normalize(uint32_t m, signed char e, Scaled *s)
 {
-  if (!m) { s->m=0; s->e=0; return; }
-  while (m >= ONE) { m = (m>>1)+(m&1); ++e; }
-  while (m < (ONE>>1)) { m <<= 1; --e; }
-  s->m=m;
-  s->e=e;
+  if (!m) {
+    s->m = 0;
+    s->e = 0;
+    return;
+  }
+  while (m >= ONE) {
+    m = (m >> 1) + (m & 1);
+    ++e;
+  }
+  while (m < (ONE >> 1)) {
+    m <<= 1;
+    --e;
+  }
+  s->m = m;
+  s->e = e;
 }
 
 static void coordinate(float x, Scaled *s)
 {
-  s->m=(uint32_t)__frexpf_l(x, &s->e)<<6;
-  s->e+=24;
+  s->m = (uint32_t)__frexpf_l(x, &s->e) << 6;
+  s->e += 24;
 }
 
 // Vectoring: input X in Q30, Y in Q30 scaled by 2^k.
@@ -608,30 +633,41 @@ static uint32_t vector(int32_t x, int32_t y, int k, const uint32_t *table)
   static int i;
   static signed char j;
   static unsigned char rep;
-  z=0;
-  i=k>1?k-1:1;
-  y=rshift(y, k+1-i);
-  for (j=i-k; j<=30; ++i, ++j) {
-    t=table[i<16?i:16];
-    t=j<0?t+t:(uint32_t)rshift(t, j);
-    rep=table!=cv && (i==4||i==13||i==40||i==121)?2:1;
+  z = 0;
+  i = k > 1 ? k - 1 : 1;
+  y = rshift(y, k + 1 - i);
+  for (j = i - k; j <= 30; ++i, ++j) {
+    t = table[i < 16 ? i : 16];
+    if (j < 0) {
+      t = t + t;
+    } else {
+      t = (uint32_t)rshift(t, j);
+    }
+    if (table != cv && (i == 4 || i == 13 || i == 40 || i == 121)) {
+      rep = 2;
+    } else {
+      rep = 1;
+    }
     do {
-      dx=rshift(y, 2*i-1);
-      if (table!=cv) {
-        dx=-dx;
+      dx = rshift(y, 2 * i - 1);
+      if (table != cv) {
+        dx = -dx;
       }
-      if (y>=0) {
-        y = (uint32_t)y*2-x;
+      if (y >= 0) {
+        y = (uint32_t)y * 2 - x;
         x += dx;
         z += t;
       } else {
-        y = (uint32_t)y*2+x;
+        y = (uint32_t)y * 2 + x;
         x -= dx;
         z -= t;
       }
       // A repeated stage retains the same y scale.
-      if (--rep) y=rshift(y, 1);
-      else break;
+      if (--rep) {
+        y = rshift(y, 1);
+      } else {
+        break;
+      }
     } while (1);
   }
   return z;
@@ -644,15 +680,20 @@ static float log_mantissa(float d, const uint32_t *table)
   static int32_t x;
   static uint32_t z;
   static unsigned char k, ex;
-  if (d==0.0f) {
+  if (d == 0.0f) {
     return d;
   }
   coordinate(fabsf(d), &y);
-  ex=d>0.0f?2:1;
-  k=ex-y.e;
-  x=(int32_t)(ONE>>(ex-1))+(d<0.0f?-rshift(y.m, k):rshift(y.m, k));
-  z=vector(x, y.m, k, table);
-  return copysignf(__ldexpf_ul(z, 1-k-(table==h10?31:30)), d);
+  ex = d > 0.0f ? 2 : 1;
+  k = ex - y.e;
+  if (d < 0.0f) {
+    x = -rshift(y.m, k);
+  } else {
+    x = rshift(y.m, k);
+  }
+  x = (int32_t)(ONE >> (ex - 1)) + x;
+  z = vector(x, y.m, k, table);
+  return copysignf(__ldexpf_ul(z, 1 - k - (table == h10 ? 31 : 30)), d);
 }
 
 static float logarithm(float x, const uint32_t *table)
@@ -662,39 +703,53 @@ static float logarithm(float x, const uint32_t *table)
   if (isnan(x)) {
     return x;
   }
-  if (x==0.0f) {
+  if (x == 0.0f) {
     return -INFINITY;
   }
-  if (x<0.0f) {
+  if (x < 0.0f) {
     return NAN;
   }
   if (isinf(x)) {
     return x;
   }
-  m=frexpf(x, &e);
-  if (m<0x1.6a09e8p-1f) { m*=2.0f; --e; }
-  l=log_mantissa(m-1.0f, table);
+  m = frexpf(x, &e);
+  if (m < 0x1.6a09e8p-1f) {
+    m *= 2.0f;
+    --e;
+  }
+  l = log_mantissa(m - 1.0f, table);
   if (!e) {
     return l;
   }
-  if (table==h2) {
-    return (float)e+l;
+  if (table == h2) {
+    return (float)e + l;
   }
-  if (table==h10) {
-    return (float)e*L10_2_HI+(l+(float)e*L10_2_LO);
+  if (table == h10) {
+    return (float)e * L10_2_HI + (l + (float)e * L10_2_LO);
   }
-  return (float)e*LN2_HI+(l+(float)e*LN2_LO);
+  return (float)e * LN2_HI + (l + (float)e * LN2_LO);
 }
 
-float logf(float x) { return logarithm(x, hn); }
-float log2f(float x) { return logarithm(x, h2); }
-float log10f(float x) { return logarithm(x, h10); }
+float logf(float x)
+{
+  return logarithm(x, hn);
+}
+
+float log2f(float x)
+{
+  return logarithm(x, h2);
+}
+
+float log10f(float x)
+{
+  return logarithm(x, h10);
+}
 
 float log1pf(float x)
 {
   static float t, z, l;
   static int e;
-  if (isnan(x)||x==0.0f) {
+  if (isnan(x) || x == 0.0f) {
     return x;
   }
   if (x < -1.0f) {
@@ -707,26 +762,26 @@ float log1pf(float x)
     return x;
   }
   // |x| < 0x1.6ap-24: log1p(x) rounds to x.
-  if (fabsf(x)<0x1.6ap-24f) {
+  if (fabsf(x) < 0x1.6ap-24f) {
     return x;
   }
-  if (x>=-0.25f && x<=0.5f) {
+  if (x >= -0.25f && x <= 0.5f) {
     return log_mantissa(x, hn);
   }
-  if (x>=0x1p24f) {
+  if (x >= 0x1p24f) {
     return logf(x);
   }
-  if (frexpf(1.0f+x, &e)<0x1.6a09e8p-1f) {
+  if (frexpf(1.0f + x, &e) < 0x1.6a09e8p-1f) {
     --e;
   }
   // f = (1 + x) * 2^-e - 1 (Ng reduction).
-  t=ldexpf(1.0f, -e)-1.0f;
-  z=ldexpf(x, -e);
-  l=log_mantissa(z+t, hn);
+  t = ldexpf(1.0f, -e) - 1.0f;
+  z = ldexpf(x, -e);
+  l = log_mantissa(z + t, hn);
   if (!e) {
     return l;
   }
-  return (float)e*LN2_HI+(l+(float)e*LN2_LO);
+  return (float)e * LN2_HI + (l + (float)e * LN2_LO);
 }
 
 // atan2(y, x): positive magnitudes, quadrant from negative_x.
@@ -735,45 +790,52 @@ static float vector_angle(Scaled *x, Scaled *y, _Bool negative_x)
   static int k;
   static uint32_t z;
   if (!y->m) {
-    return negative_x?M_PI:0.0f;
+    return negative_x ? M_PI : 0.0f;
   }
   if (!x->m) {
     return M_PI_2;
   }
-  if (y->e>x->e||(y->e==x->e&&y->m>x->m)) {
-    k=y->e-x->e;
-    z=vector(y->m, x->m, k, cv);
+  if (y->e > x->e || (y->e == x->e && y->m > x->m)) {
+    k = y->e - x->e;
+    z = vector(y->m, x->m, k, cv);
     // Quadrant reconstruction in Q30.
-    z=rshift(z, k);
-    return __ldexpf_ul(negative_x?0x6487ed51UL+z:0x6487ed51UL-z, -30);
+    z = rshift(z, k);
+    if (negative_x) {
+      return __ldexpf_ul(0x6487ed51UL + z, -30);
+    }
+    return __ldexpf_ul(0x6487ed51UL - z, -30);
   }
-  k=x->e-y->e;
-  z=vector(x->m, y->m, k, cv);
+  k = x->e - y->e;
+  z = vector(x->m, y->m, k, cv);
   if (!negative_x) {
-    return __ldexpf_ul(z, -30-k);
+    return __ldexpf_ul(z, -30 - k);
   }
-  return __ldexpf_ul(0xc90fdaa2UL-rshift(z, k), -30);
+  return __ldexpf_ul(0xc90fdaa2UL - rshift(z, k), -30);
 }
 
 float atan2f(float y, float x)
 {
   static Scaled a, b;
   static float r;
-  if (isnan(x)||isnan(y)) {
+  if (isnan(x) || isnan(y)) {
     return NAN;
   }
-  if (y==0.0f) {
-    return copysignf(signbit(x)?M_PI:0.0f, y);
+  if (y == 0.0f) {
+    return copysignf(signbit(x) ? M_PI : 0.0f, y);
   }
-  if (x==0.0f) {
+  if (x == 0.0f) {
     return copysignf(M_PI_2, y);
   }
   if (isinf(y)) {
-    r=isinf(x)?(signbit(x)?0x1.2d97c8p+1f:M_PI_4):M_PI_2;
+    if (isinf(x)) {
+      r = signbit(x) ? 0x1.2d97c8p+1f : M_PI_4;
+    } else {
+      r = M_PI_2;
+    }
     return copysignf(r, y);
   }
   if (isinf(x)) {
-    return copysignf(signbit(x)?M_PI:0.0f, y);
+    return copysignf(signbit(x) ? M_PI : 0.0f, y);
   }
   coordinate(fabsf(x), &a);
   coordinate(fabsf(y), &b);
@@ -782,7 +844,7 @@ float atan2f(float y, float x)
 
 float atanf(float x)
 {
-  if (fabsf(x)<0x1p-13f) {
+  if (fabsf(x) < 0x1p-13f) {
     return x;
   }
   return atan2f(x, 1.0f);
@@ -796,16 +858,20 @@ static void unit_coordinates(float a, Scaled *s, Scaled *c)
   static int32_t d;
 
   coordinate(a, s);
-  coordinate(sqrtf((1.0f-a)*(1.0f+a)), c);
+  coordinate(sqrtf((1.0f - a) * (1.0f + a)), c);
 
   // Align the 26-bit coordinates to the cosine exponent.
-  k = (30-26) + c->e - s->e;
-  x = k < 0 ? s->m << -k : rshift(s->m, k);
-  y = c->m >> (30-26);
+  k = (30 - 26) + c->e - s->e;
+  if (k < 0) {
+    x = s->m << -k;
+  } else {
+    x = rshift(s->m, k);
+  }
+  y = c->m >> (30 - 26);
   // 1-x^2-y^2: the scaled unit term vanishes modulo 2^32.
-  d = (int32_t)-(x*x + y*y);
+  d = (int32_t)-(x * x + y * y);
   // Newton correction in Q30: (d/(2*y)) * 2^(30-26).
-  normalize(c->m + d/(int32_t)(y >> (30-26-1)), c->e, c);
+  normalize(c->m + d / (int32_t)(y >> (30 - 26 - 1)), c->e, c);
 }
 
 float asinf(float x)
@@ -816,13 +882,13 @@ float asinf(float x)
   if (isnan(x)) {
     return x;
   }
-  if (t>1.0f) {
+  if (t > 1.0f) {
     return NAN;
   }
-  if (t==1.0f) {
+  if (t == 1.0f) {
     return copysignf(M_PI_2, x);
   }
-  if (t<0x1p-12f) {
+  if (t < 0x1p-12f) {
     return x;
   }
   unit_coordinates(t, &a, &b);
@@ -837,14 +903,14 @@ float acosf(float x)
   if (isnan(x)) {
     return x;
   }
-  if (t>1.0f) {
+  if (t > 1.0f) {
     return NAN;
   }
-  if (t==1.0f) {
-    return signbit(x)?M_PI:0.0f;
+  if (t == 1.0f) {
+    return signbit(x) ? M_PI : 0.0f;
   }
-  if (t<0x1p-12f) {
-    return 0x1.920000p+0f+(0x1.fb5444p-12f-x);
+  if (t < 0x1p-12f) {
+    return 0x1.920000p+0f + (0x1.fb5444p-12f - x);
   }
   unit_coordinates(t, &a, &b);
   return vector_angle(&a, &b, signbit(x));
