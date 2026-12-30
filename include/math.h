@@ -126,6 +126,7 @@ float	__polyf(float x, const float *c, int n);
 int	__reduce_pio2f(float x, unsigned int w, float *rp);
 int	__rem_pio2f(float x, float *rp);
 unsigned long	__u32exp(unsigned long z);
+long	__frexpf_l(float x, int *exp);
 float	__ldexpf_l(long x, int n);
 float	__ldexpf_ul(unsigned long x, int n);
 #endif
