@@ -1,63 +1,65 @@
 ;
-;	AccAB = TOS / AccB
-;
 	.export __div16x8
 	.export __mod16x8
 	.code
 ;
+;	AccAB = TOS % AccB
+;
 __mod16x8:
-	tsx
-	ldx 2,x
 	bsr divide
+	tab
+	clra
 	rts
+;
+;	AccAB = TOS / AccB
 ;
 __div16x8:
-	tsx
-	ldx 2,x
 	bsr divide
-	ldab @tmp2+1
 	ldaa @tmp2
-	comb
-	coma
 	rts
 ;
-;	@tmp2 = IX / AccB
-;	AccAB: Remainder
+;	@tmp2:AccB = TOS / AccB
+;	AccA = TOS % AccB
 ;
 divide:
-	stx @tmp2	; dividend
-	stab @tmp1+1	; divisor
-	ldx #16		; loop counter
-	clra
-	clrb		; carry also cleared
-loop:
-	rol tmp2+1	; shift dividend
-	rol tmp2
-	rolb
-	rola
-	subb @tmp1+1	; divisor
-	sbca #0
-	bcc skip
-	addb @tmp1+1
-	adca #0		; C must 1
-skip:
-	dex		; quotient bit will be added to @tmp2+1 at next loop.
-	bne loop
-	rol tmp2+1	; Shift to get the remaining quotient 1 bit
-	rol tmp2
-	rts
-;
-; Note:
-; Direct memory operations on the MC6800 are slow.
-; INC/DEC/ROL require 6 cycles for direct pages.
-; With index addressing uses 7 cycles.
+	tsx
+	ldx 4,x
+	stx @tmp2
+	stab @tmp1+1
 
-; To eliminate direct memory operations in the loop, quotient bit uses the carry of subtraction.
-; The carry is put into the lower digits in the next loop.
-; The last loop bit is not reflected in the quotient, ROL is executed once when the loop is exited.
+	ldaa @tmp2
+	clrb
+	cmpa @tmp1+1
+	bcs next_byte
+
+	tab
+	clra
+	ldx #8
+loop1:
+	aslb
+	rola
+	cmpa @tmp1+1
+	bcs next1
+	suba @tmp1+1
+	incb
+next1:
+	dex
+	bne loop1
 ;
-; Also, the quotient bit was inverted, COM operation is required when the loop is exited.
-; 
-; one INC/DEC in the loop needs 0..96cycles. (6*16 = 96).
-; The final rol/com takes 24 cycles, but it is still faster.
-;
+next_byte:
+	stab @tmp2
+	ldab @tmp2+1
+	ldx #8
+loop2:
+	aslb
+	rola
+	bcs sub2	; remainder >= 256
+	cmpa @tmp1+1
+	bcs next2
+sub2:
+	suba @tmp1+1
+	incb
+next2:
+	dex
+	bne loop2
+	rts
