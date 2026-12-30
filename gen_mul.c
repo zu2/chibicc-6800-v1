@@ -6,8 +6,8 @@
 bool
 gen_mul8u(Node *node)
 {
-  Node *lhs = skip_integral_promotion(node->lhs);
-  Node *rhs = skip_integral_promotion(node->rhs);
+  Node *lhs = skip_byte_to_int(node->lhs);
+  Node *rhs = skip_byte_to_int(node->rhs);
   int64_t val;
 
   if ((is_uchar_or_u8num(lhs) && is_uchar_or_u8num(rhs))

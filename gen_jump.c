@@ -363,9 +363,8 @@ static bool gen_jump_if_false_8bit(Node *node, char *if_false)
             println("\ttstb");
             println("\tjne %s", if_false);
           } else {
-            println("; schar <= 0 is schar < 1");
-            println("\tcmpb #1");
-            println("\tjge %s", if_false);
+            println("\ttstb");
+            println("\tjgt %s", if_false);
           }
           return true;
         case ND_GT:
@@ -374,9 +373,8 @@ static bool gen_jump_if_false_8bit(Node *node, char *if_false)
             println("\ttstb");
             println("\tjeq %s", if_false);
           } else {
-            println("; schar > 0 is schar >= 1");
-            println("\tcmpb #1");
-            println("\tjlt %s", if_false);
+            println("\ttstb");
+            println("\tjle %s", if_false);
           }
           return true;
         }
@@ -1003,10 +1001,10 @@ bool gen_jump_if_false(Node *node, char *if_false)
         if (lhs->ty->is_unsigned) {
           println("; uint > 0 is true for any value other than zero.");
           node->kind = ND_NE;
-        } else {  // int>0 is int>=1
-          println("\tsubb #<1");
-          println("\tsbca #>1");
-          println("\tjlt %s",if_false);
+        } else {
+          println("\tnegb");
+          println("\trola");
+          println("\tjls %s", if_false);
           return true;
         }
         break;
@@ -1022,10 +1020,10 @@ bool gen_jump_if_false(Node *node, char *if_false)
         if (lhs->ty->is_unsigned) {
           println("; uint<=0 only when it is exactly 0");
           node->kind = ND_EQ;
-        } else {  // int<=0  is !(int>=1)
-          println("\tsubb #<1");
-          println("\tsbca #>1");
-          println("\tjge %s",if_false);
+        } else {
+          println("\tnegb");
+          println("\trola");
+          println("\tjhi %s", if_false);
           return true;
         }
         break;
@@ -1232,9 +1230,8 @@ static bool gen_jump_if_true_8bit(Node *node, char *if_true)
             println("\ttstb");
             println("\tjeq %s", if_true);
           } else {
-            println("; schar <= 0 is schar < 1");
-            println("\tcmpb #1");
-            println("\tjlt %s", if_true);
+            println("\ttstb");
+            println("\tjle %s", if_true);
           }
           return true;
         case ND_GT:
@@ -1243,9 +1240,8 @@ static bool gen_jump_if_true_8bit(Node *node, char *if_true)
             println("\ttstb");
             println("\tjne %s", if_true);
           } else {
-            println("; schar > 0 is schar >= 1");
-            println("\tcmpb #1");
-            println("\tjge %s", if_true);
+            println("\ttstb");
+            println("\tjgt %s", if_true);
           }
           return true;
         }
@@ -1880,10 +1876,10 @@ bool gen_jump_if_true(Node *node, char *if_true)
         if (lhs->ty->is_unsigned) {
           println("; uint > 0 is true for any value other than zero.");
           node->kind = ND_NE;
-        } else {  // int>0 is int>=1
-          println("\tsubb #<1");
-          println("\tsbca #>1");
-          println("\tjge %s",if_true);
+        } else {
+          println("\tnegb");
+          println("\trola");
+          println("\tjhi %s", if_true);
           return true;
         }
         break;
@@ -1900,10 +1896,10 @@ bool gen_jump_if_true(Node *node, char *if_true)
         if (lhs->ty->is_unsigned) {
           println("; uint<=0 only when it is exactly 0");
           node->kind = ND_EQ;
-        } else {  // int<=0  is !(int>=1)
-          println("\tsubb #<1");
-          println("\tsbca #>1");
-          println("\tjlt %s",if_true);
+        } else {
+          println("\tnegb");
+          println("\trola");
+          println("\tjls %s", if_true);
           return true;
         }
         break;

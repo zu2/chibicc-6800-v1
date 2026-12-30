@@ -78,6 +78,9 @@ float	floorf(float x);
 float	truncf(float x);
 float	roundf(float x);
 float	nearbyintf(float x);
+float	rintf(float x);
+long	lroundf(float x);
+long	lrintf(float x);
 float	fabsf(float x);
 float	fmaxf(float x, float y);
 float	fminf(float x, float y);
@@ -104,6 +107,9 @@ float	ldexpf(float x, int exp);
 #define floor(x)	floorf(x)
 #define trunc(x)	truncf(x);
 #define round(x)	roundf(x);
+#define rint(x)		rintf(x)
+#define lround(x)	lroundf(x)
+#define lrint(x)	lrintf(x)
 #define fabs(x)		fabsf(x)
 #define fmax(x,y)	fmaxf(x,y)
 #define fmin(x,y)	fminf(x,y)

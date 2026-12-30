@@ -14,6 +14,7 @@
 ;	Exceptions:	not supported
 ;
 	.export	_roundf
+	.export	_lroundf
 	.export	__round_add
 	.data
 ;
@@ -65,3 +66,7 @@ __round_add:
 	inc	long			; carry from exp LSB
 __round_trunc:
 	jmp	__and_not_fmask
+;
+_lroundf:
+	jsr	_roundf
+	jmp	__f32toi32
