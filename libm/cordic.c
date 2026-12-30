@@ -262,7 +262,7 @@ float sinf(float x)
     return x;
   }
   circle(fabsf(x));
-  y = ldexpf((float)result.s, result.es);
+  y = __ldexpf_l(result.s, result.es);
   return signbit(x) ? -y : y;
 }
 
@@ -278,7 +278,7 @@ float cosf(float x)
     return 1.0f;
   }
   circle(fabsf(x));
-  return ldexpf((float)result.c, result.ec);
+  return __ldexpf_l(result.c, result.ec);
 }
 
 float tanf(float x)
@@ -297,7 +297,7 @@ float tanf(float x)
   circle(fabsf(x));
   s = result.s < 0 ? -result.s : result.s;
   c = result.c < 0 ? -result.c : result.c;
-  y = ldexpf((float)ratio(s, c), result.es - result.ec - 30);
+  y = __ldexpf_ul(ratio(s, c), result.es - result.ec - 30);
   return ((result.s < 0) != (result.c < 0)) != (signbit(x) != 0) ? -y : y;
 }
 
@@ -429,7 +429,7 @@ float expf(float x)
     return 1.0f;
   }
   rotate_hyperbolic(reduce_exp(x, &n), en);
-  return ldexpf((float)(ONE+rshift(hs+hd, hk)), n-30);
+  return __ldexpf_ul(ONE+rshift(hs+hd, hk), n-30);
 }
 
 float exp2f(float x)
@@ -449,7 +449,7 @@ float exp2f(float x)
   }
   n = (int)roundf(x);
   rotate_hyperbolic(x-(float)n, e2);
-  return ldexpf((float)(ONE+rshift(hs+hd, hk)), n-30);
+  return __ldexpf_ul(ONE+rshift(hs+hd, hk), n-30);
 }
 
 float exp10f(float x)
@@ -471,7 +471,7 @@ float exp10f(float x)
   n = (int)roundf(x*0x1.a934f0p+1f);
   fn = (float)n;
   rotate_hyperbolic((x-fn*L10_2_HI)-fn*L10_2_LO, e10);
-  return ldexpf((float)(ONE+rshift(hs+hd, hk)), n-30);
+  return __ldexpf_ul(ONE+rshift(hs+hd, hk), n-30);
 }
 
 float expm1f(float x)
@@ -492,16 +492,16 @@ float expm1f(float x)
   }
   rotate_hyperbolic(reduce_exp(x, &n), en);
   if (!n) {
-    return ldexpf((float)(hs+hd), -hk-30);
+    return __ldexpf_l(hs+hd, -hk-30);
   }
   p = ONE+rshift(hs+hd, hk);
   if (n >= 31) {
-    return ldexpf((float)p, n-30);
+    return __ldexpf_ul(p, n-30);
   }
   if (n > 0) {
-    return ldexpf((float)(p-(ONE>>n)), n-30);
+    return __ldexpf_ul(p-(ONE>>n), n-30);
   }
-  return ldexpf((float)(rshift(p, -n)-(int32_t)ONE), -30);
+  return __ldexpf_l(rshift(p, -n)-(int32_t)ONE, -30);
 }
 
 // Align exp(a) and exp(-a) before sum/difference.
@@ -538,7 +538,7 @@ float sinhf(float x)
     return x;
   }
   hyperbola(a);
-  return copysignf(ldexpf((float)result.s, result.es), x);
+  return copysignf(__ldexpf_ul(result.s, result.es), x);
 }
 
 float coshf(float x)
@@ -555,7 +555,7 @@ float coshf(float x)
     return 1.0f;
   }
   hyperbola(a);
-  return ldexpf((float)result.c, result.ec);
+  return __ldexpf_ul(result.c, result.ec);
 }
 
 float tanhf(float x)
@@ -572,7 +572,7 @@ float tanhf(float x)
     return copysignf(1.0f, x);
   }
   hyperbola(a);
-  return copysignf(ldexpf((float)ratio(result.s, result.c),
+  return copysignf(__ldexpf_ul(ratio(result.s, result.c),
                          result.es-result.ec-30), x);
 }
 
@@ -652,7 +652,7 @@ static float log_mantissa(float d, const uint32_t *table)
   k=ex-y.e;
   x=(int32_t)(ONE>>(ex-1))+(d<0.0f?-rshift(y.m, k):rshift(y.m, k));
   z=vector(x, y.m, k, table);
-  return copysignf(ldexpf((float)z, 1-k-(table==h10?31:30)), d);
+  return copysignf(__ldexpf_ul(z, 1-k-(table==h10?31:30)), d);
 }
 
 static float logarithm(float x, const uint32_t *table)
@@ -745,14 +745,14 @@ static float vector_angle(Scaled *x, Scaled *y, _Bool negative_x)
     z=vector(y->m, x->m, k, cv);
     // Quadrant reconstruction in Q30.
     z=rshift(z, k);
-    return ldexpf((float)(negative_x?0x6487ed51UL+z:0x6487ed51UL-z), -30);
+    return __ldexpf_ul(negative_x?0x6487ed51UL+z:0x6487ed51UL-z, -30);
   }
   k=x->e-y->e;
   z=vector(x->m, y->m, k, cv);
   if (!negative_x) {
-    return ldexpf((float)z, -30-k);
+    return __ldexpf_ul(z, -30-k);
   }
-  return ldexpf((float)(0xc90fdaa2UL-rshift(z, k)), -30);
+  return __ldexpf_ul(0xc90fdaa2UL-rshift(z, k), -30);
 }
 
 float atan2f(float y, float x)
