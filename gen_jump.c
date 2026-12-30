@@ -541,15 +541,11 @@ static bool gen_jump_if_false_float(Node *node, char *if_false)
         MemOperand *mem = gen_addr_ext_ix(arg);
         println("\tldaa %s", make_byte_operand(mem, 0));
         println("\tldab %s", make_byte_operand(mem, 1));
-        println("\taslb");
-        println("\trola");
-        println("\tinca");
-        println("\tjeq %s", if_false);
-        return true;
+      } else {
+        gen_expr(arg);
+        println("\tldaa @long");
+        println("\tldab @long+1");
       }
-      gen_expr(arg);
-      println("\tldaa @long");
-      println("\tldab @long+1");
       println("\taslb");
       println("\trola");
       println("\tinca");
@@ -610,11 +606,10 @@ static bool gen_jump_if_false_float(Node *node, char *if_false)
       if (test_addr_ext_ix(arg)) {
         MemOperand *mem = gen_addr_ext_ix(arg);
         println("\tldab %s", make_byte_operand(mem, 0));
-        println("\tjpl %s", if_false);
-        return true;
+      } else {
+        gen_expr(arg);
+        println("\tldab @long");
       }
-      gen_expr(arg);
-      println("\tldab @long");
       println("\tjpl %s", if_false);
       return true;
     }
@@ -1416,15 +1411,11 @@ static bool gen_jump_if_true_float(Node *node, char *if_true)
         MemOperand *mem = gen_addr_ext_ix(arg);
         println("\tldaa %s", make_byte_operand(mem, 0));
         println("\tldab %s", make_byte_operand(mem, 1));
-        println("\taslb");
-        println("\trola");
-        println("\tinca");
-        println("\tjne %s", if_true);
-        return true;
+      } else {
+        gen_expr(arg);
+        println("\tldaa @long");
+        println("\tldab @long+1");
       }
-      gen_expr(arg);
-      println("\tldaa @long");
-      println("\tldab @long+1");
       println("\taslb");
       println("\trola");
       println("\tinca");
@@ -1485,11 +1476,10 @@ static bool gen_jump_if_true_float(Node *node, char *if_true)
       if (test_addr_ext_ix(arg)) {
         MemOperand *mem = gen_addr_ext_ix(arg);
         println("\tldab %s", make_byte_operand(mem, 0));
-        println("\tjmi %s", if_true);
-        return true;
+      } else {
+        gen_expr(arg);
+        println("\tldab @long");
       }
-      gen_expr(arg);
-      println("\tldab @long");
       println("\tjmi %s", if_true);
       return true;
     }
