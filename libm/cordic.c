@@ -593,8 +593,8 @@ static void normalize(uint32_t m, signed char e, Scaled *s)
 
 static void coordinate(float x, Scaled *s)
 {
-  x = frexpf(x, &s->e);
-  s->m=(uint32_t)ldexpf(x, 30);
+  s->m=(uint32_t)__frexpf_l(x, &s->e)<<6;
+  s->e+=24;
 }
 
 // Vectoring: input X in Q30, Y in Q30 scaled by 2^k.
