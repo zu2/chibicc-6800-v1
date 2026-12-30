@@ -700,9 +700,14 @@ extern int depth;
 void IX_invalidate(void);
 unsigned IX_generation(void);
 void IX_check(const MemOperand *mem);
-void IX_set(const MemOperand *mem);
-void IX_add(const MemOperand *mem);
-bool IX_has(const MemOperand *mem);
+typedef struct {
+  enum { IX_UNKNOWN, IX_IMM, IX_EXT, IX_PTR } kind;
+  char *base;
+  int64_t off;
+} IXState;
+
+extern IXState IX_state;
+void IX_changed(void);
 void IX_invalidate_mem(const MemOperand *mem);
 
 //
