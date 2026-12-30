@@ -592,37 +592,41 @@ static void coordinate(float x, Scaled *s)
   s->e=e;
 }
 
-// Vectoring: X in Q30, Y in Q30 scaled by 2^k.
+// Vectoring: input X in Q30, Y in Q30 scaled by 2^k.
+// In stage i, y represents Y * 2^(i-1).
 // Result angle in Q30 (Q31 for base 10) scaled by 2^k. Hyperbolic angles use selected base.
 
 static uint32_t vector(int32_t x, int32_t y, int k, const uint32_t *table)
 {
-  static int32_t dx, dy;
+  static int32_t dx;
   static uint32_t z, t;
   int i, j, rep;
   z=0;
   i=k>1?k-1:1;
+  y=rshift(y, k+1-i);
   for (; i<=k+30; ++i) {
     j=i-k;
     t=table[i<16?i:16];
     t=j<0?t+t:(uint32_t)rshift(t, j);
     rep=table!=cv && (i==4||i==13||i==40||i==121||i==364)?2:1;
     do {
-      dx=rshift(y, i+k);
-      dy=j<0?x+x:rshift(x, j);
+      dx=rshift(y, 2*i-1);
       if (table!=cv) {
         dx=-dx;
       }
       if (y>=0) {
+        y = (uint32_t)y*2-x;
         x += dx;
-        y -= dy;
         z += t;
       } else {
+        y = (uint32_t)y*2+x;
         x -= dx;
-        y += dy;
         z -= t;
       }
-    } while (--rep);
+      // A repeated stage retains the same y scale.
+      if (--rep) y=rshift(y, 1);
+      else break;
+    } while (1);
   }
   return z;
 }
@@ -697,7 +701,8 @@ float log1pf(float x)
   if (isinf(x)) {
     return x;
   }
-  if (fabsf(x)<0x1p-25f) {
+  // |x| < 0x1.6ap-24: log1p(x) rounds to x.
+  if (fabsf(x)<0x1.6ap-24f) {
     return x;
   }
   if (x>=-0.25f && x<=0.5f) {
