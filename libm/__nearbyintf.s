@@ -14,11 +14,14 @@
 ;	Exceptions:	not supported
 ;
 	.export	_nearbyintf
+	.export	_rintf
+	.export	_lrintf
 	.code
 ;
 ;	@long = nearbyintf(@long)
 ;
 ;
+_rintf:
 _nearbyintf:
 	jsr	__get_lexp_sign		; AccB = exp (biased)
 	cmpb	#150			; exp>=23+127? NaN and Inf are exp==255
@@ -54,3 +57,7 @@ __nbintf_ge1:				; fabsf(@long) >= 1.0f
 __nbintf_1:
 	negb				; C = integer LSB
 	jmp	__round_add		; nearest, ties to even
+;
+_lrintf:
+	jsr	_nearbyintf
+	jmp	__f32toi32
