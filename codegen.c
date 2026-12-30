@@ -5773,7 +5773,7 @@ void gen_expr(Node *node)
         }
         ldx_label(long_literal_label(val));
         println("\tjsr __rsub32x");
-        IX_invalidate();
+        // IX_invalidate();
         return;
       }
       if (test_addr_ix(lhs)) {
@@ -6844,7 +6844,7 @@ void gen_expr(Node *node)
       return;
     }
     println("\tjsr __shl16");
-    IX_invalidate();
+    // IX_invalidate();
     ins(1);
     return;
   } // ND_SHL
@@ -6937,12 +6937,14 @@ void gen_expr(Node *node)
         println("\tdec 0,x");
         println("\tbne %s",loop);
         println("%s:",skip);
+        IX_invalidate();
       }else if (node->lhs->ty->is_unsigned){
         println("\tjsr __shr16u");
+        // IX_invalidate();
       }else{
         println("\tjsr __shr16s");
+        // IX_invalidate();
       }
-      IX_invalidate();
       ins(1);
       return;
     default:

@@ -123,6 +123,7 @@ float	ldexpf(float x, int exp);
 //
 int	__isintf(float x);
 float	__polyf(float x, const float *c, int n);
+long	__frexpf_l(float x, int *exp);
 float	__ldexpf_l(long x, int n);
 float	__ldexpf_ul(unsigned long x, int n);
 #endif

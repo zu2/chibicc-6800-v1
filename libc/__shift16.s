@@ -1,6 +1,7 @@
 ;
 ;	AccAB << TOS (8bit)
 ;	AccAB >> TOS (8bit)
+;	X unchanged
 ;
 	.export __shl16
 	.export __shr16u

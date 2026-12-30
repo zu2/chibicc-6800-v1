@@ -9,7 +9,7 @@
 	.code
 ;
 ;
-;	__sub32x	@long -= (0-3,x)
+;	__sub32x	@long -= (0-3,x), X unchanged
 ;
 __sub32bx:
 	clra

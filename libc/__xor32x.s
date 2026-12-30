@@ -11,7 +11,7 @@ __xor32bx:              ; xor 32bit from b,x
         clra
 __xor32dx:		; xor 32bit from d,x
 	jsr  __adx
-__xor32x:
+__xor32x:			; X unchanged
 	ldab    3,x
 	eorb	@long+3
 	stab	@long+3

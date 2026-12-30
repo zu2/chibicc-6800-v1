@@ -412,7 +412,7 @@ void gen_direct_long_addsub_imm(Node *node, int64_t val)
     case ND_SUB: println("\tjsr __sub32x"); break;
     default: assert(0);
     }
-    IX_invalidate();
+    // IX_invalidate();
     return;
   }
 
@@ -456,7 +456,7 @@ void gen_direct_long_bitop_imm(Node *node, int64_t val)
     case ND_BITXOR: println("\tjsr __xor32x"); break;
     default: assert(0);
     }
-    IX_invalidate();
+    // IX_invalidate();
     return;
   }
 

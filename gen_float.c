@@ -244,7 +244,7 @@ void gen_expr_float(Node *node)
     &&  fval == 0.0) {
       gen_expr(node->lhs);
       println("\tjsr __f32iszero");	// ±0.0: AccB=0, NaN: AccB!=0
-      IX_invalidate();
+      // IX_invalidate();
       println("\tclra");
       println("\tnegb");		// C=1 if AccB!=0
       println("\ttab");
