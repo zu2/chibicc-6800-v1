@@ -53,7 +53,7 @@ static uint32_t ratio(uint32_t a, uint32_t b)
     a -= b;
     ++q;
   }
-  for (i = 0; i < 30; i++) {
+  for (i = 30; i; --i) {
     a <<= 1;
     q <<= 1;
     if (a >= b) {
@@ -122,9 +122,8 @@ static void reduce(float x)
   static uint16_t p;
   static union { unsigned char b[10]; uint32_t w[2]; } product;
   static unsigned char carry, digit;
-  static const unsigned char *t;
   static signed char i, ex;
-  static unsigned char j, off;
+  static unsigned char j, off, window;
 
   ex = ilogbf(x);
   off = ex < 0 ? 0 : ex;
@@ -136,9 +135,9 @@ static void reduce(float x)
     digit = m;
     m >>= 8;
     carry = 0;
-    for (i = 9 - j; i >= 0; i--) {
-      t = two_over_pi + off + (i + j) * 8;
-      p = (uint16_t)*t * (uint16_t)digit + product.b[i] + carry;
+    window = off + 72;
+    for (i = 9 - j; i >= 0; i--, window -= 8) {
+      p = (uint16_t)two_over_pi[window] * (uint16_t)digit + product.b[i] + carry;
       product.b[i] = p;
       carry = p >> 8;
     }
@@ -383,8 +382,7 @@ static void rotate_hyperbolic(float r, const uint32_t *table)
   hs = 0;
   i = k ? k : 1;
   z = (uint32_t)(int32_t)ldexpf(r, 29+i);
-  for (; i <= k+30; ++i) {
-    j = i-k;
+  for (j = i-k; j <= 30; ++i, ++j) {
     t = table[i < 16 ? i : 16];
     rep = (i == 4 || i == 13 || i == 40) ? 2 : 1;
     do {
@@ -594,10 +592,8 @@ static void normalize(uint32_t m, signed char e, Scaled *s)
 
 static void coordinate(float x, Scaled *s)
 {
-  static int e;
-  x = frexpf(x, &e);
+  x = frexpf(x, &s->e);
   s->m=(uint32_t)ldexpf(x, 30);
-  s->e=e;
 }
 
 // Vectoring: input X in Q30, Y in Q30 scaled by 2^k.
@@ -614,11 +610,10 @@ static uint32_t vector(int32_t x, int32_t y, int k, const uint32_t *table)
   z=0;
   i=k>1?k-1:1;
   y=rshift(y, k+1-i);
-  for (; i<=k+30; ++i) {
-    j=i-k;
+  for (j=i-k; j<=30; ++i, ++j) {
     t=table[i<16?i:16];
     t=j<0?t+t:(uint32_t)rshift(t, j);
-    rep=table!=cv && (i==4||i==13||i==40||i==121||i==364)?2:1;
+    rep=table!=cv && (i==4||i==13||i==40||i==121)?2:1;
     do {
       dx=rshift(y, 2*i-1);
       if (table!=cv) {
@@ -653,8 +648,8 @@ static float log_mantissa(float d, const uint32_t *table)
   }
   coordinate(fabsf(d), &y);
   ex=d>0.0f?2:1;
-  x=(int32_t)(ONE>>(ex-1))+(d<0.0f?-rshift(y.m, ex-y.e):rshift(y.m, ex-y.e));
   k=ex-y.e;
+  x=(int32_t)(ONE>>(ex-1))+(d<0.0f?-rshift(y.m, k):rshift(y.m, k));
   z=vector(x, y.m, k, table);
   return copysignf(ldexpf((float)z, 1-k-(table==h10?31:30)), d);
 }
@@ -662,7 +657,7 @@ static float log_mantissa(float d, const uint32_t *table)
 static float logarithm(float x, const uint32_t *table)
 {
   static int e;
-  static float f, m, l;
+  static float m, l;
   if (isnan(x)) {
     return x;
   }
@@ -677,8 +672,7 @@ static float logarithm(float x, const uint32_t *table)
   }
   m=frexpf(x, &e);
   if (m<0x1.6a09e8p-1f) { m*=2.0f; --e; }
-  f=m-1.0f;
-  l=log_mantissa(f, table);
+  l=log_mantissa(m-1.0f, table);
   if (!e) {
     return l;
   }
@@ -697,7 +691,7 @@ float log10f(float x) { return logarithm(x, h10); }
 
 float log1pf(float x)
 {
-  static float m, f, t, z, l;
+  static float t, z, l;
   static int e;
   if (isnan(x)||x==0.0f) {
     return x;
@@ -721,15 +715,13 @@ float log1pf(float x)
   if (x>=0x1p24f) {
     return logf(x);
   }
-  m=frexpf(1.0f+x, &e);
-  if (m<0x1.6a09e8p-1f) {
+  if (frexpf(1.0f+x, &e)<0x1.6a09e8p-1f) {
     --e;
   }
   // f = (1 + x) * 2^-e - 1 (Ng reduction).
   t=ldexpf(1.0f, -e)-1.0f;
   z=ldexpf(x, -e);
-  f=z+t;
-  l=log_mantissa(f, hn);
+  l=log_mantissa(z+t, hn);
   if (!e) {
     return l;
   }
@@ -739,33 +731,27 @@ float log1pf(float x)
 // atan2(y, x): positive magnitudes, quadrant from negative_x.
 static float vector_angle(Scaled *x, Scaled *y, _Bool negative_x)
 {
-  static unsigned char swapped;
   static int k;
-  static uint32_t z, a;
+  static uint32_t z;
   if (!y->m) {
     return negative_x?M_PI:0.0f;
   }
   if (!x->m) {
     return M_PI_2;
   }
-  swapped=y->e>x->e||(y->e==x->e&&y->m>x->m);
-  if (swapped) {
+  if (y->e>x->e||(y->e==x->e&&y->m>x->m)) {
     k=y->e-x->e;
     z=vector(y->m, x->m, k, cv);
-  } else {
-    k=x->e-y->e;
-    z=vector(x->m, y->m, k, cv);
+    // Quadrant reconstruction in Q30.
+    z=rshift(z, k);
+    return ldexpf((float)(negative_x?0x6487ed51UL+z:0x6487ed51UL-z), -30);
   }
-  if (!swapped&&!negative_x) {
+  k=x->e-y->e;
+  z=vector(x->m, y->m, k, cv);
+  if (!negative_x) {
     return ldexpf((float)z, -30-k);
   }
-  // Quadrant reconstruction in Q30, pi fits in unsigned long.
-  a=rshift(z, k);
-  if (swapped) {
-    a=negative_x?0x6487ed51UL+a:0x6487ed51UL-a;
-  }
-  else a=0xc90fdaa2UL-a;
-  return ldexpf((float)a, -30);
+  return ldexpf((float)(0xc90fdaa2UL-rshift(z, k)), -30);
 }
 
 float atan2f(float y, float x)
