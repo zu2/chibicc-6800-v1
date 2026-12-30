@@ -343,7 +343,6 @@ static const uint32_t hg[] = {
   0x2aad1f69UL, 0x2aad27d9UL, 0x2ab2c9faUL, 0x2acab283UL, 0x2b2aaca5UL, 0x2caaab2eUL,
   0x32aaaad1UL, 0x4aaaaabeUL, 0x2aaaaaadUL, 0x2aaaaaabUL, 0x2aaaaaabUL
 };
-#define NORM_GAIN 0x3500901fUL
 
 #define LN2_HI 0x1.62e400p-1f
 #define LN2_LO 0x1.7f7d1cp-20f
@@ -595,8 +594,6 @@ static void coordinate(float x, Scaled *s)
 
 // Vectoring: X in Q30, Y in Q30 scaled by 2^k.
 // Result angle in Q30 (Q31 for base 10) scaled by 2^k. Hyperbolic angles use selected base.
-// Radius: hyperbolic norm, k = 0.
-static int32_t vector_radius;
 
 static uint32_t vector(int32_t x, int32_t y, int k, const uint32_t *table)
 {
@@ -627,7 +624,6 @@ static uint32_t vector(int32_t x, int32_t y, int k, const uint32_t *table)
       }
     } while (--rep);
   }
-  vector_radius=x;
   return z;
 }
 
@@ -789,35 +785,20 @@ float atanf(float x)
   return atan2f(x, 1.0f);
 }
 
-// Q30 product, four 16x16 partial products.
-static uint32_t product_q30(uint32_t a, uint32_t b)
-{
-  uint32_t lo, mid, hi;
-  lo=(a&0xffffUL)*(b&0xffffUL);
-  mid=(a>>16)*(b&0xffffUL)+(lo>>16);
-  hi=(a>>16)*(b>>16)+(mid>>16);
-  mid=(mid&0xffffUL)+(a&0xffffUL)*(b>>16);
-  hi+=mid>>16;
-  return (hi<<2)+((mid&0xffffUL)>>14)+((mid&0x2000UL)!=0);
-}
-
-// (a, sqrt(1 - a*a)) * hyperbolic gain.
-// Balance 1+a and 1-a by powers of four.
+// Unit circle coordinates, without CORDIC gain.
 static void unit_coordinates(float a, Scaled *s, Scaled *c)
 {
-  uint32_t p, q, m, xx, yy;
-  int k;
   coordinate(a, s);
-  m=(uint32_t)ldexpf(a, 30);
-  p=ONE+m;
-  q=ONE-m;
-  k=0;
-  while (q<(p>>1)) { q<<=2; ++k; }
-  xx=(p>>2)+(q>>2)+(((p&3)+(q&3))>>2);
-  yy=p>=q?(p-q)>>2:(q-p)>>2;
-  vector(xx, yy, 0, hn);
-  normalize((uint32_t)vector_radius, 1-k, c);
-  normalize(product_q30(s->m, NORM_GAIN), s->e, s);
+  coordinate(sqrtf((1.0f-a)*(1.0f+a)), c);
+
+  // Align the 26-bit coordinates to the cosine exponent.
+  int k = (30-26) + c->e - s->e;
+  uint32_t x = k < 0 ? s->m << -k : rshift(s->m, k);
+  uint32_t y = c->m >> (30-26);
+  // 1-x^2-y^2: the scaled unit term vanishes modulo 2^32.
+  int32_t d = (int32_t)-(x*x + y*y);
+  // Newton correction in Q30: (d/(2*y)) * 2^(30-26).
+  normalize(c->m + d/(int32_t)(y >> (30-26-1)), c->e, c);
 }
 
 float asinf(float x)
