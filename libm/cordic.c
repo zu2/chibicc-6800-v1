@@ -193,7 +193,7 @@ static const uint32_t ca[] = {
 // s = sin(r)*2^k, d = (1-cos(r))*2^(2*k), angle in pi/2 units.
 static void rotate(uint32_t m, signed char e)
 {
-  static uint32_t z, s, d, theta;
+  static uint32_t z, s, d, theta, unit;
   static int32_t ds, dd;
   static unsigned char k, j, i;
 
@@ -204,9 +204,9 @@ static void rotate(uint32_t m, signed char e)
     ++z;
   }
   s = 0;
-  for (j = 0, i = k; j < 31; i++, j++) {
+  for (unit = ONE, j = 0, i = k; j < 31; unit >>= 1, i++, j++) {
     theta = ca[i < 16 ? i : 16];
-    ds = (ONE >> j) - rshift(d, 2*k+j);
+    ds = unit - rshift(d, i+k);
     dd = rshift(s, j);
     if ((int32_t)z < 0) {
       s -= ds;
@@ -361,7 +361,7 @@ static unsigned char hk;
 static void rotate_hyperbolic(float r, const uint32_t *table)
 {
   static int32_t ds, t;
-  static uint32_t z;
+  static uint32_t z, unit;
   static unsigned char i, j, rep;
   static signed char k;
   if (r == 0.0f) {
@@ -382,11 +382,12 @@ static void rotate_hyperbolic(float r, const uint32_t *table)
   hs = 0;
   i = k ? k : 1;
   z = (uint32_t)(int32_t)ldexpf(r, 29+i);
-  for (j = i-k; j <= 30; ++i, ++j) {
+  j = i-k;
+  for (unit = ONE >> j; j <= 30; unit >>= 1, ++i, ++j) {
     t = table[i < 16 ? i : 16];
     rep = (i == 4 || i == 13 || i == 40) ? 2 : 1;
     do {
-      ds = (ONE >> j) + rshift(hd, i+k);
+      ds = unit + rshift(hd, i+k);
       if ((int32_t)z >= 0) {
         hd += rshift(hs, j);
         hs += ds;
