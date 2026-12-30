@@ -34,10 +34,23 @@ static float half_asin(float a)
   return t + t;
 }
 
+// asin(a) = a + G(0.75 - u), u = sqrt(2*(1-a))
+// 0.5 < a <= 0.84375
+static const float GG[] = {
+  -0x1.c80000p-7f,
+  0x1.528000p-6f,
+  -0x1.0ac000p-5f,
+  0x1.3f5c00p-4f,
+  0x1.877ee0p-2f,
+  0x1.509becp-2f,
+  0x1.5500dep-4f,
+};
+
 float asinf(float x)
 {
-  float a = fabsf(x);
-  float r;
+  static float a;
+
+  a = fabsf(x);
 
   if (a > 1.0f) {
     return NAN;
@@ -45,8 +58,14 @@ float asinf(float x)
   if (a <= 0.5f) {
     return kernel_asin(x);
   }
-  r = PI_2_HI + (PI_2_LO - half_asin(a));
-  return signbit(x) ? -r : r;
+  static float z, u;
+
+  z = (1.0f - a) * 0.5f;
+  u = 2.0f * sqrtf(z);
+  if (a <= 0.84375f) {
+    return copysignf(a + __polyf(0.75f - u, GG, 6), x);
+  }
+  return copysignf(1.5f + ((0x1.21fb54p-4f - (u * z) * __polyf(z, QQ, 4)) - u), x);
 }
 
 float acosf(float x)
