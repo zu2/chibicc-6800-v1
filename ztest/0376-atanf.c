@@ -34,16 +34,20 @@ AtanfTestPattern patterns[] = {
     {-5.00000060e-01f, -4.63647664e-01f},
     {5.00000119e-01f, 4.63647693e-01f},
     {-5.00000119e-01f, -4.63647693e-01f},
+    {5.00976145e-01f, 4.64428216e-01f},
+    {-5.00976145e-01f, -4.64428216e-01f},
     {9.99999881e-01f, 7.85398126e-01f},
     {-9.99999881e-01f, -7.85398126e-01f},
     {9.99999940e-01f, 7.85398126e-01f},
     {-9.99999940e-01f, -7.85398126e-01f},
-    {1.00000000e+00f, 7.85398185e-01f},  // branch: atanf folds above this point
+    {1.00000000e+00f, 7.85398185e-01f},  // branch: a <= 1
     {-1.00000000e+00f, -7.85398185e-01f},
     {1.00000012e+00f, 7.85398245e-01f},
     {-1.00000012e+00f, -7.85398245e-01f},
     {1.00000024e+00f, 7.85398304e-01f},
     {-1.00000024e+00f, -7.85398304e-01f},
+    {1.02816296e+00f, 7.99283206e-01f},  // max error, 0.865 ULP
+    {-1.02816296e+00f, -7.99283206e-01f},
     {3.52111674e-04f, 3.52111674e-04f},
     {-3.52111674e-04f, -3.52111674e-04f},
     {3.52111703e-04f, 3.52111703e-04f},
@@ -88,7 +92,7 @@ AtanfTestPattern patterns[] = {
     {-1.45118666e+00f, -9.67429280e-01f},
     {1.45118678e+00f, 9.67429280e-01f},
     {-1.45118678e+00f, -9.67429280e-01f},
-    {1.45118690e+00f, 9.67429340e-01f},  // worst point, 1.08 ulp
+    {1.45118690e+00f, 9.67429340e-01f},
     {-1.45118690e+00f, -9.67429340e-01f},
     {1.45118701e+00f, 9.67429399e-01f},
     {-1.45118701e+00f, -9.67429399e-01f},
@@ -190,8 +194,12 @@ AtanfTestPattern patterns[] = {
     {-1.71428561e+00f, -1.04272187e+00f},
     {1.85714281e+00f, 1.07685494e+00f},
     {-1.85714281e+00f, -1.07685494e+00f},
-    {2.00000000e+00f, 1.10714877e+00f},
+    {1.99999988e+00f, 1.10714865e+00f},
+    {-1.99999988e+00f, -1.10714865e+00f},
+    {2.00000000e+00f, 1.10714877e+00f},  // branch: a <= 2
     {-2.00000000e+00f, -1.10714877e+00f},
+    {2.00000024e+00f, 1.10714877e+00f},
+    {-2.00000024e+00f, -1.10714877e+00f},
     {2.28571415e+00f, 1.15838587e+00f},
     {-2.28571415e+00f, -1.15838587e+00f},
     {2.57142854e+00f, 1.19990504e+00f},
@@ -250,16 +258,6 @@ int ulp_diff(float a, float b)
   return abs(ua.i - ub.i);
 }
 
-int max_ulp_tolerance(float x)
-{
-  float a = fabsf(x);
-  // pi/2 - r puts the error of the split constant on top of the polynomial
-  if (a > 1.0f) {
-    return 2;
-  }
-  return 1;
-}
-
 #define ARRAY_SIZE(arr) (sizeof(arr) / sizeof(arr[0]))
 
 int main(int argc, char **argv)
@@ -275,7 +273,6 @@ int main(int argc, char **argv)
     float result = atanf(patterns[i].input);
     float expected = patterns[i].expected;
     int ulp = ulp_diff(result, expected);
-    int max_ulp = max_ulp_tolerance(patterns[i].input);
 
     const char *res_msg = "PASS";
     if (expected == 0.0f) {
@@ -288,7 +285,7 @@ int main(int argc, char **argv)
         res_msg = "FAIL";
         n_fail++;
       }
-    } else if (ulp > max_ulp) {
+    } else if (ulp > 1) {
       res_msg = "DIFF";
       n_diff++;
     }

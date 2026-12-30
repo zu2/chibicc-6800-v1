@@ -1,30 +1,43 @@
 #include <math.h>
 
-// atan(x)/x = P(x*x) on [0, 0.5], minimax fit
-#define P0  0x1.000000p+0f
+// atan(x) = x + x^3*P(x*x), 0 <= x <= 0.5
 #define P1  -0x1.5554f4p-2f
 #define P2  0x1.997574p-3f
 #define P3  -0x1.22157ep-3f
 #define P4  0x1.9e54f8p-4f
 #define P5  -0x1.9f06c8p-5f
 
-// (atan(x) - atan(0.75))/(x - 0.75) = R(x - 0.75) on [0.5, 1], minimax fit
-#define C0_HI  0x1.4978fap-1f
-#define C0_LO  0x1.934f70p-28f
-#define R0  0x1.47ae14p-1f
-#define R1  -0x1.3a92a2p-2f
-#define R2  0x1.ec234cp-5f
-#define R3  0x1.c2f886p-5f
-#define R4  -0x1.0be980p-4f
-#define R5  0x1.d7ca20p-6f
-#define R6  0x1.fce0f8p-8f
-#define R7  -0x1.3a0684p-6f
-
-// C1 ≒ pi/2 - atan(0.75)
-#define C1  0x1.dac670p-1f
-
 #define PI_2_HI  0x1.920000p+0f
 #define PI_2_LO  0x1.fb5444p-12f
+
+static const float PP[] = { P5, P4, P3, P2, P1 };
+
+// atan(x) = x + Q(x - 0.75)
+// 0.5 <= x <= 1
+static const float QQ[] = {
+  0x1.220000p-7f,
+  0x1.b00000p-6f,
+  -0x1.0c6800p-4f,
+  0x1.c3c400p-5f,
+  0x1.ec2a80p-5f,
+  -0x1.3a9300p-2f,
+  -0x1.70a3d8p-2f,
+  -0x1.b4382cp-4f,
+};
+
+// atan(x) = x/2 + R(x - 1.5)
+// 1 < x <= 2
+static const float RR[] = {
+  0x1.410000p-10f,
+  -0x1.1a8000p-9f,
+  0x1.d64000p-10f,
+  0x1.196000p-9f,
+  -0x1.134600p-6f,
+  0x1.c95e00p-5f,
+  -0x1.22d730p-3f,
+  -0x1.89d89ap-3f,
+  0x1.dcc2f4p-3f,
+};
 
 float atanf(float x)
 {
@@ -41,30 +54,20 @@ float atanf(float x)
   static int inv;
   inv = a > 1.0f;
   if (inv) {
+    if (a <= 2.0f) {
+      return copysignf(0.5f * a + __polyf(a - 1.5f, RR, 8), x);
+    }
     a = 1.0f / a;
+  } else if (a >= 0.5f) {
+    return copysignf(a + __polyf(a - 0.75f, QQ, 7), x);
   }
 
   static float r;
-  if (a < 0.5f) {
-    static float a2;
-    a2 = a * a;
-    r = a * (P0 + a2 * (P1 + a2 * (P2 + a2 * (P3 + a2 * (P4 + a2 * P5)))));
-    if (inv) {
-      r = PI_2_HI + (PI_2_LO - r);
-    }
-  } else {
-    static float u;
-    u = a - 0.75f;
-    r = u * (R0 + u * (R1 + u * (R2 + u * (R3 + u * (R4 + u * (R5 + u * (R6 + u * R7)))))));
-    // if (inv) {
-    //   r = C1 - r;
-    // } else {
-    //   r = C0_HI + (r + C0_LO);
-    // }
-    // return copysignf(r, x);
-    //
-    // chibicc: avoid store/reload of r
-    return copysignf(inv ? C1 - r : C0_HI + (r + C0_LO), x);
+  static float a2;
+  a2 = a * a;
+  r = a + (a * a2) * __polyf(a2, PP, 4);
+  if (inv) {
+    r = PI_2_HI + (PI_2_LO - r);
   }
 
   return copysignf(r, x);
