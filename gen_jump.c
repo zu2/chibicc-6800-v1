@@ -677,6 +677,18 @@ static bool gen_jump_if_false_long(Node *node, char *if_false)
   Node    *rhs = node->rhs;
   int64_t  val;
 
+  if (opt('O','2')
+  &&  node->ty->kind == TY_LONG
+  &&  test_addr_ext_ix(node)) {
+    MemOperand *mem = gen_addr_ext_ix(node);
+    println("\tldab %s", make_byte_operand(mem, 0));
+    println("\torab %s", make_byte_operand(mem, 1));
+    println("\torab %s", make_byte_operand(mem, 2));
+    println("\torab %s", make_byte_operand(mem, 3));
+    println("\tjeq %s", if_false);
+    return true;
+  }
+
   if (!is_compare(node) || lhs->ty->kind != TY_LONG) {
     return false;
   }
@@ -1546,6 +1558,18 @@ static bool gen_jump_if_true_long(Node *node, char *if_true)
   Node    *lhs = node->lhs;
   Node    *rhs = node->rhs;
   int64_t  val;
+
+  if (opt('O','2')
+  &&  node->ty->kind == TY_LONG
+  &&  test_addr_ext_ix(node)) {
+    MemOperand *mem = gen_addr_ext_ix(node);
+    println("\tldab %s", make_byte_operand(mem, 0));
+    println("\torab %s", make_byte_operand(mem, 1));
+    println("\torab %s", make_byte_operand(mem, 2));
+    println("\torab %s", make_byte_operand(mem, 3));
+    println("\tjne %s", if_true);
+    return true;
+  }
 
   if (!is_compare(node) || lhs->ty->kind != TY_LONG) {
     return false;
