@@ -6315,8 +6315,11 @@ void gen_expr(Node *node)
     &&  node->rhs->lhs->ty->kind == TY_CHAR
     && !node->rhs->lhs->ty->is_unsigned
     &&  can_direct_imm_ext(node->lhs)) {
-      gen_expr(node->rhs);
-      negd();
+      gen_expr(node->rhs->lhs);
+      println("\tclra");          // int <- - (signed char rhs)
+      println("\teorb #$7f");     // excess-127
+      println("\taddb #<$ff81");
+      println("\tadca #>$ff81");
       if (gen_direct_imm_ext(node->lhs,"addb","adca")) {
         return;
       }
