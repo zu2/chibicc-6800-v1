@@ -368,27 +368,33 @@ static void rotate_hyperbolic(float r, const uint32_t *table)
   static int32_t ds, t;
   static uint32_t z, unit;
   static unsigned char i, j, rep;
-  static signed char k;
-  if (r == 0.0f) {
+  static unsigned char k;
+  static int e;
+  z = __frexpf_l(r, &e);
+  if (!z) {
     hs = hd = hk = 0;
     return;
   }
-  k = -ilogbf(r) - 1;
+  // 2^-29 <= |r| <= 0.5.
+  k = -(unsigned char)e - 24;
   if (table == e10) {
-    k -= 2;
-  }
-  if (k < 0) {
-    k = 0;
-  }
-  if (k > 30) {
-    k = 30;
+    // One extra bit for significand < 1.5.
+    --k;
+    if ((unsigned char)(*(uint32_t *)&r >> 16) & 0x40) {
+      --k;
+    }
   }
   hd = hg[k < 16 ? k : 16];
   hs = 0;
-  i = k ? k : 1;
-  z = (uint32_t)(int32_t)ldexpf(r, 29 + i);
-  j = i - k;
-  for (unit = ONE >> j; j <= 30; unit >>= 1, ++i, ++j) {
+  i = k;
+  j = 0;
+  unit = ONE;
+  if (!k) {
+    i = j = 1;
+    unit = ONE >> 1;
+  }
+  z <<= e + 29 + i;
+  for (; j <= 30; unit >>= 1, ++i, ++j) {
     t = table[i < 16 ? i : 16];
     if (i == 4 || i == 13 || i == 40) {
       rep = 2;
