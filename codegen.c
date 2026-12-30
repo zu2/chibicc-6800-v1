@@ -241,7 +241,16 @@ void ldd_i(int n)
 
 void ldx_i(int n)
 {
-  ldx_mem(&(MemOperand){.kind = MEM_IMM, .base = NULL, .off = (uint16_t)n});
+  n = (uint16_t)n;
+  if (IX_state.kind == IX_IMM && IX_state.base == NULL && IX_state.off == n) {
+    if (opt('g','3')) {
+      println("; optimize ldx #%d", n);
+    }
+    return;
+  }
+  println("\tldx #%d", n);
+  IX_state = (IXState){.kind = IX_IMM, .base = NULL, .off = n};
+  IX_changed();
 }
 
 void add_i(int n)
@@ -418,7 +427,16 @@ void inx_dex(int n)
     println("\tdex");
   }
   if (n) {
-    IX_invalidate();
+    if (IX_state.kind == IX_IMM) {
+      if (IX_state.base == NULL) {
+        IX_state.off = (uint16_t)(IX_state.off + n);
+      } else {
+        IX_state.off += n;
+      }
+      IX_changed();
+    } else {
+      IX_invalidate();
+    }
   }
 }
 
@@ -434,11 +452,10 @@ void adx()
   IX_invalidate();
 }
 
-static const MemOperand bp_mem = {.kind = MEM_EXT, .base = "@bp", .off = 0};
-
 void ldx_bp()
 {
-  if (IX_has(&bp_mem)){
+  if (IX_state.kind == IX_EXT && IX_state.base != NULL
+  &&  strcmp(IX_state.base, "@bp") == 0 && IX_state.off == 0) {
     if (opt('g','3')) {
       println("; optimize ldx @bp");
     }
@@ -457,18 +474,21 @@ void ldx_bp()
     }else{
       println("\tldx @bp");	// can't use tsx for VLA/alloca
     }
-    IX_set(&bp_mem);
+    IX_state = (IXState){.kind = IX_EXT, .base = "@bp", .off = 0};
+    IX_changed();
   }
 }
 
 void ldx_nX(int off)
 {
   println("\tldx %d,x",off);
-  if (!IX_has(&bp_mem)) {
+  if (IX_state.kind == IX_EXT && IX_state.base != NULL
+  &&  strcmp(IX_state.base, "@bp") == 0 && IX_state.off == 0) {
+    IX_state = (IXState){.kind = IX_PTR, .off = off};
+    IX_changed();
+  } else {
     IX_invalidate();
-    return;
   }
-  IX_set(&(MemOperand){.kind = MEM_IX, .base = "@bp", .off = off});
 }
 
 MemOperand *ldx_nX_mem(const MemOperand *mem)
@@ -493,7 +513,7 @@ bool is_decay_type(Type *ty)
 
 void ldx_bp_nX(int off)
 {
-  if (IX_has(&(MemOperand){.kind = MEM_IX, .base = "@bp", .off = off})){
+  if (IX_state.kind == IX_PTR && IX_state.off == off){
     if (opt('g','3')) {
       println("; optimize ldx %d,x",off);
     }
@@ -554,7 +574,9 @@ static void load32x(int off)
   if (off==0) {
     println("\tjsr __load32x");
   }else if (1<=off && off<=255) {
-    if (!opt('O','s') && off<=252 && IX_has(&bp_mem) && current_fn->use_bp) {
+    if (!opt('O','s') && off<=252 && current_fn->use_bp
+    &&  IX_state.kind == IX_EXT && IX_state.base != NULL
+    &&  strcmp(IX_state.base, "@bp") == 0 && IX_state.off == 0) {
       println("\tldx %d,x",off+2);
       println("\tstx @long+2");
       IX_invalidate();
@@ -2226,28 +2248,37 @@ static char *make_word_operand(const MemOperand *mem)
 
 void ldx_mem(const MemOperand *mem)
 {
-  switch (mem->kind) {
-  case MEM_EXT:
-  case MEM_IMM:
-    if (IX_has(mem)) {
-      if (opt('g','3')) {
-        println("; optimize ldx %s", make_word_operand(mem));
-      }
-      return;
-    }
-    println("\tldx %s", make_word_operand(mem));
-    IX_set(mem);
+  assert(mem->kind == MEM_EXT || mem->kind == MEM_IMM);
+  assert(mem->base == NULL || strpbrk(mem->base, "+-") == NULL);
+  if (mem->kind == MEM_IMM && mem->base == NULL) {
+    ldx_i(mem->off);
     return;
-  default:
-    assert(0);
   }
+  IXState state = {
+    .kind = mem->kind == MEM_IMM ? IX_IMM : IX_EXT,
+    .base = mem->base,
+    .off = mem->off,
+  };
+  if (IX_state.kind == state.kind && IX_state.off == state.off
+  &&  (IX_state.base == state.base
+    || (IX_state.base != NULL && state.base != NULL
+      && strcmp(IX_state.base, state.base) == 0))) {
+    if (opt('g','3')) {
+      println("; optimize ldx %s", make_word_operand(mem));
+    }
+    return;
+  }
+  println("\tldx %s", make_word_operand(mem));
+  IX_state = state;
+  IX_changed();
 }
 
 void stx_mem(const MemOperand *mem)
 {
   assert(mem->kind == MEM_EXT);
+  assert(mem->base == NULL || strpbrk(mem->base, "+-") == NULL);
   println("\tstx %s", make_word_operand(mem));
-  IX_add(mem);
+  IX_state = (IXState){.kind = IX_EXT, .base = mem->base, .off = mem->off};
 }
 
 void cpx_mem(const MemOperand *mem)
@@ -7601,7 +7632,8 @@ static void emit_text(Obj *prog) {
       println("\ttxs");           // 4 1
     }
 
-    IX_set(&bp_mem);
+    IX_state = (IXState){.kind = IX_EXT, .base = "@bp", .off = 0};
+    IX_changed();
     depth = 0;
     if (fn->alloca_bottom) {      // function has alloca or VLA.
       if (fn->alloca_bottom->offset<256){

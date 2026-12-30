@@ -4,14 +4,19 @@
 
 #include "chibicc.h"
 
-static bool IX_valid = false;
-static MemOperand IX_mem;
+IXState IX_state;
 static unsigned IX_gen;
+
+// X has changed.
+void IX_changed(void)
+{
+  IX_gen++;
+}
 
 void IX_invalidate(void)
 {
-  IX_valid = false;
-  IX_gen++;
+  IX_state.kind = IX_UNKNOWN;
+  IX_changed();
 }
 
 unsigned IX_generation(void)
@@ -24,48 +29,20 @@ void IX_check(const MemOperand *mem)
   assert(mem->kind != MEM_IX || mem->gen == IX_gen);
 }
 
-void IX_set(const MemOperand *mem)
-{
-  IX_gen++;
-  assert(mem->kind != MEM_IX || mem->base != NULL);
-  assert(mem->base == NULL || strpbrk(mem->base, "+-") == NULL);
-  IX_valid = true;
-  IX_mem = *mem;
-}
-
-void IX_add(const MemOperand *mem)
-{
-  unsigned gen = IX_gen;
-  IX_set(mem);
-  IX_gen = gen;
-}
-
-bool IX_has(const MemOperand *mem)
-{
-  if (!IX_valid
-  ||  IX_mem.kind != mem->kind
-  ||  IX_mem.off  != mem->off) {
-    return false;
-  }
-  if (IX_mem.base == NULL || mem->base == NULL) {
-    return IX_mem.base == mem->base;
-  }
-  return strcmp(IX_mem.base, mem->base) == 0;
-}
-
+// Memory changed, X did not.
 void IX_invalidate_mem(const MemOperand *mem)
 {
-  if (!IX_valid
-  ||  IX_mem.kind != mem->kind) {
-    return;
+  if (IX_state.kind == IX_PTR
+  &&  mem->kind == MEM_IX
+  &&  mem->base != NULL
+  &&  strcmp(mem->base, "@bp") == 0) {
+    IX_state.kind = IX_UNKNOWN;
   }
-  if (IX_mem.base == NULL || mem->base == NULL) {
-    if (IX_mem.base == mem->base) {
-      IX_invalidate();
+  if (IX_state.kind == IX_EXT && mem->kind == MEM_EXT) {
+    if (IX_state.base == mem->base
+    ||  (IX_state.base != NULL && mem->base != NULL
+      && strcmp(IX_state.base, mem->base) == 0)) {
+      IX_state.kind = IX_UNKNOWN;
     }
-    return;
-  }
-  if (strcmp(IX_mem.base, mem->base) == 0) {
-    IX_invalidate();
   }
 }
