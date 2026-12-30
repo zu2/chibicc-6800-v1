@@ -79,16 +79,6 @@ typedef struct {
 static Angle angle;
 static Pair result;
 
-static uint32_t mantissa(float x)
-{
-  static union {
-    float f;
-    uint32_t u;
-  } v;
-  v.f = x;
-  return (v.u & 0x7fffffUL) | 0x800000UL;
-}
-
 // 2/pi, exponent-indexed 8-bit windows.
 static const unsigned char two_over_pi[] = {
   0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
@@ -129,12 +119,13 @@ static void reduce(float x)
     uint32_t w[2];
   } product;
   static unsigned char carry, digit;
-  static signed char i, ex;
+  static signed char i;
+  static int ex;
   static unsigned char j, off, window;
 
-  ex = ilogbf(x);
+  m = __frexpf_l(x, &ex);
+  ex += 23;
   off = ex < 0 ? 0 : ex;
-  m = mantissa(x);
   // Schoolbook multiplication in base 256.
   // 255*255 + 255 + 255 fits in uint16_t.
   for (i = 0; i < 10; i++) {
@@ -292,7 +283,6 @@ float cosf(float x)
 
 float tanf(float x)
 {
-  static uint32_t s, c;
   static float y;
   if (isnan(x)) {
     return x;
@@ -303,14 +293,18 @@ float tanf(float x)
   if (fabsf(x) < 0x1p-13f) {
     return x;
   }
-  circle(fabsf(x));
-  s = result.s < 0 ? -result.s : result.s;
-  c = result.c < 0 ? -result.c : result.c;
-  y = __ldexpf_ul(ratio(s, c), result.es - result.ec - 30);
-  if (((result.s < 0) != (result.c < 0)) != (signbit(x) != 0)) {
-    return -y;
+  reduce(fabsf(x));
+  rotate(angle.m, angle.e);
+  if (angle.n & 1) {
+    y = __ldexpf_ul(ratio(result.c, result.s), result.ec - result.es - 30);
+    y = -y;
+  } else {
+    y = __ldexpf_ul(ratio(result.s, result.c), result.es - result.ec - 30);
   }
-  return y;
+  if (angle.negative) {
+    y = -y;
+  }
+  return signbit(x) ? -y : y;
 }
 
 // atanh(2^-i) * 2^i, Q30 (Q31 for base 10).
@@ -597,40 +591,53 @@ typedef struct {
   int e;
 } Scaled;
 
-static void normalize(uint32_t m, signed char e, Scaled *s)
-{
-  if (!m) {
-    s->m = 0;
-    s->e = 0;
-    return;
-  }
-  while (m >= ONE) {
-    m = (m >> 1) + (m & 1);
-    ++e;
-  }
-  while (m < (ONE >> 1)) {
-    m <<= 1;
-    --e;
-  }
-  s->m = m;
-  s->e = e;
-}
-
 static void coordinate(float x, Scaled *s)
 {
   s->m = (uint32_t)__frexpf_l(x, &s->e) << 6;
   s->e += 24;
 }
 
-// Vectoring: input X in Q30, Y in Q30 scaled by 2^k.
+// Circular vectoring: X in Q30, Y in Q30 scaled by 2^k.
 // In stage i, y represents Y * 2^(i-1).
-// Result angle in Q30 (Q31 for base 10) scaled by 2^k. Hyperbolic angles use selected base.
-
-static uint32_t vector(int32_t x, int32_t y, int k, const uint32_t *table)
+// Result angle in Q30 scaled by 2^k.
+static uint32_t vector_circular(int32_t x, int32_t y, int k)
 {
   static int32_t dx;
   static uint32_t z, t;
   static int i;
+  static signed char j;
+  z = 0;
+  i = k > 1 ? k - 1 : 1;
+  y = rshift(y, k + 1 - i);
+  for (j = i - k; j <= 30; ++i, ++j) {
+    t = cv[i < 16 ? i : 16];
+    if (j < 0) {
+      t = t + t;
+    } else {
+      t = (uint32_t)rshift(t, j);
+    }
+    dx = rshift(y, 2 * i - 1);
+    if (y >= 0) {
+      y = (uint32_t)y * 2 - x;
+      x += dx;
+      z += t;
+    } else {
+      y = (uint32_t)y * 2 + x;
+      x -= dx;
+      z -= t;
+    }
+  }
+  return z;
+}
+
+// Hyperbolic vectoring: X in Q30, Y in Q30 scaled by 2^k.
+// In stage i, y represents Y * 2^(i-1).
+// Result angle in Q30 (Q31 for base 10) scaled by 2^k.
+static uint32_t vector_hyperbolic(int32_t x, int32_t y, unsigned char k, const uint32_t *table)
+{
+  static int32_t dx;
+  static uint32_t z, t;
+  static unsigned char i;
   static signed char j;
   static unsigned char rep;
   z = 0;
@@ -643,23 +650,20 @@ static uint32_t vector(int32_t x, int32_t y, int k, const uint32_t *table)
     } else {
       t = (uint32_t)rshift(t, j);
     }
-    if (table != cv && (i == 4 || i == 13 || i == 40 || i == 121)) {
+    if (i == 4 || i == 13 || i == 40) {
       rep = 2;
     } else {
       rep = 1;
     }
     do {
       dx = rshift(y, 2 * i - 1);
-      if (table != cv) {
-        dx = -dx;
-      }
       if (y >= 0) {
         y = (uint32_t)y * 2 - x;
-        x += dx;
+        x -= dx;
         z += t;
       } else {
         y = (uint32_t)y * 2 + x;
-        x -= dx;
+        x += dx;
         z -= t;
       }
       // A repeated stage retains the same y scale.
@@ -679,20 +683,19 @@ static float log_mantissa(float d, const uint32_t *table)
   static Scaled y;
   static int32_t x;
   static uint32_t z;
-  static unsigned char k, ex;
+  static unsigned char k;
   if (d == 0.0f) {
     return d;
   }
   coordinate(fabsf(d), &y);
-  ex = d > 0.0f ? 2 : 1;
-  k = ex - y.e;
-  if (d < 0.0f) {
-    x = -rshift(y.m, k);
+  if (signbit(d)) {
+    k = 1 - y.e;
+    x = ONE - rshift(y.m, k);
   } else {
-    x = rshift(y.m, k);
+    k = 2 - y.e;
+    x = (ONE >> 1) + rshift(y.m, k);
   }
-  x = (int32_t)(ONE >> (ex - 1)) + x;
-  z = vector(x, y.m, k, table);
+  z = vector_hyperbolic(x, y.m, k, table);
   return copysignf(__ldexpf_ul(z, 1 - k - (table == h10 ? 31 : 30)), d);
 }
 
@@ -789,15 +792,9 @@ static float vector_angle(Scaled *x, Scaled *y, _Bool negative_x)
 {
   static int k;
   static uint32_t z;
-  if (!y->m) {
-    return negative_x ? M_PI : 0.0f;
-  }
-  if (!x->m) {
-    return M_PI_2;
-  }
   if (y->e > x->e || (y->e == x->e && y->m > x->m)) {
     k = y->e - x->e;
-    z = vector(y->m, x->m, k, cv);
+    z = vector_circular(y->m, x->m, k);
     // Quadrant reconstruction in Q30.
     z = rshift(z, k);
     if (negative_x) {
@@ -806,7 +803,7 @@ static float vector_angle(Scaled *x, Scaled *y, _Bool negative_x)
     return __ldexpf_ul(0x6487ed51UL - z, -30);
   }
   k = x->e - y->e;
-  z = vector(x->m, y->m, k, cv);
+  z = vector_circular(x->m, y->m, k);
   if (!negative_x) {
     return __ldexpf_ul(z, -30 - k);
   }
@@ -871,7 +868,14 @@ static void unit_coordinates(float a, Scaled *s, Scaled *c)
   // 1-x^2-y^2: the scaled unit term vanishes modulo 2^32.
   d = (int32_t)-(x * x + y * y);
   // Newton correction in Q30: (d/(2*y)) * 2^(30-26).
-  normalize(c->m + d / (int32_t)(y >> (30 - 26 - 1)), c->e, c);
+  c->m += d / (int32_t)(y >> (30 - 26 - 1));
+  if (c->m >= ONE) {
+    c->m = (c->m >> 1) + (c->m & 1);
+    ++c->e;
+  } else if (c->m < (ONE >> 1)) {
+    c->m <<= 1;
+    --c->e;
+  }
 }
 
 float asinf(float x)
